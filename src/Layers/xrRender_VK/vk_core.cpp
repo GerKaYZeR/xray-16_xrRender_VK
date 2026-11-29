@@ -2,6 +2,8 @@
 #include "vk_core.hpp"
 #include <iostream>
 #include <algorithm>
+#include "shaders/triangle_vert.h"
+#include "shaders/triangle_frag.h"
 
 static bool create_swapchain_and_views(VkDeviceContext& ctx, bool vsync) {
     VkSurfaceCapabilitiesKHR caps{};
@@ -138,7 +140,89 @@ static bool create_render_pass_and_framebuffers(VkDeviceContext& ctx) {
     return true;
 }
 
+static VkShaderModule make_shader_module(VkDevice device, const uint32_t* code, size_t sizeBytes) {
+    VkShaderModuleCreateInfo info{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+    info.codeSize = sizeBytes;
+    info.pCode = code;
+    VkShaderModule module = VK_NULL_HANDLE;
+    if (vkCreateShaderModule(device, &info, nullptr, &module) != VK_SUCCESS) return VK_NULL_HANDLE;
+    return module;
+}
+
+static bool create_triangle_pipeline(VkDeviceContext& ctx) {
+    VkShaderModule vert = make_shader_module(ctx.device, triangle_vert_spv, sizeof(triangle_vert_spv));
+    VkShaderModule frag = make_shader_module(ctx.device, triangle_frag_spv, sizeof(triangle_frag_spv));
+    if (vert == VK_NULL_HANDLE || frag == VK_NULL_HANDLE) return false;
+
+    VkPipelineShaderStageCreateInfo stages[2]{};
+    stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+    stages[0].module = vert;
+    stages[0].pName = "main";
+    stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    stages[1].module = frag;
+    stages[1].pName = "main";
+
+    VkPipelineVertexInputStateCreateInfo vertexInput{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+
+    VkPipelineInputAssemblyStateCreateInfo inputAsm{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+    inputAsm.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+
+    VkPipelineViewportStateCreateInfo viewportState{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+    viewportState.viewportCount = 1;
+    viewportState.scissorCount = 1;
+
+    VkPipelineRasterizationStateCreateInfo raster{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+    raster.polygonMode = VK_POLYGON_MODE_FILL;
+    raster.cullMode = VK_CULL_MODE_NONE;
+    raster.frontFace = VK_FRONT_FACE_CLOCKWISE;
+    raster.lineWidth = 1.0f;
+
+    VkPipelineMultisampleStateCreateInfo multisample{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+
+    VkPipelineColorBlendAttachmentState blendAttachment{};
+    blendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                                     VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+    VkPipelineColorBlendStateCreateInfo blend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+    blend.attachmentCount = 1;
+    blend.pAttachments = &blendAttachment;
+
+    VkDynamicState dynamicStates[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+    VkPipelineDynamicStateCreateInfo dynamic{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+    dynamic.dynamicStateCount = 2;
+    dynamic.pDynamicStates = dynamicStates;
+
+    VkPipelineLayoutCreateInfo layoutInfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+    if (vkCreatePipelineLayout(ctx.device, &layoutInfo, nullptr, &ctx.pipelineLayout) != VK_SUCCESS) return false;
+
+    VkGraphicsPipelineCreateInfo pipeInfo{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+    pipeInfo.stageCount = 2;
+    pipeInfo.pStages = stages;
+    pipeInfo.pVertexInputState = &vertexInput;
+    pipeInfo.pInputAssemblyState = &inputAsm;
+    pipeInfo.pViewportState = &viewportState;
+    pipeInfo.pRasterizationState = &raster;
+    pipeInfo.pMultisampleState = &multisample;
+    pipeInfo.pColorBlendState = &blend;
+    pipeInfo.pDynamicState = &dynamic;
+    pipeInfo.layout = ctx.pipelineLayout;
+    pipeInfo.renderPass = ctx.renderPass;
+    pipeInfo.subpass = 0;
+
+    VkResult res = vkCreateGraphicsPipelines(ctx.device, VK_NULL_HANDLE, 1, &pipeInfo, nullptr, &ctx.trianglePipeline);
+    vkDestroyShaderModule(ctx.device, vert, nullptr);
+    vkDestroyShaderModule(ctx.device, frag, nullptr);
+    if (res != VK_SUCCESS) {
+        std::cout << "[xRender-VK] vkCreateGraphicsPipelines failed, VkResult = " << res << "\n";
+        return false;
+    }
+    return true;
+}
+
 bool vk_init(VkDeviceContext& ctx, SDL_Window* window, bool vsync) {
+	
     ctx.window = window;
 
     uint32_t extCount = 0;
@@ -205,6 +289,7 @@ bool vk_init(VkDeviceContext& ctx, SDL_Window* window, bool vsync) {
 
     if (!create_swapchain_and_views(ctx, vsync)) return false;
     if (!create_render_pass_and_framebuffers(ctx)) return false;
+    if (!create_triangle_pipeline(ctx)) return false;
 
     VkCommandPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
     poolInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
@@ -262,6 +347,14 @@ bool vk_begin_frame(VkDeviceContext& ctx, float r, float g, float b) {
     rpBegin.pClearValues = &clearColor;
 
     vkCmdBeginRenderPass(cmd, &rpBegin, VK_SUBPASS_CONTENTS_INLINE);
+        // ВРЕМЕННО: тестовый треугольник. Позже здесь будет рисоваться интерфейс.
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ctx.trianglePipeline);
+    VkViewport viewport{0.0f, 0.0f, static_cast<float>(ctx.swapchainExtent.width),
+                        static_cast<float>(ctx.swapchainExtent.height), 0.0f, 1.0f};
+    vkCmdSetViewport(cmd, 0, 1, &viewport);
+    VkRect2D scissor{{0, 0}, ctx.swapchainExtent};
+    vkCmdSetScissor(cmd, 0, 1, &scissor);
+    vkCmdDraw(cmd, 3, 1, 0, 0);
     ctx.frameStarted = true;
     return true;
 }
@@ -301,6 +394,9 @@ void vk_end_frame(VkDeviceContext& ctx) {
 void vk_shutdown(VkDeviceContext& ctx) {
     if (!ctx.initialized) return;
     vkDeviceWaitIdle(ctx.device);
+    
+    if (ctx.trianglePipeline != VK_NULL_HANDLE) vkDestroyPipeline(ctx.device, ctx.trianglePipeline, nullptr);
+    if (ctx.pipelineLayout != VK_NULL_HANDLE) vkDestroyPipelineLayout(ctx.device, ctx.pipelineLayout, nullptr);
 
     for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
         vkDestroySemaphore(ctx.device, ctx.imageAvailableSemaphores[i], nullptr);
