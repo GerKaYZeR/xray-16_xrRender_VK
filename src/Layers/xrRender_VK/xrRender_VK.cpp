@@ -1,3 +1,4 @@
+#include "vk_compat.hpp"
 #include "stdafx.h"
 #include "xrCore/xrCore.h"
 #include "xrEngine/Engine.h"
@@ -34,6 +35,7 @@ public:
         GEnv.RenderFactory = &RenderFactoryImpl;
         GEnv.DU = &DUImpl;
         GEnv.UIRender = &UIRenderImpl;
+        vk_compat_register_console();
         Log("~ [xRender-VK] SetupEnv initialized for mode:", mode);
     }
 

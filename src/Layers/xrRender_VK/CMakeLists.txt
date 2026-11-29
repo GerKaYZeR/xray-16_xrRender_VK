@@ -9,6 +9,8 @@ target_sources(xrRender_VK PRIVATE
     vk_render.hpp
     vk_render.cpp
     vk_stubs.hpp
+    vk_compat.hpp
+    vk_compat.cpp
 )
 
 target_precompile_headers(xrRender_VK PRIVATE 

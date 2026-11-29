@@ -25,6 +25,8 @@ std::array<RendererModule*, 2> s_render_modules =
 {
 #ifdef XR_PLATFORM_WINDOWS
     xray::render::render_r4::GetRendererModule(),
+#else
+    xray::render::render_vk::GetRendererModule(),
 #endif
     xray::render::render_gl::GetRendererModule(),
 };

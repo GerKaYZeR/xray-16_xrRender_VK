@@ -16,11 +16,17 @@ void CVulkanRender::ObtainRequiredWindowFlags(u32& windowFlags)
 
 void CVulkanRender::Create(SDL_Window* hWnd, u32& dwWidth, u32& dwHeight, float& fWidth_2, float& fHeight_2)
 {
+    SDL_ShowWindow(hWnd);
     R_ASSERT2(vk_init(ctx, hWnd, true), "[xRender-VK] Failed to initialize Vulkan 1.1 context");
     dwWidth = ctx.swapchainExtent.width;
     dwHeight = ctx.swapchainExtent.height;
     fWidth_2 = static_cast<float>(dwWidth) * 0.5f;
     fHeight_2 = static_cast<float>(dwHeight) * 0.5f;
+
+    SDL_SetWindowSize(hWnd, static_cast<int>(dwWidth), static_cast<int>(dwHeight));
+    SDL_SetWindowPosition(hWnd, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    SDL_RaiseWindow(hWnd);
+
     Msg("[xRender-VK] Swapchain ready: %ux%u", dwWidth, dwHeight);
 }
 
@@ -39,7 +45,19 @@ void CVulkanRender::Destroy()
 
 void CVulkanRender::Begin()
 {
-    vk_begin_frame(ctx, 0.08f, 0.10f, 0.13f);
+    static u32 s_frames = 0;
+    if (s_frames < 5)
+        Msg("[xRender-VK] Begin() #%u", s_frames++);
+
+    if (!vk_begin_frame(ctx, 0.08f, 0.10f, 0.13f))
+    {
+        static bool s_warned = false;
+        if (!s_warned)
+        {
+            Msg("[xRender-VK] vk_begin_frame returned false");
+            s_warned = true;
+        }
+    }
 }
 
 void CVulkanRender::End()
