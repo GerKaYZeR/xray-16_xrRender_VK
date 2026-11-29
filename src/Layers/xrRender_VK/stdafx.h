@@ -1,0 +1,7 @@
+#pragma once
+
+#include "Common/Common.hpp"
+#include "xrCore/xrCore.h"
+#include <imgui.h>
+#include "xrEngine/Engine.h"
+#include "Include/xrRender/xrRender.h"
