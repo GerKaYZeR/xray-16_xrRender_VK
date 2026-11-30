@@ -10,92 +10,60 @@
   OpenXRay
 </h1>
 
-**OpenXRay** is an improved version of the X-Ray Engine, the game engine used in the world-famous S.T.A.L.K.E.R. game series by GSC Game World.
+# OXR_VK
 
-This is a fan-made project not affiliated with GSC Game World in any way.
-However, they know about many community projects, including this, and support S.T.A.L.K.E.R. community efforts to make the game better.
+Experimental fork of [OpenXRay](https://github.com/OpenXRay/xray-16) implementing a native **Vulkan 1.1** rendering backend (`xrRender_VK` / `renderer_rvk`) for the X-Ray 1.6.02 engine on Linux (`x86_64` and `aarch64`).
 
-Installation instructions are on the [How to install and play](https://github.com/OpenXRay/xray-16/wiki/[EN]-How-to-install-and-play) page.
+## Overview
 
-## Supported game platforms
-- Call of Chernobyl 1.4.22.
-- Call of Pripyat 1.6.02.
-- Clear Sky 1.5.10. (minor bugs are possible, but the game is stable finishable. See [#382](https://github.com/OpenXRay/xray-16/issues/382))
+The goal of this project is to build a clean-sheet, modular Vulkan renderer directly inside OpenXRay's `RendererModule` plugin architecture, bypassing legacy DirectX-to-OpenGL/Vulkan translation layers. Development progresses incrementally from swapchain presentation and 2D UI rendering toward a full deferred shading and SSAO pipeline.
 
-Shadow of Chernobyl is **not supported** yet. (see [#392](https://github.com/OpenXRay/xray-16/issues/392)) <br>
-Legends of the Zone/Enhanced Edition is not supported and won't ever be likely. (see [#1865](https://github.com/OpenXRay/xray-16/issues/1865))
+### Verified Hardware & Drivers
+* **Desktop (`x86_64`):** NVIDIA GeForce RTX 5060 (proprietary Linux driver, Vulkan 1.1+)
+* **Mobile / ARM64 (`aarch64`):** Qualcomm Adreno 6xx 7xx via Mesa Turnip (`textureCompressionBC` supported)
 
-## Main differences from the original X-Ray
-- Support for 64-bit.
-- Improved performance, better FPS.
-- Original bugs fixes.
-- New features for modmakers.
-- Works on Linux, macOS, *BSDs and supports ARM, ARM64, E2K (Elbrus 2000), PPC64LE architectures.
+## Roadmap & Status
 
-You can see the detailed differences table [here](https://github.com/OpenXRay/xray-16/wiki/%5BEN%5D-Differences-from-original-X‐Ray).
+* [x] Modular `xrRender_VK` shared library target and `renderer_rvk` mode registration
+* [x] SDL2 window lifecycle, `VkSurfaceKHR`, and `VkSwapchainKHR` initialization
+* [x] Core engine and `xrGame` startup factory hooks (`IRenderFactory`, `CStatGraph`, `IUIRender`, `IFontRender`)
+* [x] Basic `VkRenderPass`, graphics pipeline, and 2D primitive/quad rendering
+* [ ] Native `.dds` texture loader (`BC1` / `BC2` / `BC3` direct upload to `VkImage`) and descriptor set binding
+* [ ] Full 2D UI, bitmap font, and console rendering
+* [ ] SPIR-V shader pipeline and 3D world geometry pass
+* [ ] Deferred lighting, shadow mapping, and SSAO
 
-## Goals
-1. Clean up engine code, boost performance, and fix original X-Ray Engine bugs that were polluting S.T.A.L.K.E.R. series.
-2. Make it a drop-in replacement for original engine.
-    1. Aim at 99% compatibility and same behaviour, where possible.
-3. Support all three games in the series: SOC/CS/COP.
-4. Introduce a solid platform for modmakers:
-    1. Add frame/render graph for those who want to add new graphics features.
-    2. Add new scripting, development and debugging features.
-    3. New game SDK with new features.
-5. Enhance player's experience with new graphics, gameplay and other features that can be enabled optionally. (by default, we stay close to vanilla)
+## Building on Linux
 
-## Contributing
-All contributions are more than welcomed. There are several ways how you can contribute:
+Clone the repository with submodules and build with CMake:
 
-### Community
-[![Discord](https://img.shields.io/discord/410170555619082240?label=Discord)](https://discord.gg/sjRMQwv)
+```bash
 
-Play and enjoy the game, [file an Issue](https://github.com/OpenXRay/xray-16/issues/new/choose) when you encounter any bugs, or you have an enhancement request.
+git clone --recursive -b xrender-vk [https://github.com/GerKaYZeR/xray-16_xrRender_VK.git](https://github.com/GerKaYZeR/xray-16_xrRender_VK.git)
+cd xray-16_xrRender_VK
+mkdir build && cd build
+cmake .. -DCMAKE_BUILD_TYPE=Release
+cmake --build . -j$(nproc)
+```
 
-Join us on our [Discord](https://discord.gg/sjRMQwv), subscribe to our [YouTube channel](https://www.youtube.com/OpenXRay), join our [VK group](https://vk.com/openxray), leave a comment, put a like and communicate there! <br>
-Also you can put a star on this repository or boost our Discord server :)
+Running with renderer_rvk
 
-### Modding
+Set the renderer mode in user.ltx (or via the engine console):
 
-Use OpenXRay as a platform for your work!
+renderer renderer_rvk
 
-Make sure to follow the official EULA and Fan Content Creation Guidelines when making modifications for S.T.A.L.K.E.R. games: <br>
-https://www.gsc-game.com/eula/ <br>
-https://www.gsc-game.com/guidelines/
+To test the renderer loop in isolation without loading xrGame:
 
-### Development
-[![GitHub Actions Build Status](https://github.com/OpenXRay/xray-16/actions/workflows/cibuild.yml/badge.svg)](https://github.com/OpenXRay/xray-16/actions/workflows/cibuild.yml)
-[![Contributors](https://img.shields.io/github/contributors/OpenXRay/xray-16.svg?label=Contributors)](https://github.com/OpenXRay/xray-16/graphs/contributors)
+./xr_3da --nogame
 
-Join our efforts in making our beloved game better, send pull requests, participate in discussions and code reviews!
+Upstream & License
 
-It is a place to share ideas on what to implement, gather people that want to work on the engine, and work on the source code. However, the following things should be taken into consideration:
-* We want to keep the game close to the vanilla, so if you want to introduce new gameplay features, make sure it is optional, and doesn't break compatibility with original game resources (i.e. everything in `gamedata` folder and `.db*`/`.xdb` archives). You also may want to add non-gameplay features, fix bugs, or improve engine performance and code quality.
-* Major changes should be discussed before implementation.
+Based on OpenXRay, an improved open-source version of the X-Ray Engine by GSC Game World.
 
-Take a look at our [Issues](https://github.com/openxray/xray-16/issues) page:
-* See issues labeled as [good first issue](https://github.com/OpenXRay/xray-16/issues?q=is%3Aissue+is%3Aopen+sort%3Aupdated-desc+label%3A%22Good+first+issue%22) to get familiar with the engine code in practice.
-* You may also want to look at issues labeled as [help wanted](https://github.com/OpenXRay/xray-16/issues?q=is%3Aissue+is%3Aopen+sort%3Aupdated-desc+label%3A%22Help+wanted%22). Some of them are difficult ones, though.
+    Source code: Licensed under the original OpenXRay / GSC Game World non-commercial license terms (see License.txt).
 
-Make sure to visit our [wiki](https://github.com/OpenXRay/xray-16/wiki):
-* [Build instructions for Windows](https://github.com/OpenXRay/xray-16/wiki/[EN]-How-to-build-and-setup-on-Windows).
-* [Build instructions for Linux and other platforms](https://github.com/OpenXRay/xray-16/wiki/%5BEN%5D-How-to-build-and-setup-on-Linux-and-MacOS).
+    Game assets: Requires a legal copy of S.T.A.L.K.E.R.: Call of Pripyat (1.6.02).
 
-The `dev` branch is the default and base branch for the project. It is used for development, and all pull requests should go there. But be aware that this branch sometimes may be broken, and we can only rarely do force pushes to this branch.
-
-The code base is based on X-Ray 1.6.02 that is used in S.T.A.L.K.E.R.: Call of Pripyat and it was greatly refactored.
-
-### Funding
-[![Sponsors](https://img.shields.io/github/sponsors/openxray?color=brightgreen&label=Sponsors)](https://github.com/sponsors/OpenXRay) [![Patreon](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fwww.patreon.com%2Fapi%2Fcampaigns%2F5950725&query=data.attributes.patron_count&suffix=%20Patrons&color=success&label=Patreon&style=flat)](https://patreon.com/openxray) [![Financial Contributors](https://opencollective.com/openxray/tiers/badge.svg?label=Financial%20contributors)](https://opencollective.com/openxray)
-
-You may provide financial support for this project by donating via different ways:
-* [GitHub Sponsors](https://github.com/sponsors/OpenXRay), [Patreon](https://patreon.com/openxray), [Open Collective](https://opencollective.com/openxray) – many team members and contributors are located all over the world, and we provide a way to support of us worldwide.
-* [Boosty](https://boosty.to/openxray) – a large part of the team and many contributors are located in Russia, and we provide a way to support us from Russia and Belarus.
-* Please, contact @1yohji in [our Discord](discord.gg/sjRMQwv) if you would like to use cryptocurrency.
-
-Raised funds will be used to support our developers and contributors, and also we may use them to pay for paid services on GitHub, etc.
-Thank you for your support!
 
 ## Thanks
 * [GSC Game World](https://gsc-game.com/) – for creating S.T.A.L.K.E.R. and supporting the community.
