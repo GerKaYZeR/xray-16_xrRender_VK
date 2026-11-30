@@ -2,8 +2,12 @@
 #include "vk_core.hpp"
 #include <iostream>
 #include <algorithm>
+#include <cstring>
+#include <cstddef>
 #include "shaders/triangle_vert.h"
 #include "shaders/triangle_frag.h"
+#include "shaders/ui_vert.h"
+#include "shaders/ui_frag.h"
 
 static bool create_swapchain_and_views(VkDeviceContext& ctx, bool vsync) {
     VkSurfaceCapabilitiesKHR caps{};
@@ -149,6 +153,140 @@ static VkShaderModule make_shader_module(VkDevice device, const uint32_t* code, 
     return module;
 }
 
+static uint32_t find_memory_type(VkPhysicalDevice gpu, uint32_t typeBits, VkMemoryPropertyFlags wanted) {
+    VkPhysicalDeviceMemoryProperties mem{};
+    vkGetPhysicalDeviceMemoryProperties(gpu, &mem);
+    for (uint32_t i = 0; i < mem.memoryTypeCount; ++i) {
+        if ((typeBits & (1u << i)) && (mem.memoryTypes[i].propertyFlags & wanted) == wanted) return i;
+    }
+    return UINT32_MAX;
+}
+
+static bool create_ui_resources(VkDeviceContext& ctx) {
+    VkShaderModule vert = make_shader_module(ctx.device, ui_vert_spv, sizeof(ui_vert_spv));
+    VkShaderModule frag = make_shader_module(ctx.device, ui_frag_spv, sizeof(ui_frag_spv));
+    if (vert == VK_NULL_HANDLE || frag == VK_NULL_HANDLE) return false;
+
+    VkPipelineShaderStageCreateInfo stages[2]{};
+    stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+    stages[0].module = vert;
+    stages[0].pName = "main";
+    stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    stages[1].module = frag;
+    stages[1].pName = "main";
+
+    VkVertexInputBindingDescription binding{};
+    binding.binding = 0;
+    binding.stride = sizeof(VkUiVertex);
+    binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+
+    VkVertexInputAttributeDescription attrs[3]{};
+    attrs[0] = {0, 0, VK_FORMAT_R32G32B32_SFLOAT, static_cast<uint32_t>(offsetof(VkUiVertex, x))};
+    attrs[1] = {1, 0, VK_FORMAT_R32_UINT, static_cast<uint32_t>(offsetof(VkUiVertex, color))};
+    attrs[2] = {2, 0, VK_FORMAT_R32G32_SFLOAT, static_cast<uint32_t>(offsetof(VkUiVertex, u))};
+
+    VkPipelineVertexInputStateCreateInfo vertexInput{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    vertexInput.vertexBindingDescriptionCount = 1;
+    vertexInput.pVertexBindingDescriptions = &binding;
+    vertexInput.vertexAttributeDescriptionCount = 3;
+    vertexInput.pVertexAttributeDescriptions = attrs;
+
+    VkPipelineInputAssemblyStateCreateInfo inputAsm{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+    inputAsm.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+
+    VkPipelineViewportStateCreateInfo viewportState{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+    viewportState.viewportCount = 1;
+    viewportState.scissorCount = 1;
+
+    VkPipelineRasterizationStateCreateInfo raster{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+    raster.polygonMode = VK_POLYGON_MODE_FILL;
+    raster.cullMode = VK_CULL_MODE_NONE;
+    raster.frontFace = VK_FRONT_FACE_CLOCKWISE;
+    raster.lineWidth = 1.0f;
+
+    VkPipelineMultisampleStateCreateInfo multisample{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+
+    VkPipelineColorBlendAttachmentState blendAttachment{};
+    blendAttachment.blendEnable = VK_TRUE;
+    blendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+    blendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    blendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
+    blendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    blendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    blendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
+    blendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                                     VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+    VkPipelineColorBlendStateCreateInfo blend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+    blend.attachmentCount = 1;
+    blend.pAttachments = &blendAttachment;
+
+    VkDynamicState dynamicStates[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+    VkPipelineDynamicStateCreateInfo dynamic{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+    dynamic.dynamicStateCount = 2;
+    dynamic.pDynamicStates = dynamicStates;
+
+    VkPushConstantRange pushRange{};
+    pushRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+    pushRange.offset = 0;
+    pushRange.size = sizeof(float) * 2; // размер экрана в пикселях
+
+    VkPipelineLayoutCreateInfo layoutInfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+    layoutInfo.pushConstantRangeCount = 1;
+    layoutInfo.pPushConstantRanges = &pushRange;
+    if (vkCreatePipelineLayout(ctx.device, &layoutInfo, nullptr, &ctx.uiPipelineLayout) != VK_SUCCESS) return false;
+
+    VkGraphicsPipelineCreateInfo pipeInfo{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+    pipeInfo.stageCount = 2;
+    pipeInfo.pStages = stages;
+    pipeInfo.pVertexInputState = &vertexInput;
+    pipeInfo.pInputAssemblyState = &inputAsm;
+    pipeInfo.pViewportState = &viewportState;
+    pipeInfo.pRasterizationState = &raster;
+    pipeInfo.pMultisampleState = &multisample;
+    pipeInfo.pColorBlendState = &blend;
+    pipeInfo.pDynamicState = &dynamic;
+    pipeInfo.layout = ctx.uiPipelineLayout;
+    pipeInfo.renderPass = ctx.renderPass;
+    pipeInfo.subpass = 0;
+
+    VkResult res = vkCreateGraphicsPipelines(ctx.device, VK_NULL_HANDLE, 1, &pipeInfo, nullptr, &ctx.uiPipeline);
+    vkDestroyShaderModule(ctx.device, vert, nullptr);
+    vkDestroyShaderModule(ctx.device, frag, nullptr);
+    if (res != VK_SUCCESS) {
+        std::cout << "[xRender-VK] UI pipeline failed, VkResult = " << res << "\n";
+        return false;
+    }
+
+    // Буфер вершин на каждый кадр в полёте. Память видна процессору, пишем в неё напрямую.
+    for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
+        VkBufferCreateInfo bufInfo{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+        bufInfo.size = UI_VB_SIZE;
+        bufInfo.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+        bufInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        if (vkCreateBuffer(ctx.device, &bufInfo, nullptr, &ctx.uiVertexBuffers[i]) != VK_SUCCESS) return false;
+
+        VkMemoryRequirements req{};
+        vkGetBufferMemoryRequirements(ctx.device, ctx.uiVertexBuffers[i], &req);
+        uint32_t type = find_memory_type(ctx.gpu, req.memoryTypeBits,
+                                         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        if (type == UINT32_MAX) return false;
+
+        VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        alloc.allocationSize = req.size;
+        alloc.memoryTypeIndex = type;
+        if (vkAllocateMemory(ctx.device, &alloc, nullptr, &ctx.uiVertexMemory[i]) != VK_SUCCESS) return false;
+        if (vkBindBufferMemory(ctx.device, ctx.uiVertexBuffers[i], ctx.uiVertexMemory[i], 0) != VK_SUCCESS) return false;
+
+        void* ptr = nullptr;
+        if (vkMapMemory(ctx.device, ctx.uiVertexMemory[i], 0, UI_VB_SIZE, 0, &ptr) != VK_SUCCESS) return false;
+        ctx.uiVertexMapped[i] = static_cast<uint8_t*>(ptr);
+    }
+    return true;
+}
+
 static bool create_triangle_pipeline(VkDeviceContext& ctx) {
     VkShaderModule vert = make_shader_module(ctx.device, triangle_vert_spv, sizeof(triangle_vert_spv));
     VkShaderModule frag = make_shader_module(ctx.device, triangle_frag_spv, sizeof(triangle_frag_spv));
@@ -278,11 +416,20 @@ bool vk_init(VkDeviceContext& ctx, SDL_Window* window, bool vsync) {
     qInfo.pQueuePriorities = &prio;
 
     const char* deviceExtensions[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+        VkPhysicalDeviceFeatures supportedFeatures{};
+    vkGetPhysicalDeviceFeatures(ctx.gpu, &supportedFeatures);
+    VkPhysicalDeviceFeatures enabledFeatures{};
+    if (supportedFeatures.textureCompressionBC) {
+        enabledFeatures.textureCompressionBC = VK_TRUE;
+        ctx.textureCompressionBC = true;
+    }
+    std::cout << "[xRender-VK] textureCompressionBC: " << (ctx.textureCompressionBC ? "yes" : "no") << "\n";
     VkDeviceCreateInfo devInfo{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
     devInfo.queueCreateInfoCount = 1;
     devInfo.pQueueCreateInfos = &qInfo;
     devInfo.enabledExtensionCount = 1;
     devInfo.ppEnabledExtensionNames = deviceExtensions;
+    devInfo.pEnabledFeatures = &enabledFeatures;
 
     if (vkCreateDevice(ctx.gpu, &devInfo, nullptr, &ctx.device) != VK_SUCCESS) return false;
     vkGetDeviceQueue(ctx.device, ctx.graphicsFamily, 0, &ctx.graphicsQueue);
@@ -290,6 +437,7 @@ bool vk_init(VkDeviceContext& ctx, SDL_Window* window, bool vsync) {
     if (!create_swapchain_and_views(ctx, vsync)) return false;
     if (!create_render_pass_and_framebuffers(ctx)) return false;
     if (!create_triangle_pipeline(ctx)) return false;
+    if (!create_ui_resources(ctx)) return false;
 
     VkCommandPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
     poolInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
@@ -323,6 +471,7 @@ bool vk_begin_frame(VkDeviceContext& ctx, float r, float g, float b) {
     uint32_t frame = ctx.currentFrame;
 
     vkWaitForFences(ctx.device, 1, &ctx.inFlightFences[frame], VK_TRUE, UINT64_MAX);
+    ctx.uiVertexOffset = 0; // буфер этого кадра свободен, начинаем с начала
     vkResetFences(ctx.device, 1, &ctx.inFlightFences[frame]);
 
     VkResult res = vkAcquireNextImageKHR(
@@ -391,12 +540,41 @@ void vk_end_frame(VkDeviceContext& ctx) {
     ctx.frameStarted = false;
 }
 
+bool vk_ui_draw(VkDeviceContext& ctx, const VkUiVertex* verts, uint32_t count) {
+    if (!ctx.initialized || !ctx.frameStarted || count == 0) return false;
+    const VkDeviceSize bytes = sizeof(VkUiVertex) * count;
+    if (ctx.uiVertexOffset + bytes > UI_VB_SIZE) return false; // буфер кадра заполнен
+
+    uint32_t frame = ctx.currentFrame;
+    std::memcpy(ctx.uiVertexMapped[frame] + ctx.uiVertexOffset, verts, bytes);
+
+    VkCommandBuffer cmd = ctx.commandBuffers[frame];
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ctx.uiPipeline);
+    float screen[2] = {static_cast<float>(ctx.swapchainExtent.width),
+                       static_cast<float>(ctx.swapchainExtent.height)};
+    vkCmdPushConstants(cmd, ctx.uiPipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(screen), screen);
+    VkDeviceSize offset = ctx.uiVertexOffset;
+    vkCmdBindVertexBuffers(cmd, 0, 1, &ctx.uiVertexBuffers[frame], &offset);
+    vkCmdDraw(cmd, count, 1, 0, 0);
+
+    ctx.uiVertexOffset += bytes;
+    return true;
+}
+
 void vk_shutdown(VkDeviceContext& ctx) {
     if (!ctx.initialized) return;
     vkDeviceWaitIdle(ctx.device);
     
     if (ctx.trianglePipeline != VK_NULL_HANDLE) vkDestroyPipeline(ctx.device, ctx.trianglePipeline, nullptr);
     if (ctx.pipelineLayout != VK_NULL_HANDLE) vkDestroyPipelineLayout(ctx.device, ctx.pipelineLayout, nullptr);
+
+    for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
+        if (ctx.uiVertexMapped[i]) vkUnmapMemory(ctx.device, ctx.uiVertexMemory[i]);
+        if (ctx.uiVertexBuffers[i] != VK_NULL_HANDLE) vkDestroyBuffer(ctx.device, ctx.uiVertexBuffers[i], nullptr);
+        if (ctx.uiVertexMemory[i] != VK_NULL_HANDLE) vkFreeMemory(ctx.device, ctx.uiVertexMemory[i], nullptr);
+    }
+    if (ctx.uiPipeline != VK_NULL_HANDLE) vkDestroyPipeline(ctx.device, ctx.uiPipeline, nullptr);
+    if (ctx.uiPipelineLayout != VK_NULL_HANDLE) vkDestroyPipelineLayout(ctx.device, ctx.uiPipelineLayout, nullptr);
 
     for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
         vkDestroySemaphore(ctx.device, ctx.imageAvailableSemaphores[i], nullptr);

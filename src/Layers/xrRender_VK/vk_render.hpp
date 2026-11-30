@@ -117,15 +117,20 @@ public:
 
 class CVulkanUIRender final : public IUIRender
 {
+    std::vector<VkUiVertex> m_verts;
+    std::vector<VkUiVertex> m_list;
+    ePrimitiveType m_primType = ptNone;
+    ePointType m_pointType = pttNone;
+
 public:
     void CreateUIGeom() override {}
     void DestroyUIGeom() override {}
     void SetShader(IUIShader&) override {}
     void SetAlphaRef(int) override {}
     void SetScissor(Irect* = nullptr) override {}
-    void PushPoint(float, float, float, u32, float, float) override {}
-    void StartPrimitive(u32, ePrimitiveType, ePointType) override {}
-    void FlushPrimitive() override {}
+    void PushPoint(float x, float y, float z, u32 C, float u, float v) override;
+    void StartPrimitive(u32 iMaxVerts, ePrimitiveType primType, ePointType pointType) override;
+    void FlushPrimitive() override;
     LPCSTR UpdateShaderName(LPCSTR, LPCSTR sh_name) override { return sh_name; }
     void CacheSetXformWorld(const Fmatrix&) override {}
     void CacheSetCullMode(CullMode) override {}

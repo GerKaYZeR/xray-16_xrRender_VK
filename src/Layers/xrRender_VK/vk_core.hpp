@@ -9,6 +9,14 @@
 
 constexpr uint32_t MAX_FRAMES_IN_FLIGHT = 2;
 
+constexpr VkDeviceSize UI_VB_SIZE = 4 * 1024 * 1024; // буфер вершин интерфейса на кадр
+
+struct VkUiVertex {
+    float x, y, z;
+    uint32_t color; // ARGB
+    float u, v;
+};
+
 struct VkDeviceContext {
     SDL_Window* window = nullptr;
     VkInstance instance = VK_NULL_HANDLE;
@@ -18,6 +26,7 @@ struct VkDeviceContext {
 
     uint32_t graphicsFamily = UINT32_MAX;
     VkQueue graphicsQueue = VK_NULL_HANDLE;
+    bool textureCompressionBC = false;
 
     VkSwapchainKHR swapchain = VK_NULL_HANDLE;
     VkFormat swapchainFormat = VK_FORMAT_UNDEFINED;
@@ -30,6 +39,13 @@ struct VkDeviceContext {
     
     VkPipelineLayout pipelineLayout = VK_NULL_HANDLE;
     VkPipeline trianglePipeline = VK_NULL_HANDLE;
+    
+    VkPipelineLayout uiPipelineLayout = VK_NULL_HANDLE;
+    VkPipeline uiPipeline = VK_NULL_HANDLE;
+    std::array<VkBuffer, MAX_FRAMES_IN_FLIGHT> uiVertexBuffers{};
+    std::array<VkDeviceMemory, MAX_FRAMES_IN_FLIGHT> uiVertexMemory{};
+    std::array<uint8_t*, MAX_FRAMES_IN_FLIGHT> uiVertexMapped{};
+    VkDeviceSize uiVertexOffset = 0;
 
     VkCommandPool commandPool = VK_NULL_HANDLE;
     std::array<VkCommandBuffer, MAX_FRAMES_IN_FLIGHT> commandBuffers{};
@@ -47,4 +63,5 @@ struct VkDeviceContext {
 bool vk_init(VkDeviceContext& ctx, SDL_Window* window, bool vsync = true);
 bool vk_begin_frame(VkDeviceContext& ctx, float r, float g, float b);
 void vk_end_frame(VkDeviceContext& ctx);
+bool vk_ui_draw(VkDeviceContext& ctx, const VkUiVertex* verts, uint32_t count);
 void vk_shutdown(VkDeviceContext& ctx);
