@@ -121,11 +121,12 @@ class CVulkanUIRender final : public IUIRender
     std::vector<VkUiVertex> m_list;
     ePrimitiveType m_primType = ptNone;
     ePointType m_pointType = pttNone;
+    VkDescriptorSet m_currentSet = VK_NULL_HANDLE; // текстура текущего шейдера
 
 public:
     void CreateUIGeom() override {}
     void DestroyUIGeom() override {}
-    void SetShader(IUIShader&) override {}
+    void SetShader(IUIShader& shader) override;
     void SetAlphaRef(int) override {}
     void SetScissor(Irect* = nullptr) override {}
     void PushPoint(float x, float y, float z, u32 C, float u, float v) override;

@@ -36,16 +36,19 @@ struct VkDeviceContext {
 
     VkRenderPass renderPass = VK_NULL_HANDLE;
     std::vector<VkFramebuffer> framebuffers;
-    
+
     VkPipelineLayout pipelineLayout = VK_NULL_HANDLE;
     VkPipeline trianglePipeline = VK_NULL_HANDLE;
-    
+
     VkPipelineLayout uiPipelineLayout = VK_NULL_HANDLE;
     VkPipeline uiPipeline = VK_NULL_HANDLE;
     std::array<VkBuffer, MAX_FRAMES_IN_FLIGHT> uiVertexBuffers{};
     std::array<VkDeviceMemory, MAX_FRAMES_IN_FLIGHT> uiVertexMemory{};
     std::array<uint8_t*, MAX_FRAMES_IN_FLIGHT> uiVertexMapped{};
     VkDeviceSize uiVertexOffset = 0;
+    VkDescriptorSetLayout uiSetLayout = VK_NULL_HANDLE;
+    VkDescriptorPool uiDescPool = VK_NULL_HANDLE;
+    VkSampler uiSampler = VK_NULL_HANDLE;
 
     VkCommandPool commandPool = VK_NULL_HANDLE;
     std::array<VkCommandBuffer, MAX_FRAMES_IN_FLIGHT> commandBuffers{};
@@ -63,5 +66,5 @@ struct VkDeviceContext {
 bool vk_init(VkDeviceContext& ctx, SDL_Window* window, bool vsync = true);
 bool vk_begin_frame(VkDeviceContext& ctx, float r, float g, float b);
 void vk_end_frame(VkDeviceContext& ctx);
-bool vk_ui_draw(VkDeviceContext& ctx, const VkUiVertex* verts, uint32_t count);
+bool vk_ui_draw(VkDeviceContext& ctx, const VkUiVertex* verts, uint32_t count, VkDescriptorSet set);
 void vk_shutdown(VkDeviceContext& ctx);

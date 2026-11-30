@@ -81,25 +81,26 @@ public:
 class CVulkanUIShader final : public IUIShader
 {
     bool m_inited = false;
+    std::string m_tex;
 
 public:
     void Copy(IUIShader& _in) override
     {
-        m_inited = static_cast<const CVulkanUIShader&>(_in).m_inited;
+        const auto& other = static_cast<const CVulkanUIShader&>(_in);
+        m_inited = other.m_inited;
+        m_tex = other.m_tex;
     }
-    void create(LPCSTR sh, LPCSTR tex = nullptr) override
+    void create(LPCSTR, LPCSTR tex = nullptr) override
     {
-        static u32 s_logged = 0;
-        if (s_logged < 60)
-        {
-            Msg("[xRender-VK] UIShader create: shader='%s' tex='%s'", sh ? sh : "(null)", tex ? tex : "(null)");
-            vk_dds_probe(tex);
-        }
-        ++s_logged;
+        m_tex = tex ? tex : "";
         m_inited = true;
     }
     bool inited() override { return m_inited; }
-    void destroy() override { m_inited = false; }
+    void destroy() override
+    {
+        m_inited = false;
+        m_tex.clear();
+    }
     bool operator==(const IUIShader& other) const override { return this == &other; }
     bool GetBaseTextureResolution(Fvector2& res) override
     {
@@ -107,6 +108,7 @@ public:
         return true;
     }
     xrImTextureData GetImGuiTextureId() override { return {}; }
+    const char* TextureName() const { return m_tex.c_str(); }
 };
 
 class CVulkanDU final : public CDUInterface

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "vk_core.hpp"
+#include "vk_texture.hpp"
 #include <iostream>
 #include <algorithm>
 #include <cstring>
@@ -236,6 +237,40 @@ static bool create_ui_resources(VkDeviceContext& ctx) {
     VkPipelineLayoutCreateInfo layoutInfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     layoutInfo.pushConstantRangeCount = 1;
     layoutInfo.pPushConstantRanges = &pushRange;
+
+    // Сэмплер (как читать текстуру), раскладка набора дескрипторов (одна текстура) и пул наборов.
+    VkSamplerCreateInfo samplerInfo{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+    samplerInfo.magFilter = VK_FILTER_LINEAR;
+    samplerInfo.minFilter = VK_FILTER_LINEAR;
+    samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    samplerInfo.maxLod = 0.0f;
+    samplerInfo.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+    if (vkCreateSampler(ctx.device, &samplerInfo, nullptr, &ctx.uiSampler) != VK_SUCCESS) return false;
+
+    VkDescriptorSetLayoutBinding samplerBinding{};
+    samplerBinding.binding = 0;
+    samplerBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    samplerBinding.descriptorCount = 1;
+    samplerBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    VkDescriptorSetLayoutCreateInfo setLayoutInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    setLayoutInfo.bindingCount = 1;
+    setLayoutInfo.pBindings = &samplerBinding;
+    if (vkCreateDescriptorSetLayout(ctx.device, &setLayoutInfo, nullptr, &ctx.uiSetLayout) != VK_SUCCESS) return false;
+
+    VkDescriptorPoolSize poolSize{};
+    poolSize.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    poolSize.descriptorCount = 1024;
+    VkDescriptorPoolCreateInfo poolCreateInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+    poolCreateInfo.maxSets = 1024;
+    poolCreateInfo.poolSizeCount = 1;
+    poolCreateInfo.pPoolSizes = &poolSize;
+    if (vkCreateDescriptorPool(ctx.device, &poolCreateInfo, nullptr, &ctx.uiDescPool) != VK_SUCCESS) return false;
+
+    layoutInfo.setLayoutCount = 1;
+    layoutInfo.pSetLayouts = &ctx.uiSetLayout;
     if (vkCreatePipelineLayout(ctx.device, &layoutInfo, nullptr, &ctx.uiPipelineLayout) != VK_SUCCESS) return false;
 
     VkGraphicsPipelineCreateInfo pipeInfo{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
@@ -540,8 +575,8 @@ void vk_end_frame(VkDeviceContext& ctx) {
     ctx.frameStarted = false;
 }
 
-bool vk_ui_draw(VkDeviceContext& ctx, const VkUiVertex* verts, uint32_t count) {
-    if (!ctx.initialized || !ctx.frameStarted || count == 0) return false;
+bool vk_ui_draw(VkDeviceContext& ctx, const VkUiVertex* verts, uint32_t count, VkDescriptorSet set) {
+    if (!ctx.initialized || !ctx.frameStarted || count == 0 || set == VK_NULL_HANDLE) return false;
     const VkDeviceSize bytes = sizeof(VkUiVertex) * count;
     if (ctx.uiVertexOffset + bytes > UI_VB_SIZE) return false; // буфер кадра заполнен
 
@@ -550,6 +585,7 @@ bool vk_ui_draw(VkDeviceContext& ctx, const VkUiVertex* verts, uint32_t count) {
 
     VkCommandBuffer cmd = ctx.commandBuffers[frame];
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ctx.uiPipeline);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ctx.uiPipelineLayout, 0, 1, &set, 0, nullptr);
     float screen[2] = {static_cast<float>(ctx.swapchainExtent.width),
                        static_cast<float>(ctx.swapchainExtent.height)};
     vkCmdPushConstants(cmd, ctx.uiPipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(screen), screen);
@@ -564,6 +600,7 @@ bool vk_ui_draw(VkDeviceContext& ctx, const VkUiVertex* verts, uint32_t count) {
 void vk_shutdown(VkDeviceContext& ctx) {
     if (!ctx.initialized) return;
     vkDeviceWaitIdle(ctx.device);
+    vk_texture_shutdown(ctx);
     
     if (ctx.trianglePipeline != VK_NULL_HANDLE) vkDestroyPipeline(ctx.device, ctx.trianglePipeline, nullptr);
     if (ctx.pipelineLayout != VK_NULL_HANDLE) vkDestroyPipelineLayout(ctx.device, ctx.pipelineLayout, nullptr);
@@ -575,6 +612,9 @@ void vk_shutdown(VkDeviceContext& ctx) {
     }
     if (ctx.uiPipeline != VK_NULL_HANDLE) vkDestroyPipeline(ctx.device, ctx.uiPipeline, nullptr);
     if (ctx.uiPipelineLayout != VK_NULL_HANDLE) vkDestroyPipelineLayout(ctx.device, ctx.uiPipelineLayout, nullptr);
+    if (ctx.uiDescPool != VK_NULL_HANDLE) vkDestroyDescriptorPool(ctx.device, ctx.uiDescPool, nullptr);
+    if (ctx.uiSetLayout != VK_NULL_HANDLE) vkDestroyDescriptorSetLayout(ctx.device, ctx.uiSetLayout, nullptr);
+    if (ctx.uiSampler != VK_NULL_HANDLE) vkDestroySampler(ctx.device, ctx.uiSampler, nullptr);
 
     for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
         vkDestroySemaphore(ctx.device, ctx.imageAvailableSemaphores[i], nullptr);

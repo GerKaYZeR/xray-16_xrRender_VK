@@ -1,8 +1,17 @@
 #include "stdafx.h"
 #include "vk_render.hpp"
+#include "vk_stubs.hpp"
+#include "vk_texture.hpp"
 
 namespace xray::render::RENDER_NAMESPACE
 {
+void CVulkanUIRender::SetShader(IUIShader& shader)
+{
+    // Единственная реализация IUIShader у нас - CVulkanUIShader.
+    auto& vkShader = static_cast<CVulkanUIShader&>(shader);
+    m_currentSet = vk_texture_get(RImplementation.ctx, vkShader.TextureName());
+}
+
 void CVulkanUIRender::StartPrimitive(u32 iMaxVerts, ePrimitiveType primType, ePointType pointType)
 {
     m_verts.clear();
@@ -18,13 +27,6 @@ void CVulkanUIRender::PushPoint(float x, float y, float z, u32 C, float u, float
 
 void CVulkanUIRender::FlushPrimitive()
 {
-    static u32 s_logged = 0;
-    if (s_logged < 5)
-    {
-        Msg("[xRender-VK] UI flush #%u: %u verts, primType %d, pointType %d", s_logged++,
-            static_cast<u32>(m_verts.size()), static_cast<int>(m_primType), static_cast<int>(m_pointType));
-    }
-
     // Точки в мировых координатах (pttLIT) и линии пока не рисуем.
     if (m_pointType != pttTL || m_verts.empty())
     {
@@ -33,10 +35,11 @@ void CVulkanUIRender::FlushPrimitive()
     }
 
     VkDeviceContext& ctx = RImplementation.ctx;
+    VkDescriptorSet set = m_currentSet ? m_currentSet : vk_texture_get(ctx, nullptr);
 
     if (m_primType == ptTriList)
     {
-        vk_ui_draw(ctx, m_verts.data(), static_cast<uint32_t>(m_verts.size() / 3 * 3));
+        vk_ui_draw(ctx, m_verts.data(), static_cast<uint32_t>(m_verts.size() / 3 * 3), set);
     }
     else if (m_primType == ptTriStrip)
     {
@@ -56,7 +59,7 @@ void CVulkanUIRender::FlushPrimitive()
             }
             m_list.push_back(m_verts[i]);
         }
-        vk_ui_draw(ctx, m_list.data(), static_cast<uint32_t>(m_list.size()));
+        vk_ui_draw(ctx, m_list.data(), static_cast<uint32_t>(m_list.size()), set);
     }
 
     m_verts.clear();
