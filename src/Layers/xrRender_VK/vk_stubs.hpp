@@ -15,6 +15,7 @@
 #include "Include/xrRender/FontRender.h"
 #include "Include/xrRender/UIShader.h"
 #include "Include/xrRender/DrawUtils.h"
+#include "vk_texture.hpp"
 
 namespace xray::render::RENDER_NAMESPACE
 {
@@ -86,7 +87,17 @@ public:
     {
         m_inited = static_cast<const CVulkanUIShader&>(_in).m_inited;
     }
-    void create(LPCSTR, LPCSTR = nullptr) override { m_inited = true; }
+    void create(LPCSTR sh, LPCSTR tex = nullptr) override
+    {
+        static u32 s_logged = 0;
+        if (s_logged < 60)
+        {
+            Msg("[xRender-VK] UIShader create: shader='%s' tex='%s'", sh ? sh : "(null)", tex ? tex : "(null)");
+            vk_dds_probe(tex);
+        }
+        ++s_logged;
+        m_inited = true;
+    }
     bool inited() override { return m_inited; }
     void destroy() override { m_inited = false; }
     bool operator==(const IUIShader& other) const override { return this == &other; }
