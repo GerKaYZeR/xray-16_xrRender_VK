@@ -27,9 +27,19 @@ void CVulkanUIRender::PushPoint(float x, float y, float z, u32 C, float u, float
 
 void CVulkanUIRender::FlushPrimitive()
 {
+    // ДИАГНОСТИКА: считаем, что происходит с вызовами интерфейса, и печатаем раз в 1000 вызовов.
+    static u32 s_total = 0, s_drawn = 0, s_skipPoint = 0, s_skipType = 0, s_drawFail = 0;
+    if (++s_total % 1000 == 0)
+    {
+        Msg("[xRender-VK] UI stats: flushes=%u drawn=%u skipped(not TL or empty)=%u skipped(prim type)=%u "
+            "draw failed=%u",
+            s_total, s_drawn, s_skipPoint, s_skipType, s_drawFail);
+    }
+
     // Точки в мировых координатах (pttLIT) и линии пока не рисуем.
     if (m_pointType != pttTL || m_verts.empty())
     {
+        ++s_skipPoint;
         m_verts.clear();
         return;
     }
@@ -39,7 +49,10 @@ void CVulkanUIRender::FlushPrimitive()
 
     if (m_primType == ptTriList)
     {
-        vk_ui_draw(ctx, m_verts.data(), static_cast<uint32_t>(m_verts.size() / 3 * 3), set);
+        if (vk_ui_draw(ctx, m_verts.data(), static_cast<uint32_t>(m_verts.size() / 3 * 3), set))
+            ++s_drawn;
+        else
+            ++s_drawFail;
     }
     else if (m_primType == ptTriStrip)
     {
@@ -59,7 +72,14 @@ void CVulkanUIRender::FlushPrimitive()
             }
             m_list.push_back(m_verts[i]);
         }
-        vk_ui_draw(ctx, m_list.data(), static_cast<uint32_t>(m_list.size()), set);
+        if (vk_ui_draw(ctx, m_list.data(), static_cast<uint32_t>(m_list.size()), set))
+            ++s_drawn;
+        else
+            ++s_drawFail;
+    }
+    else
+    {
+        ++s_skipType;
     }
 
     m_verts.clear();

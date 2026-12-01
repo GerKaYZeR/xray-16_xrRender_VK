@@ -12,6 +12,7 @@ target_sources(xrRender_VK PRIVATE
     vk_compat.hpp
     vk_compat.cpp
     vk_ui.cpp
+    vk_font.cpp
     vk_texture.hpp
     vk_texture.cpp
 )

@@ -73,9 +73,11 @@ public:
 
 class CVulkanFontRender final : public IFontRender
 {
+    std::string m_tex; // имя текстуры шрифта
+
 public:
-    void Initialize(cpcstr, cpcstr) override {}
-    void OnRender(CGameFont&) override {}
+    void Initialize(cpcstr, cpcstr texture) override { m_tex = texture ? texture : ""; }
+    void OnRender(CGameFont& owner) override;
 };
 
 class CVulkanUIShader final : public IUIShader

@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "vk_render.hpp"
 #include "vk_stubs.hpp"
+#include "xrEngine/IGame_Persistent.h"
 
 namespace xray::render::RENDER_NAMESPACE
 {
@@ -63,5 +64,13 @@ void CVulkanRender::Begin()
 void CVulkanRender::End()
 {
     vk_end_frame(ctx);
+}
+
+void CVulkanRender::RenderMenu()
+{
+    // Главное меню: движок ждёт, что диалоги нарисует рендерер (иначе они не рисуются).
+    // Размытие и искажения (OnRenderPPUI_PP) пока не поддерживаем.
+    if (g_pGamePersistent)
+        g_pGamePersistent->OnRenderPPUI_main();
 }
 } // namespace xray::render::RENDER_NAMESPACE

@@ -17,6 +17,10 @@ namespace render_gl
 {
 class dxFontRender;
 }
+namespace render_vk
+{
+class CVulkanFontRender; // VK-PATCH
+}
 } // namespace xray::render
 
 class IFontRender;
@@ -25,6 +29,7 @@ class ENGINE_API CGameFont final : public IGameFont
 {
     friend class xray::render::render_r4::dxFontRender;
     friend class xray::render::render_gl::dxFontRender;
+    friend class xray::render::render_vk::CVulkanFontRender; // VK-PATCH
 
 private:
     struct String

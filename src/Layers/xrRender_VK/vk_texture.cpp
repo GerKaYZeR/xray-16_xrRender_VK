@@ -15,10 +15,13 @@ struct VkTex
     VkDeviceMemory memory = VK_NULL_HANDLE;
     VkImageView view = VK_NULL_HANDLE;
     VkDescriptorSet set = VK_NULL_HANDLE;
+    uint32_t width = 1;
+    uint32_t height = 1;
 };
 
 std::unordered_map<std::string, VkTex> g_textures;
 VkTex g_white;
+VkTex g_clear; // прозрачная заглушка для видео
 bool g_whiteReady = false;
 
 uint32_t find_memory_type(VkPhysicalDevice gpu, uint32_t typeBits, VkMemoryPropertyFlags wanted)
@@ -43,7 +46,7 @@ void destroy_tex(VkDeviceContext& ctx, VkTex& t)
 
 // Кладёт готовые пиксели в видеопамять и создаёт набор дескрипторов для шейдера.
 bool upload(VkDeviceContext& ctx, VkTex& out, VkFormat format, uint32_t width, uint32_t height,
-            const void* pixels, VkDeviceSize size)
+            const void* pixels, VkDeviceSize size, bool alphaMask = false)
 {
     VkTex tex;
     VkBuffer staging = VK_NULL_HANDLE;
@@ -164,6 +167,12 @@ bool upload(VkDeviceContext& ctx, VkTex& out, VkFormat format, uint32_t width, u
     viewInfo.image = tex.image;
     viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
     viewInfo.format = format;
+    if (alphaMask)
+    {
+        // 8 бит (шрифты): цвет белый, прозрачность берём из текстуры. Цвет текста даёт вершина.
+        viewInfo.components = {VK_COMPONENT_SWIZZLE_ONE, VK_COMPONENT_SWIZZLE_ONE, VK_COMPONENT_SWIZZLE_ONE,
+                               VK_COMPONENT_SWIZZLE_R};
+    }
     viewInfo.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
     if (vkCreateImageView(ctx.device, &viewInfo, nullptr, &tex.view) != VK_SUCCESS) return fail("image view");
 
@@ -186,6 +195,8 @@ bool upload(VkDeviceContext& ctx, VkTex& out, VkFormat format, uint32_t width, u
     write.pImageInfo = &imageDesc;
     vkUpdateDescriptorSets(ctx.device, 1, &write, 0, nullptr);
 
+    tex.width = width;
+    tex.height = height;
     out = tex;
     return true;
 }
@@ -194,9 +205,16 @@ bool upload(VkDeviceContext& ctx, VkTex& out, VkFormat format, uint32_t width, u
 bool load_dds(VkDeviceContext& ctx, const char* name, VkTex& out)
 {
     string_path fn;
-    if (!FS.exist(fn, "$game_textures$", name, ".dds"))
+    bool found = FS.exist(fn, "$game_textures$", name, ".dds");
+    if (!found)
     {
-        Msg("[xRender-VK] texture '%s': no .dds (video / sequence / other), using white", name);
+        // Анимированные текстуры (.seq, например курсор): пока берём первый кадр name_01.dds.
+        const std::string firstFrame = std::string(name) + "_01";
+        found = FS.exist(fn, "$game_textures$", firstFrame.c_str(), ".dds");
+    }
+    if (!found)
+    {
+        Msg("[xRender-VK] texture '%s': no .dds (video / other), using placeholder", name);
         return false;
     }
 
@@ -275,6 +293,15 @@ bool load_dds(VkDeviceContext& ctx, const char* name, VkTex& out)
                 ok = upload(ctx, out, VK_FORMAT_B8G8R8A8_UNORM, width, height, tmp.data(), need);
             }
         }
+        else if (bits == 8)
+        {
+            // 8 бит на пиксель (шрифты): маска прозрачности.
+            const size_t need = size_t(width) * size_t(height);
+            if (need > avail)
+                Msg("[xRender-VK] texture '%s': file is truncated, using white", name);
+            else
+                ok = upload(ctx, out, VK_FORMAT_R8_UNORM, width, height, pixels, need, true);
+        }
         else
         {
             Msg("[xRender-VK] texture '%s': unsupported pixel format (%u bit), using white", name, bits);
@@ -295,13 +322,19 @@ bool ensure_white(VkDeviceContext& ctx)
     const uint32_t pixel = 0xffffffffu;
     if (!upload(ctx, g_white, VK_FORMAT_B8G8R8A8_UNORM, 1, 1, &pixel, sizeof(pixel)))
         return false;
+    const uint32_t clearPixel = 0x00000000u;
+    if (!upload(ctx, g_clear, VK_FORMAT_B8G8R8A8_UNORM, 1, 1, &clearPixel, sizeof(clearPixel)))
+        return false;
     g_whiteReady = true;
     return true;
 }
 } // namespace
 
-VkDescriptorSet vk_texture_get(VkDeviceContext& ctx, const char* name)
+VkDescriptorSet vk_texture_get(VkDeviceContext& ctx, const char* name, uint32_t* outWidth, uint32_t* outHeight)
 {
+    if (outWidth) *outWidth = 1;
+    if (outHeight) *outHeight = 1;
+
     if (!ctx.initialized || ctx.uiDescPool == VK_NULL_HANDLE)
         return VK_NULL_HANDLE;
     if (!ensure_white(ctx))
@@ -314,14 +347,22 @@ VkDescriptorSet vk_texture_get(VkDeviceContext& ctx, const char* name)
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 
     auto it = g_textures.find(key);
-    if (it != g_textures.end())
-        return it->second.set;
+    if (it == g_textures.end())
+    {
+        VkTex tex;
+        if (!load_dds(ctx, name, tex))
+        {
+            // Видео (.ogm) пока не показываем: прозрачная текстура. Остальное - белая.
+            string_path videoFn;
+            const bool isVideo = FS.exist(videoFn, "$game_textures$", name, ".ogm");
+            tex.set = isVideo ? g_clear.set : g_white.set; // не владеет ничем, при очистке пропускается
+        }
+        it = g_textures.emplace(key, tex).first;
+    }
 
-    VkTex tex;
-    if (!load_dds(ctx, name, tex))
-        tex.set = g_white.set; // не владеет ничем, при очистке пропускается
-    g_textures[key] = tex;
-    return tex.set;
+    if (outWidth) *outWidth = it->second.width;
+    if (outHeight) *outHeight = it->second.height;
+    return it->second.set;
 }
 
 void vk_texture_shutdown(VkDeviceContext& ctx)
@@ -330,5 +371,6 @@ void vk_texture_shutdown(VkDeviceContext& ctx)
         destroy_tex(ctx, entry.second);
     g_textures.clear();
     destroy_tex(ctx, g_white);
+    destroy_tex(ctx, g_clear);
     g_whiteReady = false;
 }

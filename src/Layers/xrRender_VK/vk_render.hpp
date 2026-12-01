@@ -62,7 +62,7 @@ public:
 
     void Calculate() override {}
     void Render() override {}
-    void RenderMenu() override {}
+    void RenderMenu() override;
     void BeforeWorldRender() override {}
     void AfterWorldRender() override {}
 

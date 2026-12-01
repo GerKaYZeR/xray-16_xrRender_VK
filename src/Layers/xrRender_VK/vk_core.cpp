@@ -532,13 +532,11 @@ bool vk_begin_frame(VkDeviceContext& ctx, float r, float g, float b) {
 
     vkCmdBeginRenderPass(cmd, &rpBegin, VK_SUBPASS_CONTENTS_INLINE);
         // ВРЕМЕННО: тестовый треугольник. Позже здесь будет рисоваться интерфейс.
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ctx.trianglePipeline);
     VkViewport viewport{0.0f, 0.0f, static_cast<float>(ctx.swapchainExtent.width),
                         static_cast<float>(ctx.swapchainExtent.height), 0.0f, 1.0f};
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     VkRect2D scissor{{0, 0}, ctx.swapchainExtent};
     vkCmdSetScissor(cmd, 0, 1, &scissor);
-    vkCmdDraw(cmd, 3, 1, 0, 0);
     ctx.frameStarted = true;
     return true;
 }
