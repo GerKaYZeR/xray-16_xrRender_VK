@@ -574,9 +574,23 @@ void vk_end_frame(VkDeviceContext& ctx) {
 }
 
 bool vk_ui_draw(VkDeviceContext& ctx, const VkUiVertex* verts, uint32_t count, VkDescriptorSet set) {
-    if (!ctx.initialized || !ctx.frameStarted || count == 0 || set == VK_NULL_HANDLE) return false;
+    if (!ctx.initialized || !ctx.frameStarted || count == 0 || set == VK_NULL_HANDLE) {
+        // ДИАГНОСТИКА: печатаем 1-й, 2-й, 4-й, 8-й ... отказ, чтобы не засорять лог
+        static uint32_t s_rejected = 0;
+        ++s_rejected;
+        if ((s_rejected & (s_rejected - 1)) == 0)
+            std::cout << "[xRender-VK] vk_ui_draw rejected #" << s_rejected << ": initialized=" << ctx.initialized
+                      << " frameStarted=" << ctx.frameStarted << " count=" << count
+                      << " set=" << (set != VK_NULL_HANDLE) << "\n";
+        return false;
+    }
     const VkDeviceSize bytes = sizeof(VkUiVertex) * count;
-    if (ctx.uiVertexOffset + bytes > UI_VB_SIZE) return false; // буфер кадра заполнен
+    if (ctx.uiVertexOffset + bytes > UI_VB_SIZE) {
+        static uint32_t s_full = 0;
+        if (++s_full <= 5)
+            std::cout << "[xRender-VK] vk_ui_draw: vertex buffer is full\n";
+        return false;
+    }
 
     uint32_t frame = ctx.currentFrame;
     std::memcpy(ctx.uiVertexMapped[frame] + ctx.uiVertexOffset, verts, bytes);

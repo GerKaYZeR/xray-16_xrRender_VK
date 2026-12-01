@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "vk_texture.hpp"
 #include "xrCore/LocatorAPI.h"
+#include <cstdlib>
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -19,7 +20,15 @@ struct VkTex
     uint32_t height = 1;
 };
 
+struct VkSeq
+{
+    std::vector<VkTex> frames;
+    uint32_t msPerFrame = 66;
+    bool cycled = false; // true: кадры идут туда и обратно
+};
+
 std::unordered_map<std::string, VkTex> g_textures;
+std::unordered_map<std::string, VkSeq> g_sequences;
 VkTex g_white;
 VkTex g_clear; // прозрачная заглушка для видео
 bool g_whiteReady = false;
@@ -315,6 +324,130 @@ bool load_dds(VkDeviceContext& ctx, const char* name, VkTex& out)
     return ok;
 }
 
+bool iequals(const std::string& a, const char* b)
+{
+    const size_t n = std::strlen(b);
+    if (a.size() != n)
+        return false;
+    for (size_t k = 0; k < n; ++k)
+    {
+        if (std::tolower(static_cast<unsigned char>(a[k])) != std::tolower(static_cast<unsigned char>(b[k])))
+            return false;
+    }
+    return true;
+}
+
+std::string trim_copy(const char* s)
+{
+    std::string r(s);
+    const char* ws = " \t\r\n";
+    const size_t b = r.find_first_not_of(ws);
+    if (b == std::string::npos)
+        return std::string();
+    const size_t e = r.find_last_not_of(ws);
+    return r.substr(b, e - b + 1);
+}
+
+// Файл .seq: необязательная строка "cycled", строка с числом кадров в секунду,
+// дальше по одному имени текстуры в строке (так читают его и оригинальные рендереры).
+bool load_sequence(VkDeviceContext& ctx, const char* name, VkSeq& seq)
+{
+    string_path fn;
+    if (!FS.exist(fn, "$game_textures$", name, ".seq"))
+        return false;
+
+    IReader* file = FS.r_open(fn);
+    if (!file)
+        return false;
+
+    std::vector<std::string> lines;
+    while (!file->eof())
+    {
+        char buffer[256];
+        file->r_string(buffer, sizeof(buffer));
+        std::string s = trim_copy(buffer);
+        if (!s.empty())
+            lines.push_back(s);
+    }
+    FS.r_close(file);
+
+    Msg("[xRender-VK] sequence '%s': %u lines in .seq", name, static_cast<u32>(lines.size()));
+    for (size_t k = 0; k < lines.size() && k < 12; ++k)
+        Msg("[xRender-VK]   seq line: '%s'", lines[k].c_str());
+
+    size_t i = 0;
+    if (i < lines.size() && iequals(lines[i], "cycled"))
+    {
+        seq.cycled = true;
+        ++i;
+    }
+    uint32_t fps = 15;
+    if (i < lines.size() && lines[i].find_first_not_of("0123456789") == std::string::npos)
+    {
+        fps = static_cast<uint32_t>(std::atoi(lines[i].c_str()));
+        ++i;
+    }
+    if (fps == 0)
+        fps = 15;
+    seq.msPerFrame = 1000 / fps;
+    if (seq.msPerFrame == 0)
+        seq.msPerFrame = 1;
+
+    for (; i < lines.size(); ++i)
+    {
+        VkTex tex;
+        if (load_dds(ctx, lines[i].c_str(), tex))
+            seq.frames.push_back(tex);
+    }
+
+    if (seq.frames.empty())
+        return false;
+
+    Msg("[xRender-VK] sequence '%s': %u frames, %u ms per frame, cycled=%d", name,
+        static_cast<u32>(seq.frames.size()), seq.msPerFrame, seq.cycled ? 1 : 0);
+    return true;
+}
+
+VkDescriptorSet sequence_frame(const VkSeq& seq, uint32_t* outWidth, uint32_t* outHeight)
+{
+    const uint32_t n = static_cast<uint32_t>(seq.frames.size());
+    const uint32_t frame = SDL_GetTicks() / seq.msPerFrame;
+    uint32_t id;
+    if (seq.cycled)
+    {
+        id = frame % (n * 2);
+        if (id >= n)
+            id = (n - 1) - (id % n);
+    }
+    else
+    {
+        id = frame % n;
+    }
+    const VkTex& f = seq.frames[id];
+    if (outWidth) *outWidth = f.width;
+    if (outHeight) *outHeight = f.height;
+    return f.set;
+}
+
+// true, если name - анимированная текстура (.seq). Тогда outSet - кадр на текущий момент.
+bool sequence_lookup(VkDeviceContext& ctx, const char* name, const std::string& key,
+                     uint32_t* outWidth, uint32_t* outHeight, VkDescriptorSet& outSet)
+{
+    auto it = g_sequences.find(key);
+    if (it == g_sequences.end())
+    {
+        string_path probe;
+        if (FS.exist(probe, "$game_textures$", name, ".dds"))
+            return false; // обычная текстура
+        VkSeq seq;
+        if (!load_sequence(ctx, name, seq))
+            return false;
+        it = g_sequences.emplace(key, std::move(seq)).first;
+    }
+    outSet = sequence_frame(it->second, outWidth, outHeight);
+    return true;
+}
+
 bool ensure_white(VkDeviceContext& ctx)
 {
     if (g_whiteReady)
@@ -349,6 +482,10 @@ VkDescriptorSet vk_texture_get(VkDeviceContext& ctx, const char* name, uint32_t*
     auto it = g_textures.find(key);
     if (it == g_textures.end())
     {
+        VkDescriptorSet seqSet = VK_NULL_HANDLE;
+        if (sequence_lookup(ctx, name, key, outWidth, outHeight, seqSet))
+            return seqSet;
+
         VkTex tex;
         if (!load_dds(ctx, name, tex))
         {
@@ -370,6 +507,10 @@ void vk_texture_shutdown(VkDeviceContext& ctx)
     for (auto& entry : g_textures)
         destroy_tex(ctx, entry.second);
     g_textures.clear();
+    for (auto& entry : g_sequences)
+        for (auto& frame : entry.second.frames)
+            destroy_tex(ctx, frame);
+    g_sequences.clear();
     destroy_tex(ctx, g_white);
     destroy_tex(ctx, g_clear);
     g_whiteReady = false;

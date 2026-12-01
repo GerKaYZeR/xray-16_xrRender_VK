@@ -50,7 +50,7 @@ void CVulkanRender::Begin()
     if (s_frames < 5)
         Msg("[xRender-VK] Begin() #%u", s_frames++);
 
-    if (!vk_begin_frame(ctx, 0.08f, 0.10f, 0.13f))
+    if (!vk_begin_frame(ctx, 0.55f, 0.55f, 0.60f))
     {
         static bool s_warned = false;
         if (!s_warned)

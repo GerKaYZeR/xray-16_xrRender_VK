@@ -104,11 +104,7 @@ public:
         m_tex.clear();
     }
     bool operator==(const IUIShader& other) const override { return this == &other; }
-    bool GetBaseTextureResolution(Fvector2& res) override
-    {
-        res.set(1.f, 1.f);
-        return true;
-    }
+    bool GetBaseTextureResolution(Fvector2& res) override; // реализация в vk_ui.cpp
     xrImTextureData GetImGuiTextureId() override { return {}; }
     const char* TextureName() const { return m_tex.c_str(); }
 };

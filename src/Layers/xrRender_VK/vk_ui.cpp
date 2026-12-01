@@ -84,4 +84,16 @@ void CVulkanUIRender::FlushPrimitive()
 
     m_verts.clear();
 }
+
+// Интерфейс задаёт прямоугольники в пикселях текстуры и делит их на этот размер,
+// чтобы получить координаты текстуры (UV). С размером 1x1 UV выходили далеко за 0..1.
+bool CVulkanUIShader::GetBaseTextureResolution(Fvector2& res)
+{
+    uint32_t w = 1, h = 1;
+    VkDescriptorSet set = vk_texture_get(RImplementation.ctx, m_tex.c_str(), &w, &h);
+    if (set == VK_NULL_HANDLE)
+        return false; // рендерер ещё не готов
+    res.set(static_cast<float>(w), static_cast<float>(h));
+    return true;
+}
 } // namespace xray::render::RENDER_NAMESPACE
