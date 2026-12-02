@@ -41,17 +41,17 @@ public:
     void clear_static_wallmarks() override {}
     void add_SkeletonWallmark(const Fmatrix*, IKinematics*, IWallMarkArray*, const Fvector&, const Fvector&, float) override {}
 
-    IRender_ObjectSpecific* ros_create(IRenderable*) override { return nullptr; }
-    void ros_destroy(IRender_ObjectSpecific*&) override {}
+    IRender_ObjectSpecific* ros_create(IRenderable*) override;
+    void ros_destroy(IRender_ObjectSpecific*&) override;
 
-    IRender_Light* light_create() override { return nullptr; }
-    IRender_Glow* glow_create() override { return nullptr; }
+    IRender_Light* light_create() override;
+    IRender_Glow* glow_create() override;
 
-    IRenderVisual* model_CreateParticles(pcstr) override { return nullptr; }
-    IRenderVisual* model_Create(pcstr, IReader* = nullptr) override { return nullptr; }
-    IRenderVisual* model_CreateChild(pcstr, IReader*) override { return nullptr; }
-    IRenderVisual* model_Duplicate(IRenderVisual*) override { return nullptr; }
-    void model_Delete(IRenderVisual*&, bool = false) override {}
+    IRenderVisual* model_CreateParticles(pcstr) override;
+    IRenderVisual* model_Create(pcstr, IReader* = nullptr) override;
+    IRenderVisual* model_CreateChild(pcstr, IReader*) override;
+    IRenderVisual* model_Duplicate(IRenderVisual*) override;
+    void model_Delete(IRenderVisual*&, bool = false) override;
     void model_Logging(bool) override {}
     void models_Prefetch() override {}
     void models_Clear(bool) override {}

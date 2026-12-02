@@ -50,6 +50,7 @@
 #include "ai_debug_variables.h"
 #include "xrPhysics/console_vars.h"
 #include "GametaskManager.h"
+#include "../xrAim_Assist/xrAim_Assist.h"
 
 #ifdef DEBUG
 #include "PHDebug.h"

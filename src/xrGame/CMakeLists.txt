@@ -2466,6 +2466,7 @@ target_sources(xrGame PRIVATE
     ../xrServerEntities/xrServer_Objects_script.cpp
     ../xrServerEntities/xrServer_script_macroses.h
     ../xrServerEntities/xrServer_Space.h
+
 )
 
 target_include_directories(xrGame
@@ -2518,6 +2519,11 @@ endif()
 set_target_properties(xrGame PROPERTIES
     PREFIX ""
     UNITY_BUILD_BATCH_SIZE 50
+)
+
+set_source_files_properties(
+    ../xrAim_Assist/xrAim_Assist.cpp
+    PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON
 )
 
 target_precompile_headers(xrGame
