@@ -20,8 +20,11 @@ If your work is being used in our project and you are not mentioned here or in t
 
 ## xrRender_VK (Android / Linux / Desktop & Intel UHD 620 Fixes)
 
-### Credits & Base
-Huge thanks to **NEVVision** for creating the original **xrRender_VK** base implementation for OpenXRay. This repository builds upon NEVVision's Vulkan renderer work with stability fixes, renderer selection corrections, and desktop/iGPU testing.
+### Credits & Download
+Huge thanks to **NEVVision** for creating the original **xrRender_VK** base implementation for OpenXRay.  
+You can download the original mobile build and support the project at **[MobileStalker](https://mobilestalker.com/)**.
+
+This repository builds upon that Vulkan renderer work with stability fixes, renderer selection corrections, and desktop/iGPU testing.
 
 ### Recent Fixes
 - **Particles fallback (`FStaticRender.cpp`):** extended Android `model_CreateParticles` fallback to `USE_OGL`/`USE_VK` — fixes crashes on `renderer_vk_r1`, `renderer_vk_lite`, and `renderer_vk_lite2`.
@@ -40,3 +43,4 @@ Huge thanks to **NEVVision** for creating the original **xrRender_VK** base impl
 | `renderer_vk_r4` | 36.0 |
 | `renderer_vk_r3` | 33.2 |
 | `renderer_r3` | 32.7 |
+
