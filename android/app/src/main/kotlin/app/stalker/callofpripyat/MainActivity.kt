@@ -557,6 +557,7 @@ class MainActivity : SDLActivity() {
         }
 
         hideCutout = readHideCutout()
+        DriverAutoLoader.apply(this)
         super.onCreate(savedInstanceState)
         SiteLink.check(this) // обновление с сайта: окно рисует игра в главном меню (update_poll / update_cmd)
         CrashWatcher.start(this)

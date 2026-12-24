@@ -46,7 +46,7 @@
         android:allowBackup="false"
         android:requestLegacyExternalStorage="true"
         android:hardwareAccelerated="true"
-        android:extractNativeLibs="false"
+        android:extractNativeLibs="true"
         android:resizeableActivity="false"
         android:isGame="true"
         android:appCategory="game">

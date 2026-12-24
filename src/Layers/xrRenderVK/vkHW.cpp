@@ -4,6 +4,7 @@
 #include <SDL_syswm.h>
 
 #include <SDL_vulkan.h>
+#include "vk_adreno.h"
 
 #if defined(XR_PLATFORM_ANDROID)
 #include "xrEngine/AndroidOverride.h"
@@ -227,12 +228,19 @@ void CHW::CreateDevice(SDL_Window* window)
     application.pEngineName = "OpenXRay";
     application.apiVersion = VK_API_VERSION_1_3;
 
+    if (!vk_adreno_init())
+    {
+        Msg("[vk] volk init failed");
+        return;
+    }
+
     VkInstanceCreateInfo instanceInfo{ VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
     instanceInfo.pApplicationInfo = &application;
     instanceInfo.enabledExtensionCount = extensionCount;
     instanceInfo.ppEnabledExtensionNames = instanceExtensions.data();
     if (!vk_check(vkCreateInstance(&instanceInfo, nullptr, &instance), "vkCreateInstance"))
         return;
+    volkLoadInstance(instance);
 
     if (!SDL_Vulkan_CreateSurface(m_window, instance, &surface))
     {

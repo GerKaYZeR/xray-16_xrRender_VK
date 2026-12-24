@@ -359,6 +359,8 @@ target_sources(xrRender_VK PRIVATE
     ../xrRenderVK/vkBackend.h
     ../xrRenderVK/vkHW.cpp
     ../xrRenderVK/vkHW.h
+    ../xrRenderVK/vk_adreno.cpp
+    ../xrRenderVK/vk_adreno.h
     ../xrRenderVK/vkR_Backend_Runtime.h
     ../xrRenderVK/vkr_constants.cpp
     ../xrRenderVK/vkr_constants_cache.h
@@ -415,11 +417,9 @@ target_include_directories(xrRender_VK
     "${CMAKE_SOURCE_DIR}/Externals/gli/external"
 )
 
-find_package(Vulkan REQUIRED)
-
 target_link_libraries(xrRender_VK
     PRIVATE
-    Vulkan::Vulkan
+    volk
     xrAPI
     xrCDB
     xrCore
@@ -433,6 +433,11 @@ target_link_libraries(xrRender_VK
     xrGlslang
 )
 
+target_compile_definitions(xrRender_VK PRIVATE VK_NO_PROTOTYPES)
+if (ANDROID AND CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
+    target_link_libraries(xrRender_VK PRIVATE adrenotools)
+    target_compile_definitions(xrRender_VK PRIVATE VK_USE_PLATFORM_ANDROID_KHR)
+endif()
 
 target_compile_definitions(xrRender_VK
     PRIVATE

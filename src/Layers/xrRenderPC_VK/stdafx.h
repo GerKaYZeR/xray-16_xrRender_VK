@@ -18,7 +18,7 @@
 
 #include "xrParticles/psystem.h"
 
-#include <vulkan/vulkan.h>
+#include "volk.h"
 #include "Layers/xrRenderVK/vkCompat.h"
 
 // Путь рендера тот же, что у GL-рендера: отложенный R2 с целями из

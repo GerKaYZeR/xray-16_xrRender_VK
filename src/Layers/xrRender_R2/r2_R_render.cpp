@@ -227,7 +227,7 @@ void CRender::Render()
 // Wireframe debug rendering is unavailable on Android: OpenGL ES has no
 // glPolygonMode and no line fill mode. The rsWireframe flag simply has no
 // effect there.
-#if defined(USE_OGL) && !defined(XR_PLATFORM_ANDROID)
+#if defined(USE_OGL) && !defined(USE_VK) && !defined(XR_PLATFORM_ANDROID)
     if (psDeviceFlags.test(rsWireframe))
         glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
 #endif
@@ -253,7 +253,7 @@ void CRender::Render()
         dsgraph.render_graph(0);
         Target->disable_aniso();
     }
-#if defined(USE_OGL) && !defined(XR_PLATFORM_ANDROID)
+#if defined(USE_OGL) && !defined(USE_VK) && !defined(XR_PLATFORM_ANDROID)
     if (psDeviceFlags.test(rsWireframe))
         glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 #endif

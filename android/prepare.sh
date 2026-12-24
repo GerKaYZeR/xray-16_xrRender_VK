@@ -59,6 +59,19 @@ for lib in libmain.so libSDL2.so libopenal.so; do
 done
 echo "итого в APK: $(( total / 1024 / 1024 )) МБ нативного кода"
 
+# libadrenotools: хуки для загрузки кастомного драйвера Vulkan (Turnip) из
+# общей папки игры (DriverAutoLoader.kt). Нужны в nativeLibraryDir, поэтому
+# упаковка APK -- с распаковкой .so (useLegacyPackaging/extractNativeLibs).
+for lib in libmain_hook.so libhook_impl.so; do
+    src="$BIN/$lib"
+    if [ ! -f "$src" ]; then
+        echo "ОШИБКА: не собрана $lib -- собери цель main_hook (ninja -C build-android main_hook)" >&2
+        exit 1
+    fi
+    cp -f "$src" "$LIBS_DST/$lib"
+done
+echo "хуки драйвера: libmain_hook.so, libhook_impl.so"
+
 # The whole engine is linked into libmain.so (BUILD_SHARED_LIBS=OFF, see
 # configure.sh). A shared-libs build still produces a libmain.so, but only a
 # stub, and the APK would ship without the engine. It is tens of MB stripped.

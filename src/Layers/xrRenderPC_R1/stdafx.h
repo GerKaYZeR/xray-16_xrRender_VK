@@ -15,7 +15,8 @@
 
 #include "xrParticles/psystem.h"
 
-#include <vulkan/vulkan.h>
+#include "volk.h"
+#include "../xrRenderVK/vk_adreno.h"
 #include "Layers/xrRenderVK/vkCompat.h"
 
 #define R_GL 0

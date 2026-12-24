@@ -3,6 +3,12 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val appVersionCode = 37
+val appVersionName = "1.6.02.002.24 OBT"
+val repoRoot = rootProject.projectDir.parentFile
+val packAssetsDir = layout.buildDirectory.dir("generated/packAssets")
+val packId = "${appVersionName.replace(' ', '-')}-$appVersionCode"
+
 android {
     namespace = "app.stalker.callofpripyat"
     compileSdk = 35
@@ -16,8 +22,8 @@ android {
         minSdk = 28
         targetSdk = 34
 
-        versionCode = 34
-        versionName = "1.6.02.002.24 OBT"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         ndk {
             // The port targets one ABI on purpose; see CLAUDE.md.
@@ -32,6 +38,15 @@ android {
     // the finished artefacts from jniLibs, which android/stage-libs.sh fills.
     // See PROGRESS.md for the reasoning and the follow-up.
     sourceSets["main"].jniLibs.srcDirs("src/main/jniLibs", "libs-native")
+    sourceSets["main"].assets.srcDirs(
+        "src/main/assets",
+        packAssetsDir
+    )
+
+    androidResources {
+        // Бинарные ресурсы и .ltx не сжимаем: их читают напрямую через asset-поток/без лишней распаковки.
+        noCompress += listOf("dds", "ktx", "xr", "spv", "ltx")
+    }
 
     buildTypes {
         release {
@@ -45,8 +60,9 @@ android {
 
     packaging {
         jniLibs {
-            // Let the dynamic loader map the libraries directly from the APK.
-            useLegacyPackaging = false
+            // Обязательно true для libadrenotools / Turnip: .so должны физически
+            // распаковаться в applicationInfo.nativeLibraryDir.
+            useLegacyPackaging = true
         }
     }
 
@@ -64,4 +80,28 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     // Установка модов из zip/7z/rar/rar5 (ModInstaller.kt): 7-Zip-JBinding -- jar в libs, .so в libs-native (сборка без сети).
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar"))))
+}
+
+// Полный APK: fsgame.ltx + gamedata (res/gamedata с шейдерами + android/gamedata)
+// попадают в assets/pack и распаковываются PackInstaller при первом запуске/обновлении.
+val generatePackAssets = tasks.register<Exec>("generatePackAssets") {
+    group = "build"
+    description = "Packs fsgame.ltx and gamedata (including res/gamedata shaders) into assets/pack"
+    commandLine(
+        "python3",
+        rootProject.file("tools/make_pack_assets.py").absolutePath,
+        packAssetsDir.get().asFile.absolutePath,
+        packId,
+    )
+    inputs.file(rootProject.file("tools/make_pack_assets.py"))
+    inputs.file(repoRoot.resolve("res/fsgame.ltx"))
+    inputs.dir(repoRoot.resolve("res/gamedata"))
+    inputs.dir(repoRoot.resolve("android/gamedata"))
+    outputs.dir(packAssetsDir)
+}
+
+tasks.configureEach {
+    if (name.startsWith("merge") && name.endsWith("Assets")) {
+        dependsOn(generatePackAssets)
+    }
 }

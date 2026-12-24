@@ -27,7 +27,10 @@ if (ANDROID AND TARGET GameSpy-oxr)
     )
 endif()
 
-#add_subdirectory(volk)
+if (ANDROID)
+    set(VOLK_STATIC_DEFINES VK_USE_PLATFORM_ANDROID_KHR)
+endif()
+add_subdirectory(volk)
 
 if (ANDROID AND CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
     add_subdirectory(libadrenotools)
