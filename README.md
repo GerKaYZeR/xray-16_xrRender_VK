@@ -18,6 +18,84 @@ However, they know about many community projects, including this, and support S.
 
 If your work is being used in our project and you are not mentioned here or in the [contributors page](https://github.com/OpenXRay/xray-16/graphs/contributors), please, write to us and we will add you. Or send us a pull request with you added to this list ;)
 
+## Скачать
+
+Готовые сборки лежат в [Releases](https://github.com/GerKaYZeR/xray-16_xrRender_VK/releases/latest):
+
+- **Android (arm64):** `xray-16-xrRender_VK-1.6.02.002.25-OBT-38-android-arm64.apk`
+  - Требования: Android 9+ (arm64) и лицензионная S.T.A.L.K.E.R.: Зов Припяти 1.6.02.
+  - В APK входят движок, интерфейс и `gamedata` порта (шейдеры, скрипты, конфиги). Лицензионные архивы игры (`resources`, `levels`, `patches`, `mp`, `localization`) в APK не входят: при первом запуске лаунчер найдёт установленную CoP в памяти/на карте или попросит выбрать папку с игрой и скопирует архивы сам.
+  - Для Vulkan-рендерера приложение автоматически подхватывает драйвер Turnip, если он лежит в `gamedata/drivers`; иначе используется системный Vulkan.
+- **PC (Linux x86_64):** `xray-16-xrRender_VK-1.6.02.002.25-linux-x86_64.tar.gz`
+  - В архиве: `xr_3da`, все `xr*.so`, исправленные `gamedata`, `fsgame.ltx`, утилита `xrdb_astc` и краткий `README.txt`.
+  - Нужна лицензионная CoP 1.6.02. Распакуйте архив в папку с игрой (рядом с `resources`, `levels`, `patches`) или скопируйте содержимое архива туда.
+  - Зависимости для Debian/Ubuntu: `sudo apt install libsdl2-2.0-0 libopenal1 libogg0 libvorbis0a libvorbisfile3 libtheora0 liblzo2-2 libvulkan1 mesa-vulkan-drivers libgl1 libastcenc5d`.
+  - Запуск из папки игры: `./xr_3da`. Рендер выбирается в консоли командой `renderer <имя>` или в `user.ltx`: `renderer_vk_lite2`, `renderer_vk_lite`, `renderer_vk_r1`, `renderer_vk`, `renderer_vk_r2a`, `renderer_vk_r3`, `renderer_vk_r4`, `renderer_vk3`, а также OpenGL-режимы `renderer_r1`…`renderer_r4`.
+- **xrdb_astc (Android arm64):** `xrdb_astc-android-arm64` — консольная утилита для конвертации BCn DDS в ASTC KTX1 внутри `.db`/`.xdb` и распакованных `.dds`; запуск через `adb` (см. ниже).
+
+## Сборка из исходников
+
+### ПК (Linux x86_64)
+
+Зависимости сборки (Debian/Ubuntu):
+
+```bash
+sudo apt install build-essential cmake ninja-build git \
+    libsdl2-dev libopenal-dev libjpeg-dev libogg-dev libvorbis-dev \
+    libtheora-dev liblzo2-dev libvulkan-dev libgl-dev libastcenc-dev
+```
+
+```bash
+git clone --recursive https://github.com/GerKaYZeR/xray-16_xrRender_VK.git
+cd xray-16_xrRender_VK
+
+# если репозиторий уже склонирован без подмодулей
+git submodule update --init --recursive
+
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target xr_3da xrdb_astc -j"$(nproc)"
+```
+
+Результат — в `bin/x86_64/Release/` (`xr_3da`, все `xr*.so`, `xrdb_astc`). Для запуска из своей папки с CoP скопируйте туда `xr_3da`, `xr*.so`, `res/fsgame.ltx` и `res/gamedata/` (либо возьмите готовый PC-архив из Releases).
+
+### Android (arm64)
+
+Что нужно:
+
+- JDK 17;
+- Android SDK с платформой 35 (`compileSdk = 35`) и build-tools;
+- Android NDK **r27c** (проверено на нём);
+- CMake 3.31.x (или CMake 4.x — `android/configure.sh` выставляет совместимую политику) и Ninja;
+- Python 3;
+- на первую сборку — интернет: CMake скачает SDL2, LZO, OpenAL, Ogg, Vorbis и Theora в `~/.cache/openxray-android-deps`.
+
+```bash
+export ANDROID_HOME="$HOME/android-sdk"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/r27c"
+
+# при необходимости поправьте путь sdk.dir в android/local.properties
+bash android/configure.sh          # конфигурация build-android/
+ninja -C build-android             # нативная сборка (libmain.so, SDL2, OpenAL, хуки libadrenotools)
+bash android/prepare.sh            # копирует и стрипает .so в android/app/src/main/jniLibs
+cd android
+./gradlew assembleRelease          # APK: app/build/outputs/apk/release/app-release.apk
+```
+
+Версия задаётся в `android/app/build.gradle.kts` (`appVersionCode` и `appVersionName`). Если Gradle уже всё закэшировал, можно собирать офлайн: `./gradlew --offline clean assembleRelease`. При старом каталоге `android/app/build` помогает `clean`, иначе возможна ошибка `Duplicate resources`.
+
+### Утилита xrdb_astc
+
+`xrdb_astc` собирается в составе ПК-сборки (цель `xrdb_astc` выше) либо отдельно под Android без сборки движка:
+
+```bash
+export ANDROID_NDK_HOME="$HOME/android-sdk/ndk/r27c"
+bash src/utils/xrdb_astc/build_android.sh
+# результат: build-android-tools/xrdb_astc/xrdb_astc
+```
+
+Подробное описание утилиты и её аргументов — в [`src/utils/xrdb_astc/README.md`](src/utils/xrdb_astc/README.md).
+
 ## xrRender_VK (Android / Linux / Desktop & Intel UHD 620 Fixes)
 
 ### Credits & Download

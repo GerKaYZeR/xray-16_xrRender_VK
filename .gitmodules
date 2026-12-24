@@ -22,6 +22,12 @@
 	path = Externals/imgui
 	url = https://github.com/ocornut/imgui.git
 	branch = docking
+[submodule "Externals/volk"]
+	path = Externals/volk
+	url = https://github.com/zeux/volk.git
+[submodule "Externals/libadrenotools"]
+	path = Externals/libadrenotools
+	url = https://github.com/bylaws/libadrenotools.git
 [submodule "Externals/xrLuaFix"]
 	path = Externals/xrLuaFix
 	url = https://github.com/OpenXRay/xrLuaFix.git
