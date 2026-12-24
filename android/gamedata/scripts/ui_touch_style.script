@@ -1,0 +1,214 @@
+-- Стиль сенсорных кнопок: строка «Стиль кнопок» в редакторе раскладки (Опции > Управление > Мобильное управление >
+-- Сенсорное управление), под кнопками файла раскладки.
+-- Выбор применяется сразу: команда touch_button_style, движок сам подхватывает текстуры из
+-- ui\touch_styles\<id>\ (btn_normal, btn_pressed, btn_active, stick_ring, wheel) -- HUDManager.cpp.
+-- Названия -- строки ui_touch_style_<id> (ui_st_touch.xml), id -- латиницей, это имя папки с текстурами.
+--
+-- Цвет кнопок: кнопка «Цвет…» открывает окно с ползунками оттенка, насыщенности и яркости; пока оно открыто,
+-- само «Сенсорное управление» убрано с экрана (видны только кнопки игры -- цвет меняется на глазах), «Готово»
+-- возвращает его. Пока ни один ползунок не тронут, у стиля родные цвета (touch_button_color_on 0); тронули --
+-- подложка, кольцо и ручка стика берут серые текстуры *_gray и умножаются на выбранный цвет
+-- (HUDManager.cpp, TouchStyleTint). «Цвет стиля» возвращает родные цвета и ставит ползунки на значения по умолчанию.
+--
+-- Порядок создания важен: касание получает последнее созданное окно, под которым оно оказалось. Поэтому выпадающий
+-- список стилей и окно цвета создаются после всех кнопок редактора (attach_popup), иначе строка списка заодно
+-- нажимала бы «Сбросить» и «Добавить кнопки» под собой.
+
+local IDS = {
+	"standard", "minimalism", "ultraminimalism",
+	"duty_camo", "freedom_camo", "monolith_camo", "mercenary_camo", "military_camo", "clear_sky_camo",
+}
+
+-- Значения ползунков по умолчанию (как в движке, xr_input_touch.cpp).
+local DEF_HUE, DEF_SAT, DEF_VAL = 0.55, 0.65, 1.0
+-- На сколько уезжает панель редактора вверх, пока открыто окно цвета (за пределы экрана).
+local HIDE_OFF = -2000
+
+local popup = nil
+local popup_window = nil
+local popup_xml = nil
+local last = nil
+local saved_off = 0
+local nobg_btn = nil
+
+local function hsv(h, s, v)
+	h = math.min(math.max(h, 0), 1) * 6
+	local x = 1 - math.abs(h % 2 - 1)
+	local i = math.floor(h) % 6
+	local r, g, b = 0, 0, 0
+	if i == 0 then r, g = 1, x
+	elseif i == 1 then r, g = x, 1
+	elseif i == 2 then g, b = 1, x
+	elseif i == 3 then g, b = x, 1
+	elseif i == 4 then r, b = x, 1
+	else r, b = 1, x end
+	return (1 - s + s * r) * v, (1 - s + s * g) * v, (1 - s + s * b) * v
+end
+
+local function show_state()
+	if popup == nil then
+		return
+	end
+	local custom = get_console():get_integer("touch_button_color_on") == 1
+	popup.state:TextControl():SetText(game.translate_string(custom and "ui_touch_color_state_custom" or "ui_touch_color_state_default"))
+	local r, g, b = hsv(popup.hue:GetFValue(), popup.sat:GetFValue(), popup.val:GetFValue())
+	popup.swatch:SetColor(GetARGB(255, math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5)))
+	popup.swatch:Show(custom)
+end
+
+-- Подпись кнопки «Без фона» / «С фоном» по текущему значению touch_button_nobg.
+local function show_nobg()
+	if nobg_btn == nil then
+		return
+	end
+	local on = get_console():get_integer("touch_button_nobg") == 1
+	nobg_btn:TextControl():SetText(game.translate_string(on and "ui_touch_btn_withbg" or "ui_touch_btn_nobg"))
+end
+
+local function open_popup()
+	if popup == nil or popup_window == nil or popup.root:IsShown() then
+		return
+	end
+	popup.hue:SetCurrentValue()
+	popup.sat:SetCurrentValue()
+	popup.val:SetCurrentValue()
+	last = { popup.hue:GetFValue(), popup.sat:GetFValue(), popup.val:GetFValue() }
+	-- Панель редактора уезжает с экрана; движку сообщаем, что «панель» теперь -- окно цвета (касания по нему
+	-- не должны снимать выделение кнопки).
+	saved_off = popup_window.slide_off or 0
+	popup_window.slide_start = nil
+	popup_window:SetSlide(HIDE_OFF)
+	popup.root:Show(true)
+	popup.root:Enable(true)
+	local pos = popup.panel:GetWndPos()
+	local top = math.max(pos.y, 0)
+	get_console():execute(string.format("touch_edit_panel %d %d %d %d", pos.x, top,
+		popup.panel:GetWidth(), math.max(pos.y + popup.panel:GetHeight() - top, 1)))
+	show_state()
+end
+
+local function close_popup()
+	if popup == nil then
+		return
+	end
+	popup.root:Show(false)
+	popup.root:Enable(false)
+	if popup_window ~= nil then
+		-- Панель редактора возвращается на место, где была (в том числе поднятой кнопкой «^»).
+		popup_window:SetSlide(saved_off)
+		popup_window:SendPanelRect()
+	end
+end
+
+-- Редактор открывают заново: окно цвета, если его оставили открытым, прячется без движения панели.
+function reset_popup()
+	show_nobg()
+	if popup ~= nil and popup.root:IsShown() then
+		popup.root:Show(false)
+		popup.root:Enable(false)
+		saved_off = 0
+	end
+end
+
+-- Выпадающий список стилей.
+local function make_list(window, xml)
+	local list = xml:InitComboBox("touch_editor:list_button_style", window)
+
+	local current = get_console():get_string("touch_button_style")
+	local current_id = 0
+	for i, id in ipairs(IDS) do
+		list:AddItem(game.translate_string("ui_touch_style_" .. id), i - 1)
+		if id == current then
+			current_id = i - 1
+		end
+	end
+	list:SetCurrentID(current_id)
+
+	window:Register(list, "list_button_style")
+	window:AddCallback("list_button_style", ui_events.LIST_ITEM_SELECT, function()
+		local id = IDS[list:CurrentID() + 1]
+		if id ~= nil then
+			get_console():execute("touch_button_style " .. id)
+		end
+	end, window)
+end
+
+-- Вызывается после создания всех кнопок редактора: список и окно цвета должны лежать выше них.
+function attach_popup()
+	if popup_window == nil or popup == nil then
+		return
+	end
+	make_list(popup_window, popup_xml)
+	popup_window:AttachChild(popup.root)
+end
+
+-- window -- окно редактора (touch_editor), xml -- его обёртка над CScriptXmlInit.
+function install(window, xml)
+	popup_window = window
+	popup_xml = xml
+	xml:InitStatic("touch_editor:cap_button_style", window)
+
+	local btn = xml:Init3tButton("touch_editor:btn_button_color", window)
+	window:Register(btn, "btn_button_color")
+	window:AddCallback("btn_button_color", ui_events.BUTTON_CLICKED, open_popup, window)
+
+	-- «Без фона»: вместо подложки кнопки рисуется кольцо мёртвой зоны стика; «С фоном» возвращает подложку.
+	nobg_btn = xml:Init3tButton("touch_editor:btn_button_nobg", window)
+	window:Register(nobg_btn, "btn_button_nobg")
+	window:AddCallback("btn_button_nobg", ui_events.BUTTON_CLICKED, function()
+		local on = get_console():get_integer("touch_button_nobg") == 1
+		get_console():execute("touch_button_nobg " .. (on and 0 or 1))
+		show_nobg()
+	end, window)
+	show_nobg()
+
+	-- Окно выбора цвета: отдельное окно поверх редактора, скрыто, пока не нажата «Цвет…».
+	local root = CUIWindow()
+	root:SetWndRect(Frect():set(0, 0, 1024, 768))
+	local panel = xml:InitStatic("touch_editor:color_panel", root)
+	xml:InitStatic("touch_editor:color_title", root)
+	xml:InitStatic("touch_editor:cap_color_hue", root)
+	xml:InitStatic("touch_editor:cap_color_sat", root)
+	xml:InitStatic("touch_editor:cap_color_val", root)
+	popup = {
+		root = root,
+		panel = panel,
+		hue = xml:InitTrackBar("touch_editor:track_color_hue", root),
+		sat = xml:InitTrackBar("touch_editor:track_color_sat", root),
+		val = xml:InitTrackBar("touch_editor:track_color_val", root),
+		swatch = xml:InitStatic("touch_editor:color_swatch", root),
+		state = xml:InitStatic("touch_editor:color_state", root),
+	}
+	local reset = xml:Init3tButton("touch_editor:btn_color_reset", root)
+	window:Register(reset, "btn_color_reset")
+	window:AddCallback("btn_color_reset", ui_events.BUTTON_CLICKED, function()
+		local c = get_console()
+		c:execute("touch_button_color_on 0")
+		c:execute("touch_button_hue " .. DEF_HUE)
+		c:execute("touch_button_sat " .. DEF_SAT)
+		c:execute("touch_button_val " .. DEF_VAL)
+		popup.hue:SetCurrentValue()
+		popup.sat:SetCurrentValue()
+		popup.val:SetCurrentValue()
+		last = { popup.hue:GetFValue(), popup.sat:GetFValue(), popup.val:GetFValue() }
+		show_state()
+	end, window)
+	local done = xml:Init3tButton("touch_editor:btn_color_done", root)
+	window:Register(done, "btn_color_done")
+	window:AddCallback("btn_color_done", ui_events.BUTTON_CLICKED, close_popup, window)
+	root:Show(false)
+	root:Enable(false)
+end
+
+-- Вызывать каждый кадр из редактора: сдвинули ползунок -- цвет включён.
+function tick()
+	if popup == nil or not popup.root:IsShown() then
+		return
+	end
+	local cur = { popup.hue:GetFValue(), popup.sat:GetFValue(), popup.val:GetFValue() }
+	if last == nil or cur[1] ~= last[1] or cur[2] ~= last[2] or cur[3] ~= last[3] then
+		last = cur
+		get_console():execute("touch_button_color_on 1")
+		show_state()
+	end
+end

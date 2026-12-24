@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- OpenGL ES 3.2 is the floor for the renderer: it relies on separate
+         shader objects and vertex attribute binding (ES 3.1) plus geometry
+         shaders and sample variables (ES 3.2). Declaring it keeps the app off
+         devices that could only fail at context creation. -->
+    <uses-feature android:glEsVersion="0x00030002" android:required="true" />
+
+    <!-- Сетевая игра: без INTERNET система не даёт открыть ни одного сокета,
+         и меню сетевой игры сразу отвечало, что мастер-сервер недоступен.
+         Оба разрешения обычные: выдаются при установке, без запроса. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Поиск серверов в локальной сети — широковещательные пакеты. Без
+         MulticastLock Wi-Fi многих телефонов их отбрасывает, и сервер на
+         телефоне не слышит запрос; блокировка низкой задержки не даёт Wi-Fi
+         засыпать между пакетами игры. Разрешения обычные, без запроса. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Моды: папка «STALKER Call of Pripyat» в общей памяти, как папка игры на ПК.
+         На Android 11+ это «Доступ ко всем файлам» (игрок включает сам в
+         настройках, приложение только открывает нужный экран), на Android 10 —
+         обычное разрешение на память при requestLegacyExternalStorage.
+         Запрос идёт из игры: переключатель «Моды» в настройках, вкладка «Игра». -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
+
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+
+    <application
+        android:gwpAsanMode="always"
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@style/GameTheme"
+        android:allowBackup="false"
+        android:requestLegacyExternalStorage="true"
+        android:hardwareAccelerated="true"
+        android:extractNativeLibs="false"
+        android:resizeableActivity="false"
+        android:isGame="true"
+        android:appCategory="game">
+        <meta-data android:name="android.game_mode_config" android:resource="@xml/game_mode_config" />
+        <!-- Позволяет снимать профиль процессора с обычной сборки: без этого
+             simpleperf отказывается подключаться к чужому процессу. Не делает
+             приложение отлаживаемым и не влияет на скорость. -->
+        <profileable android:shell="true" />
+
+        <!-- Landscape in both directions, never upright. This settles the
+             orientation before any code runs; the SDL_ORIENTATIONS hint in
+             entry_point.cpp and setOrientationBis in MainActivity hold it
+             there afterwards, because SDL sets the requested orientation
+             itself once it knows the window size. -->
+        <activity
+            android:name=".MainActivity"
+            android:enableOnBackInvokedCallback="true"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:theme="@style/GameTheme"
+            android:screenOrientation="sensorLandscape"
+            android:launchMode="singleTask"
+            android:resizeableActivity="false"
+            android:supportsPictureInPicture="false"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|locale|layoutDirection|fontScale|colorMode|mcc|mnc|fontWeightAdjustment"
+            android:preferMinimalPostProcessing="true">
+        </activity>
+
+        <!-- Точка входа: распаковывает вшитые в APK данные игры при первом запуске, затем запускает MainActivity. -->
+        <activity
+            android:name=".LauncherActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:theme="@style/GameTheme"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|locale|layoutDirection|fontScale">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Окно с отчётом при вылете: отдельный процесс, переживает падение игры (CrashReport.kt). -->
+        <activity
+            android:name=".CrashReportActivity"
+            android:exported="false"
+            android:process=":crash"
+            android:excludeFromRecents="true"
+            android:taskAffinity="${applicationId}.crash"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
+        <!-- Не даёт системе выгрузить игру из памяти, пока она открыта (см. KeepAliveService). -->
+        <service
+            android:name=".KeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback"
+            android:stopWithTask="true" />
+        <!-- Архив журналов для «Отправить логи» (LogShare.kt). -->
+        <provider
+            android:name=".LogsProvider"
+            android:authorities="${applicationId}.logs"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+        <!-- Форма отчёта «Отправить логи»: описание, фото и видео, журналы уходят на сайт (ReportActivity.kt). -->
+        <activity
+            android:name=".ReportActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
+    </application>
+</manifest>

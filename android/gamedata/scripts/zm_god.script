@@ -1,0 +1,585 @@
+-- GOD of the zone MOD v3.0 --
+-- Автор: Shoker
+
+-- Записываем переменную
+function save_var(variable_name, value)
+	xr_logic.pstor_store(db.actor, variable_name, value)
+end
+
+-- Загружаем переменную
+function load_var(variable_name, value_if_not_found)
+	return xr_logic.pstor_retrieve(db.actor, variable_name, value_if_not_found)
+end
+
+-- Удаляем переменную
+function del(variable_name)
+	if db.storage[db.actor:id()].pstor[variable_name] then
+		db.storage[db.actor:id()].pstor[variable_name] = nil
+	end
+end
+
+-- Обработчик нажатий на клавиши в Главном меню 
+function key_binder(dik, keyboard_action, self)
+if db.actor then
+--------------------------HEALTH MOD---------------------------------
+	if dik == DIK_keys.DIK_X then
+              db.actor.health = 0.99
+			  db.actor.bleeding = 0.99
+              db.actor.power = 0.99
+              db.actor.psy_health = 0.99
+              db.actor.radiation = -1.0
+			  db.actor.satiety = 0.99
+			  local snd = sound_object([[detectors\contact_1]])
+		      snd:play(db.actor, 0, sound_object.s2d)
+            end
+---------------------------------------------------------------------
+
+--------------------------MONEY MOD----------------------------------
+	if dik == DIK_keys.DIK_M then
+            if db.actor then
+		dialogs.relocate_money(db.actor,1000000,"in")
+		local snd = sound_object([[detectors\contact_1]])
+		snd:play(db.actor, 0, sound_object.s2d)
+            end
+       end
+---------------------------------------------------------------------
+
+--------------------------REPAIR MODE--------------------------------
+	if dik == DIK_keys.DIK_NUMPAD0 then
+           equipment_repair()
+end
+---------------------------------------------------------------------
+
+--------------SAVING WITH THE DATE THE SAVE WAS CREATED-------------
+		if dik == DIK_keys.DIK_F5 then
+			if level.present() and (db.actor ~= nil) and db.actor:alive() then
+				con("main_menu", "off")
+				device():pause(true)
+				con(string.format("save Повелитель Зоны_%s_%02d_%02d_%02d", 
+					level.name(),
+					level.get_time_days(),
+					level.get_time_hours(),
+					level.get_time_minutes()))
+				device():pause(false)
+			end
+		end
+---------------------------------------------------------------------
+
+--------------Прыжок На 5 Метров Вперёд------------------------------------
+		if dik == DIK_keys.DIK_E then
+            jump_forward_5_meters()
+            end
+---------------------------------------------------------------------------
+
+--------------Прыжок На 30 Метров Вперёд-----------------------------------
+		if dik == DIK_keys.DIK_R then
+            jump_forward_30_meters()
+            end
+---------------------------------------------------------------------------
+
+--------------Прыжок На 100 Метров Вперёд----------------------------------
+		if dik == DIK_keys.DIK_T then
+            jump_forward_100_meters()
+            end
+---------------------------------------------------------------------------
+
+--------------------------GOD MODE FULL COMAND------------------------
+	if dik == DIK_keys.DIK_1 then
+            god_mode_full_comand_on()
+            end
+			
+	if dik == DIK_keys.DIK_NUMPAD1 then
+            god_mode_full_comand_off()
+            end
+---------------------------------------------------------------------
+
+--------------------------GOD MODE COMAND----------------------------
+	if dik == DIK_keys.DIK_2 then
+            god_mode_comand_on()
+            end
+			
+	if dik == DIK_keys.DIK_NUMPAD2 then
+            god_mode_comand_off()
+            end
+---------------------------------------------------------------------
+
+--------------------------UNLIMITED AMMO COMAND----------------------
+	if dik == DIK_keys.DIK_3 then
+            unlimited_ammo_comand_on()
+            end
+			
+	if dik == DIK_keys.DIK_NUMPAD3 then
+            unlimited_ammo_comand_off()
+            end
+---------------------------------------------------------------------
+
+--------------------------INFINITY RUN COMAND------------------------
+	if dik == DIK_keys.DIK_4 then
+            infinity_run_comand_on()
+            end
+			
+	if dik == DIK_keys.DIK_NUMPAD4 then
+            infinity_run_comand_off()
+            end
+---------------------------------------------------------------------
+
+--------------------------UNLIMITED WEIGHT COMAND--------------------
+	if dik == DIK_keys.DIK_5 then
+            unlimited_weight_comand_on()
+            end
+			
+	if dik == DIK_keys.DIK_NUMPAD5 then
+            unlimited_weight_comand_off()
+            end
+---------------------------------------------------------------------
+
+--------------------------HUNGER SHUTDOWN COMAND--------------------
+	if dik == DIK_keys.DIK_NUMPAD6 then
+            nosatiety_comand_on()
+            end
+			
+	if dik == DIK_keys.DIK_6 then
+            nosatiety_comand_off()
+            end
+---------------------------------------------------------------------
+
+--------------------------WEAPON DAMAGE COMAND--------------------
+	if dik == DIK_keys.DIK_7 then
+            noweapon_condition_on()
+            end
+			
+	if dik == DIK_keys.DIK_NUMPAD7 then
+            noweapon_condition_off()
+            end
+---------------------------------------------------------------------
+
+--------------------------ARMOR AND HELMET DAMAGE COMAND-------------
+	if dik == DIK_keys.DIK_8 then
+            nooutfit_condition_on()
+            end
+			
+	if dik == DIK_keys.DIK_NUMPAD8 then
+            nooutfit_condition_off()
+            end
+---------------------------------------------------------------------
+
+--------------------------INFINITE MONEY COMAND----------------------
+	if dik == DIK_keys.DIK_9 then
+            infinity_money_on()
+            end
+			
+	if dik == DIK_keys.DIK_NUMPAD9 then
+            infinity_money_off()
+            end
+---------------------------------------------------------------------
+
+--------------------------HUD DISABLE MOD----------------------------
+		if dik == DIK_keys.DIK_END then
+            level.hide_indicators_safe()
+            end
+
+		if dik == DIK_keys.DIK_HOME then
+   		level.show_indicators()
+            end
+
+---------------------------------------------------------------------
+
+--------------------------MENU LOCATION CLEANER----------------------
+		if dik == DIK_keys.DIK_D then
+		   if level.present() and (db.actor ~= nil) and db.actor:alive() then
+	       self.corpses_menu = zm_corpses_menu.sak_off_corpses()
+           
+		   self.corpses_menu:ShowDialog(true)
+	       self:Show(false)
+    end
+end		
+---------------------------------------------------------------------
+
+--------------------------Повелитель Зоны 5.0------------------------
+		if dik == DIK_keys.DIK_F1 then
+	       self.god_dlg = zm_dialog.god_dialog()
+	       self.god_dlg.owner = self
+           
+	       self.god_dlg:FillList()
+	       self.god_dlg:ShowDialog(true)
+	       self:HideDialog()
+	       self:Show(false)
+end
+---------------------------------------------------------------------
+
+--------------------------Повелитель Зоны 5.0------------------------
+		if dik == DIK_keys.DIK_S then
+	       self.god_dlg = zm_dialog.god_dialog()
+	       self.god_dlg.owner = self
+           
+	       self.god_dlg:FillList()
+	       self.god_dlg:ShowDialog(true)
+	       self:HideDialog()
+	       self:Show(false)
+end
+---------------------------------------------------------------------
+
+  end
+end
+
+function main()
+zm_timers.main()
+
+if load_var("weather_state",false)==true then
+ local wt = load_var("god_weather_type","none")
+ if wt~="none" then
+  if load_var("god_weather_fx",false)==false then
+ 	      level.set_weather(wt,true)
+  else
+		level.set_weather_fx(wt)
+  end
+ end
+end
+end
+
+
+function spawn_item_in_inv(spawn_item,npc)
+  if npc==nil then 
+    npc=db.actor 
+  end
+  return alife():create(spawn_item, 
+      npc:position(),
+      npc:level_vertex_id(),  
+      npc:game_vertex_id(),
+      npc:id())
+end
+
+function spawn(spawn_item)
+   local npc=db.actor 
+
+  return alife():create(spawn_item, 
+      npc:position(),
+      npc:level_vertex_id(),  
+      npc:game_vertex_id())
+end
+
+--используем для спавна патронов
+function spawn_ammo_in_inv(spawn_item,number,npc)
+  if npc==nil then 
+    npc=db.actor 
+  end
+  if number > 0 then
+    return se_respawn.create_ammo(spawn_item, 
+        npc:position(),
+        npc:level_vertex_id(),  
+        npc:game_vertex_id(),
+        npc:id(),
+        number)
+  end
+end
+
+function spawn_lc(gv, pos, dest_level, dest_pos, mode, dist_gv, dest_dir, custom)
+
+	local obj = alife():create("level_changer", pos, 1, gv)
+
+	if obj ~= nil then
+		local packet = net_packet()
+		packet:w_begin(0)
+		obj:STATE_Write(packet)
+            packet:r_seek(2)
+
+		-- свойства cse_alife_object
+		local game_vertex_id = packet:r_u16()
+		local cse_alife_object__unk1_f32 = packet:r_float()
+		local cse_alife_object__unk2_u32 = packet:r_s32()
+		local level_vertex_id = packet:r_s32()
+		local object_flags = packet:r_s32()
+		local custom_data = packet:r_stringZ()
+		local story_id = packet:r_s32()
+		local cse_alife_object__unk3_u32 = packet:r_s32()
+		
+		-- свойства cse_shape
+		local shape_count = packet:r_u8()
+		local shape_type
+		local center
+		local radius
+		
+		if shape_count == 0 then
+			shape_type = 0
+			center = vector():set(0,0,0)
+			radius = 10.0
+			shape_count = 1
+		else
+			for i=1,shape_count do
+				local shape_type = packet:r_u8()
+				if shape_type == 0 then
+					local center = packet:r_vec3()
+					local radius = packet:r_float()
+				else
+					local v1 = packet:r_vec3()
+					local v2 = packet:r_vec3()
+					local v3 = packet:r_vec3()
+					local v4 = packet:r_vec3()
+				end
+			end
+		end
+		
+		-- свойства cse_alife_space_restrictor
+		local restrictor_type = packet:r_u8()
+		
+		-- свойства cse_alife_level_changer
+		local dest_game_vertex_id = packet:r_u16()
+		local dest_level_vertex_id = packet:r_s32()
+		local dest_position = packet:r_vec3()
+		local dest_direction = packet:r_vec3()
+		local dest_level_name = packet:r_stringZ()
+		local dest_graph_point = packet:r_stringZ()
+		local silent_mode = packet:r_u8()
+		
+		-- свойства se_level_changer
+		local enabled = packet:r_u8()
+		local hint = packet:r_stringZ()
+		local se_level_changer__marker = packet:r_u16()
+		
+--		if packet:r_elapsed() ~= 0 then get_console():execute("left="..packet:r_elapsed()) end
+		
+		-- свойства cse_alife_object
+		packet:w_u16(game_vertex_id)
+		packet:w_float(cse_alife_object__unk1_f32)
+		packet:w_s32(cse_alife_object__unk2_u32)
+		packet:w_s32(level_vertex_id)
+		packet:w_s32(object_flags)
+		if custom ~= nil then
+			packet:w_stringZ(custom)
+		else
+			packet:w_stringZ(custom_data)
+		end
+		packet:w_s32(987987)
+		packet:w_s32(cse_alife_object__unk3_u32)
+		
+		-- свойства cse_shape
+		packet:w_u8(shape_count)
+		
+		for i=1,shape_count do
+			packet:w_u8(shape_type)
+			if shape_type == 0 then
+				packet:w_vec3(vector():set(0,0,0))
+				packet:w_float(2)
+
+			else
+
+				packet:w_vec3(vector():set(2,0,0))
+				packet:w_vec3(vector():set(0,2,0))
+				packet:w_vec3(vector():set(0,0,2))
+				packet:w_vec3(vector():set(0,0,0))
+			end
+		end
+		
+		-- свойства cse_alife_space_restrictor
+		packet:w_u8(restrictor_type)
+		
+		-- свойства cse_alife_level_changer
+		packet:w_u16(dist_gv)
+		packet:w_s32(1)
+		packet:w_vec3(dest_pos)
+            
+            if dist_dir~=nil then
+		packet:w_vec3(dest_dir)
+               else
+		packet:w_vec3(dest_direction)
+            end
+
+		packet:w_stringZ(dest_level)
+		packet:w_stringZ(dest_graph_point)
+		packet:w_u8(mode)
+		
+		-- свойства se_level_changer
+		packet:w_u8(enabled)
+		packet:w_stringZ(hint)
+		packet:w_u16(se_level_changer__marker)
+		
+
+		obj:STATE_Read(packet, packet:w_tell()-packet:r_tell())
+	end
+            return obj
+end
+
+--// Удаление временного левел-чейнджера: Разработка: stalk9r
+function del_level_changer()
+	local obj =  alife():story_object(987987)
+	if obj then alife():release(obj, true) end							-- Удаляем прошлый временный чейджер, если есть
+end
+
+function equipment_repair()
+      local item = db.actor:item_in_slot(2)
+	           if item then
+	           item:set_condition(1)
+	           local snd = sound_object([[remkit\repair_kit_mod]])
+	           snd:play(db.actor, 0, sound_object.s2d)
+		   
+end
+	 local item = db.actor:item_in_slot(3)
+	if item then
+	item:set_condition(1)
+	local snd = sound_object([[remkit\repair_kit_mod]])
+	snd:play(db.actor, 0, sound_object.s2d)
+end
+	 local item = db.actor:item_in_slot(7)
+	if item then
+	item:set_condition(1)
+	local snd = sound_object([[remkit\repair_kit_mod]])
+	snd:play(db.actor, 0, sound_object.s2d)
+end
+    local item = db.actor:item_in_slot(12)
+	if item then
+	item:set_condition(1)
+    local snd = sound_object([[remkit\repair_kit_mod]])
+	snd:play(db.actor, 0, sound_object.s2d)
+    end
+end
+
+function jump_forward_5_meters() -- Прыжок На 5 Метров Вперёд
+	if level.present() and (db.actor ~= nil) and db.actor:alive() then		
+	db.actor:set_actor_position(device().cam_pos:add(device().cam_dir:mul(5.0)))
+    local console = get_console()
+	console:execute("main_menu off")
+    end			
+end
+
+function jump_forward_30_meters() -- Прыжок На 30 Метров Вперёд
+	if level.present() and (db.actor ~= nil) and db.actor:alive() then		
+	db.actor:set_actor_position(device().cam_pos:add(device().cam_dir:mul(30.0)))
+	local console = get_console()
+	console:execute("main_menu off")
+    end			
+end
+
+function jump_forward_100_meters() -- Прыжок На 100 Метров Вперёд
+	if level.present() and (db.actor ~= nil) and db.actor:alive() then		
+	db.actor:set_actor_position(device().cam_pos:add(device().cam_dir:mul(100.0)))
+	local console = get_console()
+	console:execute("main_menu off")
+    end			
+end
+
+-- Вывод инфы в консоль
+function con(msg)
+get_console():execute(msg)
+end   
+
+function god_mode_full_comand_on()  -- Включить Режим Бога
+         con("g_god on")
+		 con("g_unlimitedammo on")
+		 con("g_infinityrun on")
+		 con("g_unlimitedcarryweight on")
+		 con("g_nosatiety  on")
+		 con("g_nooutfitcondition on")
+		 con("g_noweaponcondition on")
+		 local snd = sound_object([[detectors\contact_1]])
+		snd:play(db.actor, 0, sound_object.s2d)
+end
+	
+function god_mode_full_comand_off()  -- Отключить Режим Бога
+         con("g_god off")
+		 con("g_unlimitedammo off")
+		 con("g_infinityrun off")
+		 con("g_unlimitedcarryweight off")
+		 con("g_nosatiety  off")
+		 con("g_nooutfitcondition off")
+		 con("g_noweaponcondition off")
+		 local snd = sound_object([[detectors\contact_1]])
+		snd:play(db.actor, 0, sound_object.s2d)
+end
+	
+function god_mode_comand_on()  -- Включить Бессмертие
+         con("g_god on")
+         local snd = sound_object([[detectors\contact_1]])
+		snd:play(db.actor, 0, sound_object.s2d)
+end
+	
+function god_mode_comand_off()  -- Отключить Бессмертие
+         con("g_god off")
+		 local snd = sound_object([[detectors\contact_1]])
+		snd:play(db.actor, 0, sound_object.s2d)
+end
+	
+function unlimited_ammo_comand_on()  -- Включить Бесконечные Патроны
+         con("g_unlimitedammo on")
+         local snd = sound_object([[detectors\contact_1]])
+		snd:play(db.actor, 0, sound_object.s2d)
+end
+	
+function unlimited_ammo_comand_off()  -- Отключить Бесконечные Патроны
+         con("g_unlimitedammo off")
+		 local snd = sound_object([[detectors\contact_1]])
+		snd:play(db.actor, 0, sound_object.s2d)
+end
+	
+function infinity_run_comand_on()  -- Включить Бесконечную Выносливость
+         con("g_infinityrun on")
+         local snd = sound_object([[detectors\contact_1]])
+		snd:play(db.actor, 0, sound_object.s2d)
+end
+	
+function infinity_run_comand_off()  -- Отключить Бесконечную Выносливость
+         con("g_infinityrun off")
+		 local snd = sound_object([[detectors\contact_1]])
+		snd:play(db.actor, 0, sound_object.s2d)
+end
+	
+function unlimited_weight_comand_on()  -- Включить Бесконечный Переносимый Вес
+         con("g_unlimitedcarryweight on")
+		 local snd = sound_object([[detectors\contact_1]])
+		snd:play(db.actor, 0, sound_object.s2d)
+end	
+	
+function unlimited_weight_comand_off()  -- Отключить Бесконечный Переносимый Вес
+         con("g_unlimitedcarryweight off")
+         local snd = sound_object([[detectors\contact_1]])
+		snd:play(db.actor, 0, sound_object.s2d)
+end
+	
+function nosatiety_comand_off()  --  Включить Голод
+         con("g_nosatiety on")
+		 local snd = sound_object([[detectors\contact_1]])
+		snd:play(db.actor, 0, sound_object.s2d)
+end
+	
+function nosatiety_comand_on()  -- Отключить Голод
+         con("g_nosatiety off")
+         local snd = sound_object([[detectors\contact_1]])
+		snd:play(db.actor, 0, sound_object.s2d)
+end
+	
+function noweapon_condition_on()  -- Отключить Повреждение Оружия 
+         con("g_noweaponcondition on")
+		 local snd = sound_object([[detectors\contact_1]])
+		snd:play(db.actor, 0, sound_object.s2d)
+end
+	
+function noweapon_condition_off()  -- Включить Повреждение Оружия
+         con("g_noweaponcondition off")
+         local snd = sound_object([[detectors\contact_1]])
+		snd:play(db.actor, 0, sound_object.s2d)
+end
+	
+	
+function nooutfit_condition_on()  -- Отключить Повреждение Брони И Шлема 
+         con("g_nooutfitcondition on")
+		 local snd = sound_object([[detectors\contact_1]])
+		snd:play(db.actor, 0, sound_object.s2d)
+end
+	
+function nooutfit_condition_off()  -- Включить Повреждение Брони И Шлема
+         con("g_nooutfitcondition off")
+         local snd = sound_object([[detectors\contact_1]])
+		snd:play(db.actor, 0, sound_object.s2d)
+end
+	
+function infinity_money_on()  -- Включить Бесконечные Деньги 
+         con("g_infinitymoney on")
+		 local snd = sound_object([[detectors\contact_1]])
+		snd:play(db.actor, 0, sound_object.s2d)
+end
+	
+function infinity_money_off()  -- Отключить Бесконечные Деньги
+         con("g_infinitymoney off")
+         local snd = sound_object([[detectors\contact_1]])
+		snd:play(db.actor, 0, sound_object.s2d)
+end	
+	

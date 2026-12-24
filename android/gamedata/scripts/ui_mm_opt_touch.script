@@ -1,0 +1,242 @@
+-- Options > Controls on Android: the mobile-controls sub-tab, and the button
+-- that leads to it from the keyboard sub-tab. Layout: ui_mm_opt_touch.xml.
+
+class "opt_controls_touch" (CUIWindow)
+
+function opt_controls_touch:__init() super()
+end
+
+function opt_controls_touch:__finalize()
+end
+
+local ROW_H = 38
+
+-- Число рядом с ползунком следит за ним (зовётся из Update окна опций,
+-- mobile_adapt.script: у самого окна Update из скрипта не вызывается).
+-- Там же -- показ строк помощи в прицеливании по выбранной силе.
+function sync_numboxes(window)
+	if window ~= nil and window.numboxes ~= nil then
+		for _, b in ipairs(window.numboxes) do
+			b.sync()
+		end
+	end
+	if window ~= nil and window.list_aim ~= nil then
+		local on = window.list_aim:CurrentID() ~= 0
+		local gyro_on = window.gyro_check ~= nil and window.gyro_check:GetCheck()
+		if on ~= window.aim_on or gyro_on ~= window.gyro_on then
+			window:Relayout(on, gyro_on)
+		end
+		-- Пока открыт выпадающий список, нижние кнопки вкладки не отвечают: список ложится поверх них, а
+		-- касание доставалось кнопке («Режим тачпада» открывал клавиатуру, 21.10). Открытый список выше закрытого.
+		local open = window.list_aim:GetHeight() > 30 or (window.list_cursor ~= nil and window.list_cursor:GetHeight() > 30)
+		if open ~= window.list_open then
+			window.list_open = open
+			-- Список режима курсора -- у нижнего края: докручиваем до конца, чтобы он целиком лёг в прокрутку
+			-- (за её краем касания до него не доходят); для этого внизу листа -- запас (Relayout).
+			if open and window.list_cursor ~= nil and window.list_cursor:GetHeight() > 30 then
+				window.scroll:SetScrollPos(window.scroll:GetMaxScrollPos())
+			end
+			for _, name in ipairs({ "btn_keyboard_options", "btn_pad_options" }) do
+				local b = window:FindChild(name)
+				if b ~= nil then
+					b:Enable(not open)
+				end
+			end
+		end
+	end
+end
+
+-- Флажок применяется сразу по нажатию, а не через «Применить»: окно опций игры
+-- для группы mm_opt_controls не запоминает исходные значения, и флажок,
+-- выключенный обратно, не сохранялся.
+local function bind_check(handler, check, cmd, after)
+	check:SetCheck(get_console():get_integer(cmd) == 1)
+	handler:Register(check, "check_" .. cmd)
+	handler:AddCallback("check_" .. cmd, ui_events.CHECK_BUTTON_SET,
+		function()
+			get_console():execute(cmd .. " 1")
+			if after ~= nil then after() end
+		end, handler)
+	handler:AddCallback("check_" .. cmd, ui_events.CHECK_BUTTON_RESET,
+		function()
+			get_console():execute(cmd .. " 0")
+			if after ~= nil then after() end
+		end, handler)
+end
+
+-- 21.10: строки уже не помещались -- всё между заголовком и нижними кнопками лежит на листе (page)
+-- в прокрутке touch_tab:scroll_v и листается свайпом. Координаты строк в разметке -- прежние, от верха
+-- вкладки. Под «Помощью в прицеливании», пока она включена, -- «Автоогонь», «Без отдачи» и
+-- «Автоприцеливание на ворон»; строки ниже сдвигаются на их высоту.
+function opt_controls_touch:InitControls(x, y, xml, handler)
+	self:SetWndPos(vector2():set(x, y))
+	self:SetWndSize(vector2():set(738, 416))
+	self:SetAutoDelete(true)
+
+	-- No background frame of its own: Call of Pripyat's options markup has no
+	-- top-level "frame" node (its own tabs have this line commented out too),
+	-- and asking for it is a fatal "XML node not found". Clear Sky's markup has
+	-- one, so the Clear Sky port keeps the line.
+
+	local txml = CScriptXmlInit()
+	txml:ParseFile("ui_mm_opt_touch.xml")
+
+	txml:InitFrameLine("touch_tab:cap_touch_setup", self)
+
+	self.scroll = txml:InitScrollView("touch_tab:scroll_v", self)
+	self.page_top = self.scroll:GetWndPos().y
+	self.page = txml:InitStatic("touch_tab:page", self.scroll)
+	self.rows = {}
+	local function put(wnd, below_aim)
+		local pos = wnd:GetWndPos()
+		table.insert(self.rows, { wnd = wnd, x = pos.x, y = pos.y - self.page_top, below = below_aim })
+		return wnd
+	end
+
+	handler:Register(put(txml:Init3tButton("touch_tab:btn_touch_layout", self.page), false), "btn_touch_layout")
+
+	-- Чувствительность обзора пальцем: touch_sens, применяется сразу.
+	put(txml:InitStatic("touch_tab:cap_sens", self.page), false)
+	local track_sens = put(txml:InitTrackBar("touch_tab:track_sens", self.page), false)
+	handler:Register(track_sens, "track_sens")
+	-- Число справа от ползунка (ui_touch_numbox.script).
+	self.numboxes = { ui_touch_numbox.add(self.page, txml, "touch_tab:edit_sens", track_sens, "touch_sens", 0.001, 0.6, 3) }
+	put(self.numboxes[1].edit, false)
+	ui_touch_numbox.hook(handler, self.numboxes[1], "edit_touch_sens")
+	-- Помощь в прицеливании: aim_assist, применяется сразу.
+	put(txml:InitStatic("touch_tab:cap_aim_assist", self.page), false)
+	self.list_aim = put(txml:InitComboBox("touch_tab:list_aim_assist", self.page), false)
+	-- Выбор применяется сразу, как и остальное на вкладке (патч 1: «Отключено» не применялось без «Применить» --
+	-- помощь продолжала работать). Имена -- ключи строк, как в aim_assist_token (console_commands.cpp).
+	handler:Register(self.list_aim, "list_aim_assist")
+	handler:AddCallback("list_aim_assist", ui_events.LIST_ITEM_SELECT, function()
+		local names = { [0] = "st_aim_assist_off", [1] = "st_aim_assist_weak", [2] = "st_aim_assist_medium",
+			[3] = "st_aim_assist_strong" }
+		local id = self.list_aim:CurrentID()
+		if names[id] ~= nil then
+			get_console():execute("aim_assist " .. names[id])
+		end
+	end, handler)
+
+	-- Строки помощи (решение пользователя 21.10, все по умолчанию выключены).
+	self.aim_rows = {}
+	for _, a in ipairs({ { "autofire", "aim_autofire" }, { "no_recoil", "aim_no_recoil" }, { "crows", "aim_crows" } }) do
+		local check = txml:InitCheck("touch_tab:check_aim_" .. a[1], self.page)
+		bind_check(handler, check, a[2])
+		put(check, false)
+		table.insert(self.aim_rows, self.rows[#self.rows])
+		put(txml:InitStatic("touch_tab:cap_aim_" .. a[1], self.page), false)
+		table.insert(self.aim_rows, self.rows[#self.rows])
+	end
+	self.aim_rows_h = 3 * ROW_H
+
+	-- Captions are statics of their own (CoP style; long ones wrap).
+	local latches = {
+		{ "touch_tab:check_msg_at_map", "touch_msg_at_map", "touch_tab:cap_msg_at_map" },
+		{ "touch_tab:check_hud_up", "touch_hud_up", "touch_tab:cap_hud_up" },
+		-- Текст диалогов крупнее (по умолчанию включено; вместе с «Увеличенным размером текста» -- ещё крупнее, 24.10).
+		{ "touch_tab:check_text_dialog_big", "ui_dialog_text_big", "touch_tab:cap_text_dialog_big" },
+		{ "touch_tab:check_text_big", "ui_text_big", "touch_tab:cap_text_big" },
+		{ "touch_tab:check_hide_quickbar", "touch_hide_quickbar", "touch_tab:cap_hide_quickbar" },
+		-- Курсор мыши и при касании (по умолчанию выключено; перенесено из Тени Чернобыля 20.10).
+		{ "touch_tab:check_show_cursor", "touch_show_cursor", "touch_tab:cap_show_cursor" },
+		-- «Гироскоп»: поворот телефона поворачивает камеру (touch_gyro, по умолчанию выключено; 24.10).
+		{ "touch_tab:check_gyro", "touch_gyro", "touch_tab:cap_gyro" },
+	}
+	for _, l in ipairs(latches) do
+		put(txml:InitStatic(l[3], self.page), true)
+		local check = txml:InitCheck(l[1], self.page)
+		bind_check(handler, check, l[2])
+		put(check, true)
+		if l[2] == "touch_gyro" then
+			self.gyro_check = check
+		end
+	end
+
+	-- «Инвертировать по оси X/Y» -- только при включённом гироскопе (25.10, по умолчанию выключены).
+	self.gyro_rows = {}
+	for _, a in ipairs({ { "gyro_inv_x", "touch_gyro_inv_x" }, { "gyro_inv_y", "touch_gyro_inv_y" } }) do
+		put(txml:InitStatic("touch_tab:cap_" .. a[1], self.page), true)
+		table.insert(self.gyro_rows, self.rows[#self.rows])
+		local check = txml:InitCheck("touch_tab:check_" .. a[1], self.page)
+		bind_check(handler, check, a[2])
+		put(check, true)
+		table.insert(self.gyro_rows, self.rows[#self.rows])
+	end
+	-- Чувствительность гироскопа: ползунок и число (touch_gyro_sens, 0.1..5), последняя строка группы.
+	put(txml:InitStatic("touch_tab:cap_gyro_sens", self.page), true)
+	table.insert(self.gyro_rows, self.rows[#self.rows])
+	local track_gyro = put(txml:InitTrackBar("touch_tab:track_gyro_sens", self.page), true)
+	handler:Register(track_gyro, "track_gyro_sens")
+	table.insert(self.gyro_rows, self.rows[#self.rows])
+	local gyro_box = ui_touch_numbox.add(self.page, txml, "touch_tab:edit_gyro_sens", track_gyro, "touch_gyro_sens", 0.1, 5.0, 2)
+	table.insert(self.numboxes, gyro_box)
+	put(gyro_box.edit, true)
+	table.insert(self.gyro_rows, self.rows[#self.rows])
+	ui_touch_numbox.hook(handler, gyro_box, "edit_touch_gyro_sens")
+	self.gyro_rows_h = 3 * ROW_H
+
+	-- «Скрыть вырез фронтальной камеры» (touch_hide_cutout, по умолчанию выключено): после перезапуска игра не
+	-- залезает под вырез -- полоса с камерой остаётся чёрной, картинка немного сжимается (25.10).
+	put(txml:InitStatic("touch_tab:cap_hide_cutout", self.page), true)
+	self.rows[#self.rows].after_gyro = true
+	local cutout = txml:InitCheck("touch_tab:check_hide_cutout", self.page)
+	-- Вырез читается при запуске: после переключения -- окно «перезапустите игру» (26.10).
+	bind_check(handler, cutout, "touch_hide_cutout", function()
+		get_console():execute("cfg_save")
+		ui_mobile_notice.show(handler, "restart")
+	end)
+	put(cutout, true)
+	self.rows[#self.rows].after_gyro = true
+	-- Режим курсора: «Стандартный (касание)» или «Тачпад» -- курсор водят свайпами (21.10).
+	local list = put(txml:InitComboBox("touch_tab:list_cursor_mode", self.page), true)
+	list:AddItem(game.translate_string("ui_mm_cursor_mode_touch"), 0)
+	list:AddItem(game.translate_string("ui_mm_cursor_mode_touchpad"), 1)
+	list:SetCurrentID(get_console():get_integer("touch_cursor_mode") == 1 and 1 or 0)
+	self.list_cursor = list
+	handler:Register(list, "list_cursor_mode")
+	handler:AddCallback("list_cursor_mode", ui_events.LIST_ITEM_SELECT, function()
+		get_console():execute("touch_cursor_mode " .. (list:CurrentID() == 1 and "1" or "0"))
+	end, handler)
+
+	-- Нижние кнопки -- вне прокрутки, всегда на месте.
+	handler:Register(txml:Init3tButton("touch_tab:btn_keyboard_options", self), "btn_keyboard_options")
+
+
+	self:Relayout(self.list_aim:CurrentID() ~= 0, self.gyro_check ~= nil and self.gyro_check:GetCheck())
+end
+
+-- Расставить строки: под помощью -- её флажки (если она включена), ниже -- остальное.
+function opt_controls_touch:Relayout(aim_on, gyro_on)
+	self.aim_on = aim_on
+	self.gyro_on = gyro_on
+	local extra = aim_on and self.aim_rows_h or 0
+	local gextra = gyro_on and self.gyro_rows_h or 0
+	for _, r in ipairs(self.gyro_rows) do
+		r.wnd:Show(gyro_on)
+	end
+	local bottom = 0
+	for _, r in ipairs(self.rows) do
+		local y = r.y + (r.below and extra or 0) + (r.after_gyro and gextra or 0)
+		r.wnd:SetWndPos(vector2():set(r.x, y))
+		local b = y + r.wnd:GetHeight()
+		if b > bottom then
+			bottom = b
+		end
+	end
+	for _, r in ipairs(self.aim_rows) do
+		r.wnd:Show(aim_on)
+	end
+	-- Высота листа -- по нижней строке; прокрутка пересчитывает её, когда лист добавляют заново.
+	-- Внизу -- запас под открытый список режима курсора (sync_numboxes).
+	self.page:SetWndSize(vector2():set(self.page:GetWidth(), bottom + 8 + 64))
+	self.page:SetAutoDelete(false)
+	self.scroll:RemoveWindow(self.page)
+	self.scroll:AddWindow(self.page, true)
+end
+
+function add_touch_button(wnd, handler)
+	local txml = CScriptXmlInit()
+	txml:ParseFile("ui_mm_opt_touch.xml")
+	handler:Register(txml:Init3tButton("keyboard_tab:btn_touch_options", wnd), "btn_touch_options")
+end

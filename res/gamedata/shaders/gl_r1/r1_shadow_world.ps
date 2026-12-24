@@ -1,0 +1,14 @@
+#include "common.h"
+
+// Этап DX9 CBlender_ShWorld: D3DTOP_ADD текстуры тени и цвета вершины (цвет
+// вершины -- насколько тень ослаблена светом и расстоянием), с насыщением.
+// Смешивание с кадром -- умножением (PassSET_Blend_MUL).
+
+layout(location = COLOR0)	in vec4	r1_v_COLOR0;
+layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
+out vec4 SV_Target;
+void main()
+{
+	vec4	t	= texture(s_base, r1_v_TEXCOORD0.xy);
+	SV_Target	= r1_ps_final(saturate(t + r1_v_COLOR0), 1.0);
+}

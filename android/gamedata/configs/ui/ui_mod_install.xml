@@ -1,0 +1,37 @@
+<w>
+	<!-- Окна ui_mod_install.script: «Установить мод» и «Удалить моды». Рамка и кнопки -- как у ui_mobile_notice.xml. -->
+	<mi>
+		<background x="257" y="259" width="510" height="240" stretch="1">
+			<texture>ui_frame_error</texture>
+		</background>
+		<text x="420" y="303" width="333" height="66" complex_mode="1">
+			<text font="letterica18" r="216" g="186" b="140" align="c" vert_align="c"/>
+		</text>
+		<file x="420" y="368" width="333" height="20">
+			<text font="letterica16" r="170" g="170" b="170" align="c" vert_align="c"/>
+		</file>
+		<track x="420" y="392" width="333" height="10" stretch="1">
+			<texture>ui_patch_back</texture>
+		</track>
+		<progress x="420" y="392" width="333" height="10" horz="1" min="0" max="100">
+			<progress>
+				<texture>ui_patch_progress</texture>
+			</progress>
+		</progress>
+		<pct x="420" y="406" width="333" height="22">
+			<text font="letterica16" r="216" g="186" b="140" align="c" vert_align="c"/>
+		</pct>
+		<btn_1 x="420" y="440" width="100" height="26">
+			<text font="letterica16" r="216" g="186" b="140" align="c"/>
+			<texture>ui_button_ordinary</texture>
+		</btn_1>
+		<btn_2 x="528" y="440" width="100" height="26">
+			<text font="letterica16" r="216" g="186" b="140" align="c"/>
+			<texture>ui_button_ordinary</texture>
+		</btn_2>
+		<btn_3 x="636" y="440" width="100" height="26">
+			<text font="letterica16" r="216" g="186" b="140" align="c"/>
+			<texture>ui_button_ordinary</texture>
+		</btn_3>
+	</mi>
+</w>

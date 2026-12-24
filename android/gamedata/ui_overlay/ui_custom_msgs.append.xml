@@ -1,0 +1,34 @@
+	<!-- Сетевая игра (OpenXRay): надписи, которые оригинальный ЧН создавал в коде. -->
+	<mp_timelimit x="362" y="4" width="300" height="22" ttl="-1">
+		<text font="letterica18" r="240" g="217" b="182" a="255" align="c"/>
+	</mp_timelimit>
+	<mp_warm_up x="212" y="120" width="600" height="30" ttl="-1">
+		<text font="graffiti22" r="238" g="155" b="23" a="255" align="c"/>
+	</mp_warm_up>
+	<mp_demo_play x="212" y="90" width="600" height="24" ttl="-1">
+		<text font="letterica18" r="240" g="217" b="182" a="255" align="c"/>
+	</mp_demo_play>
+	<mp_round_result x="112" y="220" width="800" height="40" ttl="-1">
+		<text font="graffiti32" r="238" g="155" b="23" a="255" align="c"/>
+	</mp_round_result>
+	<mp_spetatormode x="162" y="540" width="700" height="30" ttl="-1">
+		<text font="graffiti22" r="240" g="217" b="182" a="255" align="c"/>
+	</mp_spetatormode>
+	<mp_spectator x="162" y="572" width="700" height="30" ttl="-1">
+		<text font="graffiti22" r="240" g="217" b="182" a="255" align="c"/>
+	</mp_spectator>
+	<mp_pressjump x="162" y="604" width="700" height="30" ttl="-1">
+		<text font="graffiti22" r="240" g="217" b="182" a="255" align="c"/>
+	</mp_pressjump>
+	<mp_pressbuy x="162" y="636" width="700" height="30" ttl="-1">
+		<text font="graffiti22" r="240" g="217" b="182" a="255" align="c"/>
+	</mp_pressbuy>
+	<mp_tdm_buy x="162" y="636" width="700" height="30" ttl="-1">
+		<text font="graffiti22" r="240" g="217" b="182" a="255" align="c"/>
+	</mp_tdm_buy>
+	<mp_ah_buy x="162" y="636" width="700" height="30" ttl="-1">
+		<text font="graffiti22" r="240" g="217" b="182" a="255" align="c"/>
+	</mp_ah_buy>
+	<mp_force_respawn_time x="162" y="668" width="700" height="30" ttl="-1">
+		<text font="graffiti22" r="240" g="217" b="182" a="255" align="c"/>
+	</mp_force_respawn_time>

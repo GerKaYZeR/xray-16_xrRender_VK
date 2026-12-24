@@ -1,0 +1,49 @@
+#include "common.h"
+
+half4 _main(vf_spot I)
+{
+	half4 t_base 		= tex2D(s_base,I.tc0);
+	half4 t_lmap 		= tex2D(s_lmap,I.tc1);	// spot-projector
+	half4 t_att 		= tex2D(s_att, I.tc2);	// spot-att
+
+#ifdef R1_SOC
+	// Тень Чернобыля: свет фонаря гасится альфой основной текстуры, детальной нет.
+	half4 final 		= t_base*t_lmap*t_att*I.color;
+		  final.rgb    *= t_base.a;
+		  final        *= 2.0;
+#else
+	half4 final 		= t_base*t_lmap*t_att*I.color*2.0;
+#endif
+#if defined(DL_DETAILS) && !defined(R1_SOC)
+	half3 t_dt 			= tex2D(s_detail,I.tcd).rgb;//*I.c1.x+I.c1.y;
+		  final.rgb    *= t_dt*2.0;
+#endif
+	// Альфа -- только для альфа-теста вырезанных поверхностей (плакаты, сетки): та же, что у основного прохода.
+	// Произведение с удвоением пропускало свет вокруг вырезки -- светлая ступенчатая кайма под фонарём (22.10).
+	final.a = t_base.a;
+
+	return final;
+}
+
+// ---- r1: входы пиксельного шейдера, туман и альфа-тест (обёртка gl_r1)
+layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
+layout(location = TEXCOORD1)	in vec4	r1_v_TEXCOORD1;
+layout(location = TEXCOORD2)	in vec4	r1_v_TEXCOORD2;
+#ifdef DL_DETAILS
+layout(location = TEXCOORD3)	in vec4	r1_v_TEXCOORD3;
+#endif
+layout(location = COLOR0)	in vec4	r1_v_COLOR0;
+layout(location = FOG)	in vec4	r1_v_FOG;
+out vec4 SV_Target;
+void main()
+{
+	vf_spot I;
+	I.tc0 = r1_v_TEXCOORD0.xy;
+	I.tc1 = r1_v_TEXCOORD1;
+	I.tc2 = r1_v_TEXCOORD2.xy;
+#ifdef DL_DETAILS
+	I.tcd = r1_v_TEXCOORD3.xy;
+#endif
+	I.color = r1_v_COLOR0;
+	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);
+}

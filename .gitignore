@@ -1,0 +1,11 @@
+build/
+build-*/
+bin/
+*.so
+*.o
+*.a
+*.log
+user.ltx
+.cache/
+deepseek.md
+QWEN.md

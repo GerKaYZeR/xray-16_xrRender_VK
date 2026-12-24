@@ -1,0 +1,71 @@
+#include "common.h"
+
+struct 	v2p
+{
+ 	half2	tc0;	// TEXCOORD0	// base
+ 	half2	tc1;	// TEXCOORD1	// lmap
+#ifdef T_DETAILS
+ 	half2	tcd;	// TEXCOORD2	// detail
+  	half4	c0;	// COLOR0		// xyz=hemi, w=dt* 
+	half4	c1;	// COLOR1		// sun, w=dt+ 
+#else
+  	half3	c0;	// COLOR0		// hemi
+	half3	c1;	// COLOR1		// sun
+#endif
+};
+
+half4 _main (v2p I)
+{
+	half4 t_base 	= tex2D(s_base,I.tc0);
+	half4 t_lmap 	= tex2D(s_lmap,I.tc1);
+
+	// lighting
+	half3 l_base 	= t_lmap.rgb;			// base light-map
+	half3 l_hemi 	= I.c0.rgb * t_base.a;		// hemi is implicitly inside texture
+	half3 l_sun 	= I.c1.rgb * t_lmap.a;		// sun color
+	half3 light		= L_ambient.rgb + l_base + l_sun + l_hemi;
+
+	// final-color
+	half3 final 	= light*t_base.rgb*2.0;
+
+#ifdef T_DETAILS
+	// calc D-texture
+	half3 t_dt		= tex2D(s_detail,I.tcd).rgb;
+	// Детальная текстура рельефа без затухания по расстоянию (просьба игрока 23.10: «мыло» вдали, даже в
+	// бинокль). Вдали её мип-уровни сами сходятся к серому 0.5, ряби нет.
+	half3 detail	= t_dt;
+		  final    *= detail*2.0;
+#endif
+	
+	// out
+	return half4(final.rgb,1.0);
+}
+
+// ---- r1: входы пиксельного шейдера, туман и альфа-тест (обёртка gl_r1)
+layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
+layout(location = TEXCOORD1)	in vec4	r1_v_TEXCOORD1;
+#ifdef T_DETAILS
+layout(location = TEXCOORD2)	in vec4	r1_v_TEXCOORD2;
+layout(location = COLOR0)	in vec4	r1_v_COLOR0;
+layout(location = COLOR1)	in vec4	r1_v_COLOR1;
+#else
+layout(location = COLOR0)	in vec4	r1_v_COLOR0;
+layout(location = COLOR1)	in vec4	r1_v_COLOR1;
+#endif
+layout(location = FOG)	in vec4	r1_v_FOG;
+out vec4 SV_Target;
+void main()
+{
+	v2p I;
+	I.tc0 = r1_v_TEXCOORD0.xy;
+	I.tc1 = r1_v_TEXCOORD1.xy;
+#ifdef T_DETAILS
+	I.tcd = r1_v_TEXCOORD2.xy;
+	I.c0 = r1_v_COLOR0;
+	I.c1 = r1_v_COLOR1;
+#else
+	I.c0 = r1_v_COLOR0.xyz;
+	I.c1 = r1_v_COLOR1.xyz;
+#endif
+	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);
+}

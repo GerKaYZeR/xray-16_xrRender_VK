@@ -1,0 +1,48 @@
+#include "common.h"
+
+struct 	v2p
+{
+ 	half2	tc0;	// TEXCOORD0	// base
+ 	half3	tc1;	// TEXCOORD1	// environment
+  	half3	c0;	// COLOR0		// sun
+};
+
+//////////////////////////////////////////////////////////////////////////////////////////
+// Линза оптики Gunslinger: мир с узким полем зрения лежит в $user$scope (s_vp2), сетка -- в s_base.
+uniform half4 m_lense_params;	// x -- поправка пропорций, y -- макс. прозрачность, z -- аберрация, w -- прозрачность
+uniform half4 m_zoom_deviation;	// x,y -- смещение картинки, z -- яркость сетки, w -- яркость ночного прицела
+uniform sampler2D s_vp2;
+uniform sampler2D s_noise;
+half2 lens_uv(half2 tc)
+{
+	tc.x = (tc.x - 0.5)*m_lense_params.x + 0.5 + m_zoom_deviation.x;
+	tc.y = tc.y + m_zoom_deviation.y;
+	return tc;
+}
+
+half4 _main(v2p I)
+{
+	half4 t_base = tex2D(s_base, I.tc0);
+	half2 uv = lens_uv(I.tc0);
+	half4 t_vp2 = tex2D(s_vp2, uv);
+	t_vp2.b = t_vp2.b + (t_vp2.r + t_vp2.g + t_vp2.b + 1.0) * m_zoom_deviation.z * 0.05;
+	half4 t_noise = tex2D(s_noise, uv) * 0.03;
+	t_vp2.rgb += t_noise.rgb;
+	half3 final = lerp(t_vp2.rgb, t_base.rgb, t_base.a);
+	return half4(final.r, final.g, final.b, min(m_lense_params.y, m_lense_params.w));
+}
+
+// ---- r1: входы пиксельного шейдера, туман и альфа-тест (обёртка gl_r1)
+layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
+layout(location = TEXCOORD1)	in vec4	r1_v_TEXCOORD1;
+layout(location = COLOR0)	in vec4	r1_v_COLOR0;
+layout(location = FOG)	in vec4	r1_v_FOG;
+out vec4 SV_Target;
+void main()
+{
+	v2p I;
+	I.tc0 = r1_v_TEXCOORD0.xy;
+	I.tc1 = r1_v_TEXCOORD1.xyz;
+	I.c0 = r1_v_COLOR0.xyz;
+	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);
+}

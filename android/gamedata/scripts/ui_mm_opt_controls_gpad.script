@@ -1,0 +1,23 @@
+-- Android: вкладка геймпада OpenXRay (res/gamedata/scripts/ui_mm_opt_controls_gpad.script) заменена
+-- геймпадом по образцу Enhanced Edition (ui_mm_opt_pad.script). Окно-пустышка: окно опций его создаёт,
+-- но не показывает (mobile_adapt.script).
+
+class "opt_controls_gpad" (CUIWindow)
+
+function opt_controls_gpad:__init() super()
+end
+
+function opt_controls_gpad:__finalize()
+end
+
+function opt_controls_gpad:InitControls(x, y, xml, handler)
+	self:SetWndPos(vector2():set(x, y))
+	self:SetWndSize(vector2():set(738, 416))
+	self:SetAutoDelete(true)
+	-- Окно опций читает и сохраняет группу key_binding_gamepad: пустая группа -- вылет. Невидимый ползунок
+	-- служебной настройки, которая больше нигде не показывается.
+	local px = CScriptXmlInit()
+	px:ParseFile("ui_mm_opt_pad.xml")
+	px:InitTrackBar("gpad_group_stub", self)
+	px:InitTrackBar("gpad_group_stub2", self)
+end

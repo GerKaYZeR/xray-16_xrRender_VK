@@ -1,0 +1,43 @@
+#include "common.h"
+
+struct   v2p
+{
+   half2	tbase;	// TEXCOORD0  // base
+   half3	tenv;	// TEXCOORD1  // env
+   half4	c0;	// COLOR0
+};
+
+
+////////////////////////////////////////////////////////////////////////////////
+// Pixel
+half4   _main  ( v2p I )
+{
+
+	half4	t_base		= tex2D   (s_base,I.tbase);
+	half3	t_env		= texCUBE  (s_env, I.tenv).rgb;
+
+	half3	refl		= lerp    (t_env,t_base.rgb,I.c0.a);
+	half3	color		= lerp    (refl, t_base.rgb,t_base.a);
+	half3	final		= color*I.c0.rgb*2.0  ;
+
+	half	alpha_shift	= saturate(.5-I.c0.a);
+	half	alpha_add	= alpha_shift*alpha_shift;
+	half	alpha		= t_base.a;
+	// out
+  return  half4   (final,   t_base.a );  //t_base.a + (1-I.c0.a));  //half4  (final, t_base.a );
+}
+
+// ---- r1: входы пиксельного шейдера, туман и альфа-тест (обёртка gl_r1)
+layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
+layout(location = TEXCOORD1)	in vec4	r1_v_TEXCOORD1;
+layout(location = COLOR0)	in vec4	r1_v_COLOR0;
+layout(location = FOG)	in vec4	r1_v_FOG;
+out vec4 SV_Target;
+void main()
+{
+	v2p I;
+	I.tbase = r1_v_TEXCOORD0.xy;
+	I.tenv = r1_v_TEXCOORD1.xyz;
+	I.c0 = r1_v_COLOR0;
+	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);
+}

@@ -1,0 +1,249 @@
+-- Окна, которые разработчик выставляет с сайта (админ-панель mobilestalker.ru), 12.11.
+-- Приложение (SiteLink.kt) при запуске получает подписанный список окон; здесь окно показывается в главном меню:
+-- текст, до трёх кнопок (ссылка / закрыть / обновить игру / отправить логи), рамка и вид кнопок из текстур игры.
+-- Состояние читаем из консоли: notice_poll -> notice_state = "n|id|заголовок|текст|рамка|кнопка~кнопка~кнопка",
+-- кнопка = "подпись^действие^ссылка^вид"; всё, кроме латиницы и цифр, закодировано как %XX (байты кодовой страницы игры).
+-- Разметка берётся из ui_mobile_notice.xml (рамка и кнопки окон сообщений игры); положение кнопок пересчитывается.
+
+local open_flag = false
+local fails = 0
+local diag_n = 0
+
+-- Рамки и виды кнопок, которые можно выбрать в админ-панели (остальное игнорируется).
+local WINS = { ui_frame_error_sign_info = true, ui_frame_error_sign_alarm = true, ui_frame_error_sign_red = true }
+local BTNS = { ui_button_main01 = true, ui_button_main02 = true, ui_button_main03 = true }
+
+local function decode(s)
+	return (string.gsub(s or "", "%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end))
+end
+
+local function split(s, sep)
+	local t = {}
+	local from = 1
+	while true do
+		local a = string.find(s, sep, from, true)
+		if not a then
+			t[#t + 1] = string.sub(s, from)
+			break
+		end
+		t[#t + 1] = string.sub(s, from, a - 1)
+		from = a + 1
+	end
+	return t
+end
+
+class "mobile_remote" (CUIScriptWnd)
+
+-- Во сколько раз окно больше обычного окна сообщений игры: заголовок и текст помещаются, кнопки не тесные.
+local K = 1.0
+
+function mobile_remote:__init(d) super()
+	self.d = d
+	self:SetWndRect(Frect():set(0, 0, 1024, 768))
+	local nxml = CScriptXmlInit()
+	nxml:ParseFile("ui_mobile_notice.xml")
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_mobile_remote.xml")
+
+	-- Рамка и области берутся из обычного окна сообщений и увеличиваются от его центра (раскладка 4:3 и 16:9 -- разные).
+	local bg = nxml:InitStatic("notice:background", self)
+	local bp = bg:GetWndPos()
+	local bw, bh = bg:GetWidth(), bg:GetHeight() -- размер рамки обычного окна; InitTexture выставляет размер картинки, его возвращаем
+	local cx = bp.x + bg:GetWidth() / 2
+	local cy = bp.y + bg:GetHeight() / 2
+	local function sx(x) return cx + (x - cx) * K end
+	local function sy(y) return cy + (y - cy) * K end
+	bg:SetWndPos(vector2():set(sx(bp.x), sy(bp.y)))
+	bg:SetWndSize(vector2():set(bg:GetWidth() * K, bg:GetHeight() * K))
+	-- Значок слева (как у окон сообщений игры: «информация», тревога, красный «стоп»): отдельная картинка 77x77 на
+	-- левой пластине рамки, по высоте -- вровень с тёмной областью. Рамка у всех окон одна, как у приветственного.
+	local probe_text = nxml:InitStatic("notice:text", self)
+	probe_text:Show(false)
+	local ty = probe_text:GetWndPos().y + probe_text:GetHeight() / 2
+	if d.win ~= "" and WINS[d.win] then
+		pcall(function()
+			local sign = xml:InitStatic("remote:sign", self)
+			sign:InitTexture(d.win)
+			local sw = 77 * (bw / 510) * K
+			local sh = 77 * K
+			sign:SetWndSize(vector2():set(sw, sh))
+			sign:SetWndPos(vector2():set(sx(bp.x + 35 * (bw / 510)), sy(ty - 38)))
+		end)
+	end
+
+	-- Тёмная область рамки: заголовок отдельной строкой сверху, под ним текст.
+	local probe = nxml:InitStatic("notice:text", self)
+	probe:Show(false)
+	local tp = probe:GetWndPos()
+	local ax, ay = sx(tp.x), sy(tp.y)
+	local aw, ah = probe:GetWidth() * K, probe:GetHeight() * K
+	local top, max_h = ay, ah
+	if d.title ~= "" then
+		local title = xml:InitStatic("remote:title", self)
+		title:SetWndPos(vector2():set(ax, ay))
+		title:SetWndSize(vector2():set(aw, 26))
+		title:TextControl():SetText(d.title)
+		top = ay + 28
+		max_h = ah - 28
+	end
+	local text = xml:InitStatic("remote:text", self)
+	text:SetWndPos(vector2():set(ax, top))
+	text:SetWndSize(vector2():set(aw, max_h))
+	-- В тексте игры перенос строки -- два знака обратной косой черты и n; настоящий перевод строки движок не понимает.
+	local body = string.gsub(d.text, "\r", "")
+	body = string.gsub(body, "\n", "\\n")
+	text:TextControl():SetText(body)
+	self.text = text
+	self:fit_text(top, max_h)
+
+	-- Кнопки: родного размера (подпись по центру), ряд по центру области кнопок обычного окна.
+	local b2 = nxml:Init3tButton("notice:btn_2", self)
+	b2:Show(false)
+	local b3 = nxml:Init3tButton("notice:btn_3", self)
+	b3:Show(false)
+	local left = sx(b3:GetWndPos().x)
+	local right = sx(b2:GetWndPos().x + b2:GetWidth())
+	local row = sy(b2:GetWndPos().y) + 4
+	local n = #d.btns
+	local node = n >= 3 and "remote:btn_a" or (n == 2 and "remote:btn_b" or "remote:btn_c")
+	local gap = 12 * (bw / 510)
+	local ctrls = {}
+	for i = 1, n do
+		ctrls[i] = xml:Init3tButton(node, self)
+	end
+	local bw, bh = ctrls[1]:GetWidth(), ctrls[1]:GetHeight()
+	local total = n * bw + (n - 1) * gap
+	local x0 = (left + right) / 2 - total / 2
+	for i = 1, n do
+		local c, b = ctrls[i], d.btns[i]
+		c:SetWndPos(vector2():set(x0 + (i - 1) * (bw + gap), row))
+		c:TextControl():SetText(b.t)
+		if b.x ~= "" and BTNS[b.x] then
+			pcall(function()
+				c:InitTexture(b.x)
+				c:SetWndSize(vector2():set(bw, bh))
+			end)
+		end
+		local id = "rbtn_" .. i
+		self:Register(c, id)
+		self:AddCallback(id, ui_events.BUTTON_CLICKED, function() self:on_button(i) end, self)
+	end
+end
+
+-- Текст должен умещаться в тёмную область рамки: пока выше допустимого, берём шрифт мельче.
+function mobile_remote:fit_text(top, max_h)
+	local text = self.text
+	text:SetWndSize(vector2():set(text:GetWidth(), max_h))
+	text:AdjustHeightToText()
+	local fonts = { GetFontLetterica16Russian, GetFontArial14 }
+	for _, f in ipairs(fonts) do
+		if text:GetHeight() <= max_h then
+			break
+		end
+		pcall(function()
+			text:TextControl():SetFont(f())
+			text:AdjustHeightToText()
+		end)
+	end
+	local pos = text:GetWndPos()
+	text:SetWndPos(vector2():set(pos.x, top + (max_h - math.min(text:GetHeight(), max_h)) / 2))
+end
+
+function mobile_remote:close()
+	open_flag = false
+	self:GetHolder():start_stop_menu(self, true)
+end
+
+function mobile_remote:on_button(i)
+	local b = self.d.btns[i]
+	if b == nil then
+		self:close()
+		return
+	end
+	local owner = self.owner
+	if b.a == "url" and b.u ~= "" then
+		get_console():execute("open_url " .. b.u)
+	elseif b.a == "logs" then
+		get_console():execute("android_send_logs")
+	end
+	self:close()
+	if b.a == "update" and owner ~= nil then
+		-- «Обновить игру»: окно обновления, если новая версия есть
+		pcall(function()
+			get_console():execute("update_poll")
+			if string.match(get_console():get_string("update_state") or "", "^avail") then
+				ui_mobile_notice.show(owner, "update")
+			end
+		end)
+	end
+end
+
+function mobile_remote:OnKeyboard(dik, keyboard_action)
+	CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
+	if keyboard_action == ui_events.WINDOW_KEY_PRESSED and dik == DIK_keys.DIK_ESCAPE then
+		self:close()
+	end
+	return true
+end
+
+function is_open()
+	return open_flag
+end
+
+-- Если у приложения есть окно с сайта -- показать его поверх главного меню. Возвращает true, если окно открыто.
+function try_show(menu)
+	local c = get_console()
+	c:execute("notice_poll")
+	-- Состояние отдаётся кусками (notice_p0..): строка консоли длиннее 255 знаков приходит пустой.
+	local s = ""
+	for i = 0, 15 do
+		local p = c:get_string("notice_p" .. i) or ""
+		if p == "" then
+			break
+		end
+		s = s .. p
+	end
+	if s == "" then
+		s = "none"
+	end
+	-- Для разбора: что именно отдало приложение (раз в несколько опросов, чтобы не засорять журнал).
+	diag_n = diag_n + 1
+	if diag_n <= 3 or diag_n % 12 == 0 then
+		log1("* Окно с сайта: состояние #" .. diag_n .. ": " .. string.sub(s, 1, 160))
+	end
+	if string.sub(s, 1, 2) ~= "n|" then
+		return false
+	end
+	local f = split(s, "|")
+	local d = { id = f[2] or "", title = decode(f[3]), text = decode(f[4]), win = f[5] or "", btns = {} }
+	for _, one in ipairs(split(f[6] or "", "~")) do
+		local p = split(one, "^")
+		if (p[1] or "") ~= "" then
+			d.btns[#d.btns + 1] = { t = decode(p[1]), a = p[2] or "close", u = decode(p[3]), x = p[4] or "" }
+		end
+	end
+	if #d.btns == 0 or d.text == "" then
+		log1("! Окно с сайта " .. tostring(d.id) .. ": пустой текст или нет кнопок (кнопок " .. #d.btns .. ", текст '" .. tostring(d.text) .. "')")
+		return false
+	end
+	-- Окно создаём и открываем; «показано» приложению сообщаем только после этого (иначе ошибка при создании съела бы
+	-- окно с галочкой «один раз»). Всё пишем в журнал игры: по нему видно, почему окно не появилось (12.11).
+	local ok, err = pcall(function()
+		local dlg = mobile_remote(d)
+		dlg.owner = menu
+		open_flag = true
+		menu:GetHolder():start_stop_menu(dlg, true)
+	end)
+	if not ok then
+		open_flag = false
+		fails = fails + 1
+		log1("! Окно с сайта " .. tostring(d.id) .. ": ошибка при открытии (" .. fails .. "): " .. tostring(err))
+		if fails >= 3 then
+			c:execute("notice_cmd shown") -- не крутим бесконечно
+		end
+		return false
+	end
+	log1("* Окно с сайта " .. tostring(d.id) .. ": открыто, кнопок " .. #d.btns)
+	c:execute("notice_cmd shown")
+	return true
+end

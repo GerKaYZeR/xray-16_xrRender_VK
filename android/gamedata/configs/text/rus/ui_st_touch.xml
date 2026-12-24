@@ -1,0 +1,1304 @@
+<?xml version="1.0" encoding="windows-1251" ?>
+<!-- Хранится в UTF-8, при заливке перекодируется в windows-1251. -->
+<string_table>
+	<string id="zat_a2_linker_b14_quest_report_0">
+		<text>Я был на земснаряде. Видел там странный артефакт, но принести его не смогу.</text>
+	</string>
+	<string id="zat_a2_linker_b14_quest_report_1">
+		<text>Что ж, и на том спасибо. Раз ты всё видел своими глазами, это тоже чего-то стоит. Вот твоя награда.</text>
+	</string>
+	<string id="ui_mm_touch_options">
+		<text>Мобильное управление</text>
+	</string>
+	<string id="ui_st_carbody_exit">
+		<text>Выход</text>
+	</string>
+	<string id="ui_mm_aim_autofire">
+		<text>Автоогонь</text>
+	</string>
+	<string id="ui_mm_aim_no_recoil">
+		<text>Без отдачи</text>
+	</string>
+	<string id="ui_mm_aim_crows">
+		<text>Автоприцеливание на ворон</text>
+	</string>
+	<string id="ui_mm_cursor_mode_touch">
+		<text>Стандартный режим (Касание)</text>
+	</string>
+	<string id="ui_mm_cursor_mode_touchpad">
+		<text>Режим тачпада</text>
+	</string>
+	<string id="ui_mm_render_scale">
+		<text>Разрешение рендеринга</text>
+	</string>
+	<string id="ui_mm_fps_cap">
+		<text>Ограничение FPS</text>
+	</string>
+	<string id="ui_mm_keyboard_options">
+		<text>Клавиатура/мышь</text>
+	</string>
+	<string id="ui_mm_touch_setup">
+		<text>Мобильное управление</text>
+	</string>
+	<string id="ui_mm_touch_layout">
+		<text>Сенсорное управление</text>
+	</string>
+	<string id="ui_touch_editor_caption">
+		<text>Сенсорное управление</text>
+	</string>
+	<string id="ui_touch_editor_hint">
+		<text>Коснитесь кнопки, чтобы выбрать её, и перетащите, чтобы передвинуть</text>
+	</string>
+	<string id="ui_touch_editor_hint_selected">
+		<text>Кнопка выбрана: перетащите её или настройте ползунками</text>
+	</string>
+	<string id="ui_touch_editor_size">
+		<text>Размер кнопки</text>
+	</string>
+	<string id="ui_touch_editor_alpha">
+		<text>Прозрачность кнопки</text>
+	</string>
+	<string id="ui_touch_editor_alpha_all">
+		<text>Прозрачность всех кнопок</text>
+	</string>
+	<string id="ui_touch_editor_reset">
+		<text>Сбросить</text>
+	</string>
+	<string id="ui_touch_editor_save">
+		<text>Сохранить</text>
+	</string>
+	<string id="ui_touch_editor_saved">
+		<text>Раскладка сохранена</text>
+	</string>
+	<string id="ui_touch_editor_unsaved">
+		<text>Изменения не сохранены. Выйти без сохранения?</text>
+	</string>
+	<string id="ui_touch_editor_add">
+		<text>Добавить кнопки</text>
+	</string>
+	<string id="ui_touch_editor_delete">
+		<text>Удалить</text>
+	</string>
+	<string id="ui_touch_editor_stick">
+		<text>Показывать джойстик только при нажатии</text>
+	</string>
+	<string id="ui_touch_editor_hint_stick">
+		<text>Джойстик: размер и прозрачность настраиваются ползунками</text>
+	</string>
+	<string id="ui_touch_editor_reset_ask">
+		<text>Сбросить расположение кнопок к стандартному?</text>
+	</string>
+	<string id="ui_touch_editor_done">
+		<text>Готово</text>
+	</string>
+	<string id="ui_mm_aim_assist">
+		<text>Помощь в прицеливании</text>
+	</string>
+	<string id="st_aim_assist_off">
+		<text>Отключено</text>
+	</string>
+	<string id="st_aim_assist_weak">
+		<text>Слабая помощь</text>
+	</string>
+	<string id="st_aim_assist_medium">
+		<text>Средняя помощь</text>
+	</string>
+	<string id="st_aim_assist_strong">
+		<text>Сильная помощь</text>
+	</string>
+	<string id="ui_mm_show_fps">
+		<text>Счётчик FPS</text>
+	</string>
+	<!-- Титры: в ресурсах Clear Sky у этой строки нет перевода. -->
+	<string id="st_game_world">
+		<text>GSC Game World</text>
+	</string>
+	<string id="ui_mm_mods">
+		<text>Моды</text>
+	</string>
+	<string id="ui_mm_mods_access">
+		<text>Моды ставятся как на ПК: в памяти устройства папка «STALKER Clear Sky», в ней gamedata и другие папки игры. Для этого игре нужен доступ ко всем файлам -- разрешите его на следующем экране. Моды включатся после перезапуска игры.</text>
+	</string>
+	<string id="ui_mm_mods_restart">
+		<text>Моды включены. Требуется перезапуск игры для применения.</text>
+	</string>
+	<string id="ui_mm_mods_off">
+		<text>Моды выключены. Требуется перезапуск игры для применения.</text>
+	</string>
+	<string id="ui_mm_god">
+		<text>Повелитель Зоны</text>
+	</string>
+	<string id="ui_mm_quit2windows">
+		<text>Выйти из игры</text>
+	</string>
+	<string id="ui_mm_quit_windows_message">
+		<text>Вы действительно хотите выйти из игры?</text>
+	</string>
+	<string id="ui_mm_fc">
+		<text>Faction Commander</text>
+	</string>
+	<string id="ui_st_quick_slot_1">
+		<text>быстрый слот 1</text>
+	</string>
+	<string id="ui_st_quick_slot_2">
+		<text>быстрый слот 2</text>
+	</string>
+	<string id="ui_st_quick_slot_3">
+		<text>быстрый слот 3</text>
+	</string>
+	<string id="ui_st_quick_slot_4">
+		<text>быстрый слот 4</text>
+	</string>
+	<string id="ui_st_item_info">
+		<text>информация</text>
+	</string>
+	<string id="ui_mm_touch_aim_latch">
+		<text>Фиксация прицеливания</text>
+	</string>
+	<string id="ui_mm_touch_throw_latch">
+		<text>Фиксация замаха при броске</text>
+	</string>
+	<string id="ui_mm_touch_msg_at_map">
+		<text>Расположение ленты сообщений около миникарты</text>
+	</string>
+	<string id="st_press_touch_continue">
+		<text>Нажмите, чтобы продолжить</text>
+	</string>
+	<string id="ui_touch_btn_custom">
+		<text>Своя клавиша</text>
+	</string>
+	<string id="ui_touch_editor_key">
+		<text>Выбрать клавишу</text>
+	</string>
+	<string id="ui_mm_touch_sens">
+		<text>Чувствительность</text>
+	</string>
+	<string id="ui_touch_btn_artefact">
+		<text>Артефакт</text>
+	</string>
+	<string id="ui_touch_btn_pause">
+		<text>Пауза</text>
+	</string>
+	<string id="ui_touch_btn_exit">
+		<text>Выход</text>
+	</string>
+	<string id="ui_touch_btn_console">
+		<text>Консоль</text>
+	</string>
+	<string id="ui_touch_btn_load">
+		<text>Загрузить игру</text>
+	</string>
+	<string id="ui_touch_btn_view1">
+		<text>Вид от 1-го лица</text>
+	</string>
+	<string id="ui_touch_btn_view2">
+		<text>Вид от 2-го лица</text>
+	</string>
+	<string id="ui_touch_btn_view3">
+		<text>Вид от 3-го лица</text>
+	</string>
+	<string id="ui_mm_hud_up">
+		<text>Расположение интерфейса (здоровье, патроны и т.д.) в правом верхнем углу</text>
+	</string>
+	<string id="ui_mm_npc_grenades">
+		<text>НПС кидают гранаты</text>
+	</string>
+	<string id="ui_mm_autosave">
+		<text>Автосохранение</text>
+	</string>
+	<string id="ui_mm_autosave_min">
+		<text>мин.</text>
+	</string>
+	<string id="ui_touch_editor_fire_auto">
+		<text>Автоматический огонь из оружия, где нет автоматического режима</text>
+	</string>
+	<string id="ui_mm_text_big">
+		<text>Увеличенный размер текста</text>
+	</string>
+	<string id="ui_mm_hide_quickbar">
+		<text>Скрыть панель быстрого доступа в левом нижнем углу</text>
+	</string>
+	<string id="ui_mm_show_cursor">
+		<text>Показывать компьютерный курсор при нажатии</text>
+	</string>
+	<string id="renderer_vk_lite">
+		<text>Для слабых устройств</text>
+	</string>
+	<string id="renderer_vk_lite2">
+		<text>Для очень слабых устройств</text>
+	</string>
+	<string id="renderer_vk_r1">
+		<text>Статическое освещение</text>
+	</string>
+	<string id="renderer_vk_r2a">
+		<text>Объектное динамическое освещение</text>
+	</string>
+	<string id="renderer_vk">
+		<text>Полное динамическое освещение</text>
+	</string>
+	<string id="renderer_vk3">
+		<text>Улучшенное полное динамическое освещение v1</text>
+	</string>
+	<string id="renderer_vk_r3">
+		<text>Улучшенное полное динамическое освещение v2</text>
+	</string>
+	<string id="renderer_vk_r4">
+		<text>Улучшенное полное динамическое освещение v3</text>
+	</string>
+	<string id="ui_mm_updates">
+		<text>Обновления</text>
+	</string>
+	<string id="ui_mm_text_lang">
+		<text>Язык текста</text>
+	</string>
+	<string id="ui_mm_voice_lang">
+		<text>Язык озвучки</text>
+	</string>
+	<string id="ui_mm_lang_restart">
+		<text>Язык сменится после перезапуска игры.</text>
+	</string>
+	<string id="ui_lang_rus">
+		<text>Русский</text>
+	</string>
+	<string id="ui_lang_eng">
+		<text>Английский</text>
+	</string>
+	<string id="ui_lang_fra">
+		<text>Французский</text>
+	</string>
+	<string id="ui_lang_ger">
+		<text>Немецкий</text>
+	</string>
+	<string id="ui_lang_ita">
+		<text>Итальянский</text>
+	</string>
+	<string id="ui_lang_spa">
+		<text>Испанский</text>
+	</string>
+	<string id="ui_lang_ukr">
+		<text>Украинский</text>
+	</string>
+	<string id="ui_lang_pol">
+		<text>Польский</text>
+	</string>
+	<string id="ui_lang_cze">
+		<text>Чешский</text>
+	</string>
+	<string id="ui_touch_add_title">
+		<text>Добавить кнопку</text>
+	</string>
+	<string id="ui_touch_btn_fire">
+		<text>Огонь</text>
+	</string>
+	<string id="ui_touch_btn_jump">
+		<text>Прыжок</text>
+	</string>
+	<string id="ui_touch_btn_crouch">
+		<text>Присесть</text>
+	</string>
+	<string id="ui_touch_btn_inventory">
+		<text>Инвентарь</text>
+	</string>
+	<string id="ui_touch_btn_lean_left">
+		<text>Наклон влево</text>
+	</string>
+	<string id="ui_touch_btn_lean_right">
+		<text>Наклон вправо</text>
+	</string>
+	<string id="ui_touch_btn_aim">
+		<text>Прицеливание</text>
+	</string>
+	<string id="ui_touch_btn_gear">
+		<text>Снаряжение</text>
+	</string>
+	<string id="ui_touch_btn_torch">
+		<text>Фонарик</text>
+	</string>
+	<string id="ui_touch_btn_night_vision">
+		<text>ПНВ</text>
+	</string>
+	<string id="ui_touch_btn_ammo_type">
+		<text>Смена типа патронов</text>
+	</string>
+	<string id="ui_touch_btn_fire_mode">
+		<text>Режим стрельбы</text>
+	</string>
+	<string id="ui_touch_btn_launcher">
+		<text>Подствольник</text>
+	</string>
+	<string id="ui_touch_btn_drop">
+		<text>Выбросить</text>
+	</string>
+	<string id="ui_touch_btn_use">
+		<text>Использовать</text>
+	</string>
+	<string id="ui_touch_btn_engine">
+		<text>Завести двигатель</text>
+	</string>
+	<string id="ui_touch_btn_gear_up">
+		<text>Передача вверх</text>
+	</string>
+	<string id="ui_touch_btn_gear_down">
+		<text>Передача вниз</text>
+	</string>
+	<string id="ui_touch_btn_camera">
+		<text>Камера</text>
+	</string>
+	<string id="ui_touch_btn_pda">
+		<text>КПК</text>
+	</string>
+	<string id="ui_touch_btn_reload">
+		<text>Перезарядка</text>
+	</string>
+	<string id="ui_touch_btn_tasks">
+		<text>Описание задания</text>
+	</string>
+	<string id="ui_touch_btn_next_slot">
+		<text>Оружие из следующего слота</text>
+	</string>
+	<string id="ui_touch_btn_prev_slot">
+		<text>Оружие из предыдущего слота</text>
+	</string>
+	<string id="ui_touch_btn_fire_mode_next">
+		<text>Режим стрельбы след.</text>
+	</string>
+	<string id="ui_touch_btn_fire_mode_prev">
+		<text>Режим стрельбы пред.</text>
+	</string>
+	<string id="ui_touch_btn_screenshot">
+		<text>Скриншот</text>
+	</string>
+	<string id="ui_touch_btn_quick_save">
+		<text>Быстрое сохранение</text>
+	</string>
+	<string id="ui_touch_btn_chat">
+		<text>Чат</text>
+	</string>
+	<string id="ui_touch_btn_chat_team">
+		<text>Чат команды</text>
+	</string>
+	<string id="ui_touch_btn_buy">
+		<text>Покупка</text>
+	</string>
+	<string id="ui_st_net_fail_no_answer">
+		<text>Сервер не отвечает. Он выключен, переполнен или недоступен из вашей сети. Выберите другой сервер или обновите список.</text>
+	</string>
+	<string id="ui_st_net_fail_version">
+		<text>На сервере другая версия игры, подключиться нельзя. Выберите сервер с версией 1.5.10.</text>
+	</string>
+	<string id="ui_st_net_fail_files">
+		<text>Сервер проверил файлы игры и не пустил: у него другие файлы (моды или иная сборка). Выберите другой сервер.</text>
+	</string>
+	<string id="ui_st_net_fail_timeout">
+		<text>Сервер принял соединение, но не ответил на вход. Возможно, он перегружен или сменяет карту. Попробуйте ещё раз через минуту.</text>
+	</string>
+	<string id="ui_st_net_fail_full">
+		<text>На сервере нет свободных мест. Попробуйте позже или выберите другой сервер.</text>
+	</string>
+	<string id="ui_st_net_fail_password">
+		<text>Неверный пароль сервера. Уточните пароль у владельца сервера.</text>
+	</string>
+	<string id="ui_st_net_fail_cdkey">
+		<text>Сервер не принял CD-ключ. Такие серверы требуют ключ от оригинальной игры; впишите его в поле «CD-key» или выберите другой сервер.</text>
+	</string>
+	<string id="ui_st_net_fail_protocol">
+		<text>Сервер прислал данные, которые эта версия игры пока не понимает (сетевой протокол оригинальной игры отличается). Соединение прервано, чтобы игра не вылетела. Выберите другой сервер.</text>
+	</string>
+	<string id="ui_st_net_fail_generic">
+		<text>Не удалось подключиться к серверу. Проверьте интернет и выберите другой сервер.</text>
+	</string>
+	<string id="ui_touch_btn_radio2">
+		<text>Рация 2</text>
+	</string>
+	<string id="ui_touch_btn_vote_yes">
+		<text>Голосовать за</text>
+	</string>
+	<string id="ui_touch_btn_vote_no">
+		<text>Голосовать против</text>
+	</string>
+	<string id="ui_touch_btn_admin">
+		<text>Админ-меню</text>
+	</string>
+	<string id="ui_touch_btn_scores">
+		<text>Таблица игроков</text>
+	</string>
+	<string id="ui_touch_btn_skin">
+		<text>Выбор формы</text>
+	</string>
+	<string id="ui_touch_btn_team">
+		<text>Выбор команды</text>
+	</string>
+	<string id="ui_touch_btn_vote">
+		<text>Голосование</text>
+	</string>
+	<string id="ui_touch_btn_radio">
+		<text>Рация</text>
+	</string>
+	<string id="ui_touch_btn_attack">
+		<text>Приказ атаковать</text>
+	</string>
+	<string id="ui_st_move_all">
+		<text>перенести всё</text>
+	</string>
+	<string id="ui_touch_editor_file_save">
+		<text>Сохранить файл раскладки</text>
+	</string>
+	<string id="ui_touch_editor_file_load">
+		<text>Загрузить файл раскладки</text>
+	</string>
+	<string id="ui_mm_text_dialog_big">
+		<text>Увеличенный размер текста в диалогах</text>
+	</string>
+	<string id="ui_touch_btn_medkit">
+		<text>Аптечка</text>
+	</string>
+	<string id="ui_touch_btn_bandage">
+		<text>Бинт</text>
+	</string>
+	<string id="ui_touch_btn_antirad">
+		<text>Антирад</text>
+	</string>
+	<string id="ui_touch_btn_food">
+		<text>Еда</text>
+	</string>
+	<string id="ui_mm_grass_shadow">
+		<text>Тень от травы</text>
+	</string>
+	<string id="ui_mm_fog">
+		<text>Туман</text>
+	</string>
+	<string id="ui_mm_intro">
+		<text>Заставка при запуске</text>
+	</string>
+	<string id="ui_mm_touch_gyro">
+		<text>Гироскоп</text>
+	</string>
+	<string id="ui_mobile_welcome_text">
+		<text>Добро пожаловать в открытое тестирование Mobile S.T.A.L.K.E.R!\nИгра в бета-версии, возможны ошибки: сообщайте о них через «Отправить логи» (Опции - Игра). Новости - в Telegram канале разработчика:</text>
+	</string>
+	<string id="ui_mobile_welcome_link">
+		<text>t.me/mobile_stalker</text>
+	</string>
+	<string id="ui_mobile_dont_show">
+		<text>Больше не показывать</text>
+	</string>
+	<string id="ui_mobile_btn_telegram">
+		<text>Telegram</text>
+	</string>
+	<string id="ui_mobile_btn_site">
+		<text>Наш сайт</text>
+	</string>
+	<string id="ui_mobile_btn_ok">
+		<text>OK</text>
+	</string>
+	<string id="ui_mm_delete_mods">
+		<text>Удалить моды</text>
+	</string>
+	<string id="ui_modinst_choose">
+		<text>Как установить мод? Выберите архив с модом (zip, 7z, rar) или папку с модом.</text>
+	</string>
+	<string id="ui_modinst_btn_archive">
+		<text>Архив</text>
+	</string>
+	<string id="ui_modinst_btn_folder">
+		<text>Папка</text>
+	</string>
+	<string id="ui_modinst_btn_cancel">
+		<text>Отмена</text>
+	</string>
+	<string id="ui_modinst_btn_replace">
+		<text>Заменить</text>
+	</string>
+	<string id="ui_modinst_btn_ok">
+		<text>OK</text>
+	</string>
+	<string id="ui_modinst_pick">
+		<text>Выберите мод в системном окне…</text>
+	</string>
+	<string id="ui_modinst_reading">
+		<text>Чтение архива…</text>
+	</string>
+	<string id="ui_modinst_scanning">
+		<text>Проверка файлов мода и конфликтов…</text>
+	</string>
+	<string id="ui_modinst_conflict">
+		<text>Конфликт файлов. В папке модов уже есть другие версии этих файлов. Конфликтующих файлов:</text>
+	</string>
+	<string id="ui_modinst_installing">
+		<text>Установка мода…</text>
+	</string>
+	<string id="ui_modinst_finishing">
+		<text>Не закрывайте игру! Это заключительный этап, который может идти долго. Иначе мод установится неправильно.</text>
+	</string>
+	<string id="ui_modinst_counting">
+		<text>Подсчёт файлов…</text>
+	</string>
+	<string id="ui_modinst_done">
+		<text>Мод установлен. Файлов:</text>
+	</string>
+	<string id="ui_modinst_archives">
+		<text>архивов игры</text>
+	</string>
+	<string id="ui_modinst_restart_del">
+		<text>Перезапустите игру, чтобы изменения вступили в силу.</text>
+	</string>
+	<string id="ui_modinst_restart">
+		<text>Перезапустите игру, чтобы мод заработал.</text>
+	</string>
+	<string id="ui_modinst_note_bin">
+		<text>Папка bin пропущена: это программа для Windows.</text>
+	</string>
+	<string id="ui_modinst_note_variants">
+		<text>В моде несколько вариантов gamedata: установлен первый по имени.</text>
+	</string>
+	<string id="ui_modinst_err_noaccess">
+		<text>Нет доступа к памяти. Включите «Моды» и выдайте доступ.</text>
+	</string>
+	<string id="ui_modinst_err_notarchive">
+		<text>Это не архив zip, 7z или rar.</text>
+	</string>
+	<string id="ui_modinst_err_nodata">
+		<text>В источнике нет данных мода (gamedata, configs, scripts и т.п.).</text>
+	</string>
+	<string id="ui_modinst_err_sevenzip">
+		<text>Не удалось запустить распаковщик.</text>
+	</string>
+	<string id="ui_modinst_err_open">
+		<text>Не удалось открыть файл.</text>
+	</string>
+	<string id="ui_modinst_err_fail">
+		<text>Ошибка установки:</text>
+	</string>
+	<string id="ui_modinst_delete_warn">
+		<text>Все моды будут удалены: папка gamedata, архивы модов и папки модов. Логи, скриншоты, сохранения, кэш шейдеров и настройки останутся. Продолжить?</text>
+	</string>
+	<string id="ui_modinst_deleting">
+		<text>Удаление модов…</text>
+	</string>
+	<string id="ui_modinst_deleted">
+		<text>Моды удалены. Файлов:</text>
+	</string>
+	<string id="ui_mm_install_mod">
+		<text>Установить мод</text>
+	</string>
+	<string id="ui_mm_send_logs">
+		<text>Отправить логи</text>
+	</string>
+	<string id="ui_mobile_logs_text">
+		<text>Нашли ошибку, графический баг или вылет? Отправьте логи в Telegram разработчика по ID @NXVVision, приложив описание проблемы и по возможности фото или видео. Так исправление выйдет быстрее.</text>
+	</string>
+	<string id="ui_mobile_btn_send">
+		<text>Отправить</text>
+	</string>
+	<string id="ui_mobile_btn_cancel">
+		<text>Отмена</text>
+	</string>
+	<string id="binoc_tutorial_touch">
+		<text>Для того, чтобы использовать бинокль, выберите его в колесе «Снаряжение» и нажмите $$TOUCH_BINOCULARS$$ для приближения.</text>
+	</string>
+	<string id="st_thanks_creator">
+		<text>Создатель Mobile S.T.A.L.K.E.R.</text>
+	</string>
+	<string id="st_thanks_beta">
+		<text>Отдельная благодарность участникам ЗБТ Mobile S.T.A.L.K.E.R.</text>
+	</string>
+	<string id="ui_mm_check_updates">
+		<text>Обновления</text>
+	</string>
+	<string id="ui_touch_btn_low_crouch">
+		<text>Всегда присев</text>
+	</string>
+	<string id="ui_mm_touch_gyro_inv_x">
+		<text>Инвертировать гироскоп по оси X</text>
+	</string>
+	<string id="ui_mm_touch_gyro_inv_y">
+		<text>Инвертировать гироскоп по оси Y</text>
+	</string>
+	<string id="ui_mm_touch_hide_cutout">
+		<text>Скрыть вырез фронтальной камеры</text>
+	</string>
+	<string id="st_thanks_beta_1">
+		<text>Отдельная благодарность</text>
+	</string>
+	<string id="st_thanks_beta_2">
+		<text>участникам ЗБТ Mobile S.T.A.L.K.E.R.</text>
+	</string>
+	<string id="st_thanks_engine">
+		<text>Движок</text>
+	</string>
+	<string id="st_thanks_openxray_team">
+		<text>Команда OpenXRay и участники проекта</text>
+	</string>
+	<string id="ui_mm_touch_gyro_sens">
+		<text>Чувствительность гироскопа</text>
+	</string>
+	<string id="ui_touch_editor_fire_nolook">
+		<text>Не двигать камеру при нажатии</text>
+	</string>
+	<string id="ui_touch_editor_crouch_hold">
+		<text>Тап -- вполовину, удержание -- полностью</text>
+	</string>
+	<string id="ui_mobile_restart_text">
+		<text>Настройка применится после перезапуска игры. Закройте игру полностью и запустите её снова.</text>
+	</string>
+	<string id="ui_touch_btn_sprint">
+		<text>Быстрый бег</text>
+	</string>
+	<string id="ui_touch_btn_zoom_in">
+		<text>Приблизить</text>
+	</string>
+	<string id="ui_touch_btn_zoom_out">
+		<text>Отдалить</text>
+	</string>
+	<string id="st_pad_icons_auto">
+		<text>Как у геймпада</text>
+	</string>
+	<string id="st_pad_icons_xbox">
+		<text>Xbox</text>
+	</string>
+	<string id="st_pad_icons_ps4">
+		<text>PlayStation 4</text>
+	</string>
+	<string id="st_pad_icons_ps5">
+		<text>PlayStation 5</text>
+	</string>
+	<string id="st_pad_icons_switch">
+		<text>Nintendo Switch</text>
+	</string>
+	<string id="st_pad_preset_classic">
+		<text>Классическая</text>
+	</string>
+	<string id="st_pad_preset_codlike">
+		<text>Как в CoD</text>
+	</string>
+	<string id="st_pad_act_wheel_menu">
+		<text>Колесо снаряжения (держать)</text>
+	</string>
+	<string id="st_pad_leg_select">
+		<text>Выбрать</text>
+	</string>
+	<string id="st_pad_leg_back">
+		<text>Назад</text>
+	</string>
+	<string id="st_pad_leg_move">
+		<text>Перемещение</text>
+	</string>
+	<string id="st_pad_leg_use">
+		<text>Использовать</text>
+	</string>
+	<string id="st_pad_leg_actions">
+		<text>Действия</text>
+	</string>
+	<string id="st_pad_leg_cursor">
+		<text>Курсор</text>
+	</string>
+	<string id="st_pad_leg_tabs">
+		<text>Вкладки</text>
+	</string>
+	<string id="st_pad_leg_zoom">
+		<text>Масштаб</text>
+	</string>
+	<string id="st_pad_leg_answer">
+		<text>Ответить</text>
+	</string>
+	<string id="st_pad_leg_trade">
+		<text>Торговля</text>
+	</string>
+	<string id="st_pad_leg_exit">
+		<text>Выход</text>
+	</string>
+	<string id="st_pad_leg_take_all">
+		<text>Забрать всё</text>
+	</string>
+	<string id="st_pad_leg_ok">
+		<text>ОК</text>
+	</string>
+	<string id="st_pad_leg_cancel">
+		<text>Отмена</text>
+	</string>
+	<string id="st_pad_act_quick_use_1">
+		<text>Быстрый слот 1</text>
+	</string>
+	<string id="st_pad_act_quick_use_2">
+		<text>Быстрый слот 2</text>
+	</string>
+	<string id="st_pad_act_quick_use_3">
+		<text>Быстрый слот 3</text>
+	</string>
+	<string id="st_pad_act_quick_use_4">
+		<text>Быстрый слот 4</text>
+	</string>
+	<string id="st_pad_act_ui_accept">
+		<text>Выбрать</text>
+	</string>
+	<string id="st_pad_act_ui_back">
+		<text>Назад</text>
+	</string>
+	<string id="st_pad_act_ui_action_1">
+		<text>Действие с предметом</text>
+	</string>
+	<string id="st_pad_act_ui_action_2">
+		<text>Дополнительное действие</text>
+	</string>
+	<string id="st_pad_act_ui_tab_prev">
+		<text>Предыдущая вкладка</text>
+	</string>
+	<string id="st_pad_act_ui_tab_next">
+		<text>Следующая вкладка</text>
+	</string>
+	<string id="st_pad_act_ui_move_up">
+		<text>Вверх по меню</text>
+	</string>
+	<string id="st_pad_act_ui_move_down">
+		<text>Вниз по меню</text>
+	</string>
+	<string id="st_pad_act_ui_move_left">
+		<text>Влево по меню</text>
+	</string>
+	<string id="st_pad_act_ui_move_right">
+		<text>Вправо по меню</text>
+	</string>
+	<string id="st_pad_act_talk_switch_to_trade">
+		<text>Разговор: торговля</text>
+	</string>
+	<string id="st_pad_act_pda_map_zoom_in">
+		<text>Карта: приблизить</text>
+	</string>
+	<string id="st_pad_act_pda_map_zoom_out">
+		<text>Карта: отдалить</text>
+	</string>
+	<string id="st_pad_act_pda_map_show_actor">
+		<text>Карта: показать себя</text>
+	</string>
+	<string id="st_pad_act_pda_filter_toggle">
+		<text>КПК: фильтр</text>
+	</string>
+	<string id="st_pad_act_quit">
+		<text>Главное меню</text>
+	</string>
+	<string id="ui_mobile_btn_support">
+		<text>Поддержать автора</text>
+	</string>
+	<string id="ui_mobile_crash_text">
+		<text>Зафиксирован вылет до запуска игры, в главном меню или в паузе. Кнопка «Моды» выключена автоматически. Если игра запускается нормально, снова включите моды в настройках, на вкладке «Игра». Если вылет повторится, удалите моды кнопкой «Удалить моды».</text>
+	</string>
+	<string id="st_thanks_support_2">
+		<text>поддержавшим проект Mobile S.T.A.L.K.E.R.</text>
+	</string>
+	<string id="ui_touch_editor_aim_nolook">
+		<text>Не двигать камеру при нажатии</text>
+	</string>
+	<string id="ui_mm_pad_options">
+		<text>Опции геймпада</text>
+	</string>
+	<string id="ui_mm_pad_setup">
+		<text>Геймпад</text>
+	</string>
+	<string id="ui_mm_pad_none">
+		<text>Геймпад не подключён</text>
+	</string>
+	<string id="ui_mm_pad_connected">
+		<text>Геймпад подключён</text>
+	</string>
+	<string id="ui_mm_pad_icons">
+		<text>Значки кнопок</text>
+	</string>
+	<string id="ui_mm_pad_preset">
+		<text>Раскладка</text>
+	</string>
+	<string id="ui_mm_pad_sens_x">
+		<text>Чувствительность по горизонтали</text>
+	</string>
+	<string id="ui_mm_pad_sens_y">
+		<text>Чувствительность по вертикали</text>
+	</string>
+	<string id="ui_mm_pad_ads">
+		<text>При прицеливании</text>
+	</string>
+	<string id="ui_mm_pad_scope">
+		<text>В оптическом прицеле</text>
+	</string>
+	<string id="ui_mm_pad_shoot">
+		<text>При стрельбе</text>
+	</string>
+	<string id="ui_mm_pad_invert">
+		<text>Инвертировать по вертикали</text>
+	</string>
+	<string id="ui_mm_pad_binds">
+		<text>Назначение кнопок</text>
+	</string>
+	<string id="ui_mm_pad_scheme">
+		<text>Схема управления</text>
+	</string>
+	<string id="ui_mm_pad_press">
+		<text>Нажмите кнопку геймпада. Сочетание -- удерживая LB или LT</text>
+	</string>
+	<string id="ui_mm_pad_reset">
+		<text>По умолчанию</text>
+	</string>
+	<string id="ui_mm_pad_clear">
+		<text>Очистить</text>
+	</string>
+	<string id="ui_mm_pad_back">
+		<text>Назад</text>
+	</string>
+	<string id="ui_mm_pad_primary">
+		<text>Основная</text>
+	</string>
+	<string id="ui_mm_pad_secondary">
+		<text>Дополнительная</text>
+	</string>
+	<string id="ui_mm_pad_group_game">
+		<text>В игре</text>
+	</string>
+	<string id="ui_mm_pad_group_menu">
+		<text>В меню и КПК</text>
+	</string>
+	<string id="ui_mm_pad_page_normal">
+		<text>Обычно</text>
+	</string>
+	<string id="ui_mm_pad_page_aiming">
+		<text>Удерживая прицеливание</text>
+	</string>
+	<string id="ui_mm_pad_page_wheel">
+		<text>Удерживая LB</text>
+	</string>
+	<string id="ui_mm_pad_page_menu">
+		<text>В меню</text>
+	</string>
+	<string id="ui_mm_pad_move">
+		<text>Ходьба</text>
+	</string>
+	<string id="ui_mm_pad_look">
+		<text>Обзор</text>
+	</string>
+	<string id="ui_mm_pad_hold_more">
+		<text>Держать: другие действия</text>
+	</string>
+	<string id="ui_mm_pad_strafe">
+		<text>Шаг в сторону</text>
+	</string>
+	<string id="ui_mm_pad_ui_scroll">
+		<text>Прокрутка</text>
+	</string>
+	<string id="ui_mm_pad_ui_move">
+		<text>Курсор и прокрутка</text>
+	</string>
+	<string id="st_pad_xbox1_controller_a">
+		<text>A</text>
+	</string>
+	<string id="st_pad_xbox1_controller_b">
+		<text>B</text>
+	</string>
+	<string id="st_pad_xbox1_controller_x">
+		<text>X</text>
+	</string>
+	<string id="st_pad_xbox1_controller_y">
+		<text>Y</text>
+	</string>
+	<string id="st_pad_xbox1_controller_lb">
+		<text>LB</text>
+	</string>
+	<string id="st_pad_xbox1_controller_rb">
+		<text>RB</text>
+	</string>
+	<string id="st_pad_xbox1_controller_lt">
+		<text>LT</text>
+	</string>
+	<string id="st_pad_xbox1_controller_rt">
+		<text>RT</text>
+	</string>
+	<string id="st_pad_xbox1_controller_lsclick">
+		<text>LS</text>
+	</string>
+	<string id="st_pad_xbox1_controller_rsclick">
+		<text>RS</text>
+	</string>
+	<string id="st_pad_xbox1_controller_lmenu">
+		<text>View</text>
+	</string>
+	<string id="st_pad_xbox1_controller_rmenu">
+		<text>Menu</text>
+	</string>
+	<string id="st_pad_xbox1_controller_tpad">
+		<text>View</text>
+	</string>
+	<string id="st_pad_xbox1_controller_dpadu">
+		<text>Крестовина вверх</text>
+	</string>
+	<string id="st_pad_xbox1_controller_dpadd">
+		<text>Крестовина вниз</text>
+	</string>
+	<string id="st_pad_xbox1_controller_dpadl">
+		<text>Крестовина влево</text>
+	</string>
+	<string id="st_pad_xbox1_controller_dpadr">
+		<text>Крестовина вправо</text>
+	</string>
+	<string id="st_pad_ps4_controller_a">
+		<text>Крестик</text>
+	</string>
+	<string id="st_pad_ps4_controller_b">
+		<text>Кружок</text>
+	</string>
+	<string id="st_pad_ps4_controller_x">
+		<text>Квадрат</text>
+	</string>
+	<string id="st_pad_ps4_controller_y">
+		<text>Треугольник</text>
+	</string>
+	<string id="st_pad_ps4_controller_lb">
+		<text>L1</text>
+	</string>
+	<string id="st_pad_ps4_controller_rb">
+		<text>R1</text>
+	</string>
+	<string id="st_pad_ps4_controller_lt">
+		<text>L2</text>
+	</string>
+	<string id="st_pad_ps4_controller_rt">
+		<text>R2</text>
+	</string>
+	<string id="st_pad_ps4_controller_lsclick">
+		<text>L3</text>
+	</string>
+	<string id="st_pad_ps4_controller_rsclick">
+		<text>R3</text>
+	</string>
+	<string id="st_pad_ps4_controller_lmenu">
+		<text>Share</text>
+	</string>
+	<string id="st_pad_ps4_controller_rmenu">
+		<text>Options</text>
+	</string>
+	<string id="st_pad_ps4_controller_tpad">
+		<text>Сенсорная панель</text>
+	</string>
+	<string id="st_pad_ps4_controller_dpadu">
+		<text>Крестовина вверх</text>
+	</string>
+	<string id="st_pad_ps4_controller_dpadd">
+		<text>Крестовина вниз</text>
+	</string>
+	<string id="st_pad_ps4_controller_dpadl">
+		<text>Крестовина влево</text>
+	</string>
+	<string id="st_pad_ps4_controller_dpadr">
+		<text>Крестовина вправо</text>
+	</string>
+	<string id="st_pad_ps5_controller_a">
+		<text>Крестик</text>
+	</string>
+	<string id="st_pad_ps5_controller_b">
+		<text>Кружок</text>
+	</string>
+	<string id="st_pad_ps5_controller_x">
+		<text>Квадрат</text>
+	</string>
+	<string id="st_pad_ps5_controller_y">
+		<text>Треугольник</text>
+	</string>
+	<string id="st_pad_ps5_controller_lb">
+		<text>L1</text>
+	</string>
+	<string id="st_pad_ps5_controller_rb">
+		<text>R1</text>
+	</string>
+	<string id="st_pad_ps5_controller_lt">
+		<text>L2</text>
+	</string>
+	<string id="st_pad_ps5_controller_rt">
+		<text>R2</text>
+	</string>
+	<string id="st_pad_ps5_controller_lsclick">
+		<text>L3</text>
+	</string>
+	<string id="st_pad_ps5_controller_rsclick">
+		<text>R3</text>
+	</string>
+	<string id="st_pad_ps5_controller_lmenu">
+		<text>Create</text>
+	</string>
+	<string id="st_pad_ps5_controller_rmenu">
+		<text>Options</text>
+	</string>
+	<string id="st_pad_ps5_controller_tpad">
+		<text>Сенсорная панель</text>
+	</string>
+	<string id="st_pad_ps5_controller_dpadu">
+		<text>Крестовина вверх</text>
+	</string>
+	<string id="st_pad_ps5_controller_dpadd">
+		<text>Крестовина вниз</text>
+	</string>
+	<string id="st_pad_ps5_controller_dpadl">
+		<text>Крестовина влево</text>
+	</string>
+	<string id="st_pad_ps5_controller_dpadr">
+		<text>Крестовина вправо</text>
+	</string>
+	<string id="st_pad_switch_controller_a">
+		<text>B</text>
+	</string>
+	<string id="st_pad_switch_controller_b">
+		<text>A</text>
+	</string>
+	<string id="st_pad_switch_controller_x">
+		<text>Y</text>
+	</string>
+	<string id="st_pad_switch_controller_y">
+		<text>X</text>
+	</string>
+	<string id="st_pad_switch_controller_lb">
+		<text>L</text>
+	</string>
+	<string id="st_pad_switch_controller_rb">
+		<text>R</text>
+	</string>
+	<string id="st_pad_switch_controller_lt">
+		<text>ZL</text>
+	</string>
+	<string id="st_pad_switch_controller_rt">
+		<text>ZR</text>
+	</string>
+	<string id="st_pad_switch_controller_lsclick">
+		<text>LS</text>
+	</string>
+	<string id="st_pad_switch_controller_rsclick">
+		<text>RS</text>
+	</string>
+	<string id="st_pad_switch_controller_lmenu">
+		<text>Minus</text>
+	</string>
+	<string id="st_pad_switch_controller_rmenu">
+		<text>Plus</text>
+	</string>
+	<string id="st_pad_switch_controller_tpad">
+		<text>Capture</text>
+	</string>
+	<string id="st_pad_switch_controller_dpadu">
+		<text>Крестовина вверх</text>
+	</string>
+	<string id="st_pad_switch_controller_dpadd">
+		<text>Крестовина вниз</text>
+	</string>
+	<string id="st_pad_switch_controller_dpadl">
+		<text>Крестовина влево</text>
+	</string>
+	<string id="st_pad_switch_controller_dpadr">
+		<text>Крестовина вправо</text>
+	</string>
+	<string id="ui_touch_editor_show_menu">
+		<text>Показывать в главном меню</text>
+	</string>
+	<string id="ui_touch_editor_show_ui">
+		<text>Показывать в интерфейсе</text>
+	</string>
+	<string id="ui_mm_hide_motion">
+		<text>Скрыть панель состояния в левом нижнем углу</text>
+	</string>
+	<string id="crouch_tutorial_touch">
+		<text>Для того, чтобы присесть, нажмите $$TOUCH_CROUCH$$. Чтобы присесть низко, нажмите $$TOUCH_CROUCH$$ ещё раз или нажмите $$TOUCH_CROUCH_LOW$$.</text>
+	</string>
+	<string id="sprint_tutorial_touch">
+		<text>В некоторых случаях ускорение может спасти Вам жизнь. При ходьбе потяните палец вверх до $$TOUCH_SPRINT$$. Во время ускорения персонаж быстрее бежит и дальше прыгает, но при этом быстрее устает и не может стрелять из оружия.</text>
+	</string>
+	<string id="jump_tutorial_touch">
+		<text>Прыжки помогут Вам забираться на невысокие препятствия. Для того, чтобы прыгнуть, нажмите $$TOUCH_JUMP$$.</text>
+	</string>
+	<string id="ui_touch_editor_stick_autorun">
+		<text>Автобег</text>
+	</string>
+	<string id="ui_touch_editor_use_always">
+		<text>Отображать всегда</text>
+	</string>
+	<string id="ui_touch_editor_lean_latch">
+		<text>Фиксация наклона</text>
+	</string>
+	<string id="dead_character_use_or_drag_touch">
+		<text>Обыскать труп\nТащить труп (Зажать)</text>
+	</string>
+	<string id="ui_mm_vid_custom">
+		<text>Своё разрешение</text>
+	</string>
+	<string id="ui_mm_vid_custom_wh">
+		<text>Размер</text>
+	</string>
+	<string id="ui_mobile_update_new">
+		<text>Вышло обновление:</text>
+	</string>
+	<string id="ui_mobile_update_size">
+		<text>Размер:</text>
+	</string>
+	<string id="ui_mobile_mb">
+		<text>МБ</text>
+	</string>
+	<string id="ui_mobile_update_ask">
+		<text>Обновить сейчас? Патч скачается и установится поверх текущей версии, сохранения не пропадут.</text>
+	</string>
+	<string id="ui_mobile_btn_update">
+		<text>Обновить</text>
+	</string>
+	<string id="ui_mobile_btn_later">
+		<text>Позже</text>
+	</string>
+	<string id="ui_mobile_btn_close">
+		<text>Закрыть</text>
+	</string>
+	<string id="ui_mobile_update_down">
+		<text>Скачивание патча:</text>
+	</string>
+	<string id="ui_mobile_update_inst">
+		<text>Патч скачан. Подтвердите установку в окне Android.</text>
+	</string>
+	<string id="ui_mobile_update_err">
+		<text>Не удалось обновить:</text>
+	</string>
+	<string id="ui_mm_zone_master">
+		<text>Мод «Повелитель Зоны»</text>
+	</string>
+	<string id="ui_mm_zone_master_ask">
+		<text>Модификация «Повелитель Зоны» - это чит-модификация, позволяющая выдавать себе предметы, деньги, автомобили и много чего ещё. Использование этой модификации может сильно изменить баланс игры. Включить?</text>
+	</string>
+	<string id="ui_mm_zone_master_start">
+		<text>стартовая точка</text>
+	</string>
+	<string id="ui_mm_touch_button_style">
+		<text>Стиль кнопок</text>
+	</string>
+	<string id="ui_touch_style_standard">
+		<text>Стандартный</text>
+	</string>
+	<string id="ui_touch_style_duty_camo">
+		<text>Камуфляж Долга</text>
+	</string>
+	<string id="ui_touch_style_freedom_camo">
+		<text>Камуфляж Свободы</text>
+	</string>
+	<string id="ui_touch_style_monolith_camo">
+		<text>Камуфляж Монолита</text>
+	</string>
+	<string id="ui_touch_style_mercenary_camo">
+		<text>Камуфляж Наёмников</text>
+	</string>
+	<string id="ui_touch_style_military_camo">
+		<text>Камуфляж Военных</text>
+	</string>
+	<string id="ui_touch_style_clear_sky_camo">
+		<text>Камуфляж Чистого Неба</text>
+	</string>
+	<string id="ui_touch_style_minimalism">
+		<text>Минимализм</text>
+	</string>
+	<string id="ui_touch_style_ultraminimalism">
+		<text>Ультраминимализм</text>
+	</string>
+	<string id="ui_touch_color_btn">
+		<text>Цвет…</text>
+	</string>
+	<string id="ui_touch_color_title">
+		<text>Цвет кнопок</text>
+	</string>
+	<string id="ui_touch_color_hue">
+		<text>Цвет</text>
+	</string>
+	<string id="ui_touch_color_sat">
+		<text>Насыщенность</text>
+	</string>
+	<string id="ui_touch_color_val">
+		<text>Яркость</text>
+	</string>
+	<string id="ui_touch_color_reset">
+		<text>Сбросить цвет</text>
+	</string>
+	<string id="ui_touch_color_done">
+		<text>Готово</text>
+	</string>
+	<string id="ui_touch_color_state_custom">
+		<text>Свой цвет</text>
+	</string>
+	<string id="ui_touch_color_state_default">
+		<text>Родные цвета стиля</text>
+	</string>
+	<string id="ui_mobile_btn_retry">
+		<text>Повторить</text>
+	</string>
+	<string id="ui_mobile_btn_continue">
+		<text>Продолжить</text>
+	</string>
+	<string id="ui_mobile_btn_dl_site">
+		<text>Скачать с сайта</text>
+	</string>
+	<string id="ui_mobile_btn_dl_tg">
+		<text>Скачать с Telegram</text>
+	</string>
+	<string id="ui_mobile_update_paused">
+		<text>Загрузка приостановлена. Нажмите кнопку «Продолжить», чтобы продолжить загрузку с того же места.</text>
+	</string>
+	<string id="ui_mobile_update_nonet">
+		<text>Пропало подключение к интернету. Проверьте сеть и нажмите «Повторить», загрузка продолжится с того же места.</text>
+	</string>
+	<string id="ui_mobile_update_err_alt">
+		<text>Скачайте обновление вручную: с сайта mobilestalker.ru или из Telegram-канала.</text>
+	</string>
+	<string id="ui_mobile_update_err_unreach">
+		<text>Не удаётся связаться с сайтом mobilestalker.ru. Проверьте интернет или отключите VPN.</text>
+	</string>
+	<string id="ui_mobile_update_err_nonet">
+		<text>Нет подключения к интернету.</text>
+	</string>
+	<string id="ui_mobile_update_err_timeout">
+		<text>Сервер слишком долго не отвечает.</text>
+	</string>
+	<string id="ui_mobile_update_err_ssl">
+		<text>Не удалось установить защищённое соединение. Проверьте дату и время на устройстве или отключите VPN.</text>
+	</string>
+	<string id="ui_mobile_update_err_http404">
+		<text>Файл обновления не найден на сервере.</text>
+	</string>
+	<string id="ui_mobile_update_err_http">
+		<text>Сервер ответил ошибкой.</text>
+	</string>
+	<string id="ui_mobile_update_err_short">
+		<text>Файл скачался не полностью.</text>
+	</string>
+	<string id="ui_mobile_update_err_norange">
+		<text>Сервер не поддерживает докачку файла.</text>
+	</string>
+	<string id="ui_mobile_update_err_space">
+		<text>Недостаточно свободного места на устройстве.</text>
+	</string>
+	<string id="ui_mobile_update_err_conflict">
+		<text>Обновление не подходит к установленной игре (другая подпись приложения).</text>
+	</string>
+	<string id="ui_mobile_update_err_incompat">
+		<text>Обновление не подходит к этому устройству.</text>
+	</string>
+	<string id="ui_mobile_update_err_aborted">
+		<text>Установка отменена.</text>
+	</string>
+	<string id="ui_mobile_update_err_blocked">
+		<text>Установка заблокирована системой.</text>
+	</string>
+	<string id="ui_mobile_update_err_invalid">
+		<text>Файл обновления повреждён.</text>
+	</string>
+	<string id="ui_mobile_update_err_io">
+		<text>Ошибка при загрузке файла.</text>
+	</string>
+	<string id="ui_mobile_update_err_unknown">
+		<text>Неизвестная ошибка.</text>
+	</string>
+	<string id="ui_mobile_update_err_space_more">
+		<text>Мало места, дополнительно нужно:</text>
+	</string>
+	<string id="ui_touch_btn_nobg">
+		<text>Без фона</text>
+	</string>
+	<string id="ui_touch_btn_withbg">
+		<text>С фоном</text>
+	</string>
+	<string id="ui_touch_editor_low_latch">
+		<text>Удержание нажатия</text>
+	</string>
+</string_table>

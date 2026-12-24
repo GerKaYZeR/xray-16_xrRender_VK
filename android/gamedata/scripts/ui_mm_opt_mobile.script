@@ -1,0 +1,493 @@
+-- Опции > Игра: то, что есть только в мобильной версии.
+--
+-- «Язык текста» и «Язык озвучки» -- под «Сложностью» (android_text_lang,
+-- android_voice_lang; действуют со следующего запуска). «Обновления» --
+-- Telegram-канал порта. «Счётчик FPS» -- обычная настройка (rs_fps). «Моды» -- переключатель с
+-- доступом к общей памяти: моды лежат в папке «STALKER Call of Pripyat», как папка
+-- игры на ПК. Без доступа переключатель не включается: игра показывает окно,
+-- по «ОК» открывает запрос доступа, а когда игрок вернётся с разрешением --
+-- включает моды сама. Действуют моды со следующего запуска: файлы игры
+-- подключаются при старте.
+--
+-- Вызывается из mobile_adapt.script: add_gameplay -- из вкладки «Игра»,
+-- update -- из Update окна опций.
+
+local function console()
+	return get_console()
+end
+
+local function has_access()
+	console():execute("mods_access_update")
+	return console():get_integer("mods_access") == 1
+end
+
+local function show_message(handler, text_id, kind)
+	handler.mods_msg_kind = kind
+	handler.mods_msg:InitMessageBox("message_box_ok")
+	handler.mods_msg:SetText(game.translate_string(text_id))
+	handler:GetHolder():start_stop_menu(handler.mods_msg, true)
+end
+
+-- «Установить мод» -- кнопка под «Моды»: видна, пока переключатель включён (ui_mm_opt_mobile.update следит за этим
+-- каждый кадр: вкладка при показе включает всех детей обратно). Нажатие открывает окно выбора архива или папки с модом;
+-- дальше приложение само находит в них gamedata и ставит мод (ModInstaller.kt), со следующего запуска игры.
+local function refresh_install(handler)
+	local btn = handler.mods_install_btn
+	if btn ~= nil and handler.mods_check ~= nil then
+		btn:Show(handler.mods_check:GetCheck())
+	end
+	btn = handler.mods_delete_btn
+	if btn ~= nil and handler.mods_check ~= nil then
+		btn:Show(handler.mods_check:GetCheck())
+	end
+	-- Строка под кнопки при выключенных модах схлопывается (высота 0), иначе в списке остаётся пустое место.
+	local relayout = false
+	for _, key in ipairs({ "mods_btn_row", "zm_row" }) do
+		local row_wnd = handler[key]
+		if row_wnd ~= nil and handler.mods_check ~= nil then
+			if handler[key .. "_h"] == nil then
+				handler[key .. "_h"] = row_wnd:GetHeight()
+			end
+			local on = handler.mods_check:GetCheck()
+			local want = on and handler[key .. "_h"] or 0
+			if key == "zm_row" then
+				row_wnd:Show(on)
+			end
+			if row_wnd:GetHeight() ~= want then
+				row_wnd:SetHeight(want)
+				relayout = true
+			end
+		end
+	end
+	-- Скролл-список сам раскладку не пересчитывает: без этого строка наезжала на «Поле зрения».
+	if relayout and handler.mods_scroll ~= nil then
+		handler.mods_scroll:ForceUpdate()
+	end
+end
+
+-- «Мод «Повелитель Зоны»» (встроенный, выключен по умолчанию): включение -- через окно с предупреждением, что это чит-мод.
+-- «Да» включает сразу (zone_master 1): кнопка мода в меню паузы появляется без перезапуска. Выключение -- без вопросов.
+local function on_zm_clicked(handler)
+	if handler.zm_check:GetCheck() then
+		-- Пока игрок не ответил, флажок остаётся выключенным.
+		handler.zm_check:SetCheck(false)
+		handler.zm_msg:InitMessageBox("message_box_yes_no")
+		handler.zm_msg:SetText(game.translate_string("ui_mm_zone_master_ask"))
+		handler:GetHolder():start_stop_menu(handler.zm_msg, true)
+	else
+		console():execute("zone_master 0")
+	end
+end
+
+local function on_zm_yes(handler)
+	console():execute("zone_master 1")
+	handler.zm_check:SetCheck(true)
+end
+
+local function on_zm_no(handler)
+	handler.zm_check:SetCheck(false)
+end
+
+-- «Установить мод» / «Удалить моды»: окна внутри игры (ui_mod_install.script).
+local function on_install_clicked(handler)
+	if handler.mods_check ~= nil and handler.mods_check:GetCheck() then
+		ui_mod_install.show(handler, "install")
+	end
+end
+
+local function on_delete_clicked(handler)
+	if handler.mods_check ~= nil and handler.mods_check:GetCheck() then
+		ui_mod_install.show(handler, "delete")
+	end
+end
+
+local function on_mods_clicked(handler)
+	local want = handler.mods_check:GetCheck()
+	if want then
+		if has_access() then
+			console():execute("mods_enabled 1")
+			show_message(handler, "ui_mm_mods_restart", "info")
+		else
+			handler.mods_check:SetCheck(false)
+			show_message(handler, "ui_mm_mods_access", "access")
+		end
+	else
+		console():execute("mods_enabled 0")
+		show_message(handler, "ui_mm_mods_off", "info")
+	end
+	refresh_install(handler)
+end
+
+local function on_mods_msg_ok(handler)
+	if handler.mods_msg_kind == "access" then
+		handler.mods_pending = true
+		handler.mods_wait = 0
+		console():execute("mods_request_access")
+	end
+	handler.mods_msg_kind = nil
+end
+
+local function on_lang_changed(handler)
+	show_message(handler, "ui_mm_lang_restart", "info")
+end
+
+-- Опции > Игра: список прокручивается, и мобильные строки встают в него по шаблону
+-- tab_gameplay:templ_item -- так же, как строки самой игры (ui_mm_opt_gameplay.script
+-- зовёт эти функции в нужных местах). Языки -- на месте прежних «Язык» и «Стиль
+-- интерфейса»; «Автосохранение (5 мин)» -- сразу за «Автосохранением»; «Счётчик FPS» и
+-- «Моды» -- в конце флажков.
+local function row(scroll, xml)
+	local st = xml:InitStatic("tab_gameplay:templ_item", nil)
+	scroll:AddWindow(st, true)
+	return st
+end
+
+-- Свой разбор разметки: в документ самой вкладки второй файл не загружают (он его заменил бы).
+local function mobile_xml()
+	local m = CScriptXmlInit()
+	m:ParseFile("ui_mm_opt_touch.xml")
+	return m
+end
+
+function add_languages(scroll, xml, handler)
+	if console():get_string("android_langs") == "" then
+		return
+	end
+	local m = mobile_xml()
+	local st = xml:InitStatic("tab_gameplay:templ_item", nil)
+	m:InitStatic("opt_gameplay_mobile:cap_text_lang", st)
+	local text = m:InitComboBox("opt_gameplay_mobile:list_text_lang", st)
+	handler:Register(text, "list_text_lang")
+	handler:AddCallback("list_text_lang", ui_events.LIST_ITEM_SELECT, on_lang_changed, handler)
+	scroll:AddWindow(st, true)
+
+	st = xml:InitStatic("tab_gameplay:templ_item", nil)
+	m:InitStatic("opt_gameplay_mobile:cap_voice_lang", st)
+	local voice = m:InitComboBox("opt_gameplay_mobile:list_voice_lang", st)
+	handler:Register(voice, "list_voice_lang")
+	handler:AddCallback("list_voice_lang", ui_events.LIST_ITEM_SELECT, on_lang_changed, handler)
+	scroll:AddWindow(st, true)
+end
+
+-- Автосохранение раз в 5 минут: применяется сразу (autosave_timer).
+function add_autosave(scroll, xml, handler)
+	local m = mobile_xml()
+	local st = row(scroll, xml)
+	m:InitStatic("opt_gameplay_mobile:cap_autosave", st)
+	handler.autosave_check = m:InitCheck("opt_gameplay_mobile:check_autosave", st)
+	handler:Register(handler.autosave_check, "check_autosave")
+	handler.autosave_check:SetCheck(console():get_integer("autosave_timer") == 1)
+	handler:AddCallback("check_autosave", ui_events.BUTTON_CLICKED, function()
+		console():execute("autosave_timer " .. (handler.autosave_check:GetCheck() and "1" or "0"))
+	end, handler)
+
+	-- «Через сколько минут»: поле справа от флажка и подпись «мин.» (autosave_minutes, 1-1440; применяется сразу).
+	m:InitStatic("opt_gameplay_mobile:cap_autosave_min", st)
+	autosave_numbox = ui_touch_numbox.add_plain(st, m, "opt_gameplay_mobile:edit_autosave", "autosave_minutes", 1, 1440)
+	ui_touch_numbox.hook(handler, autosave_numbox, "edit_autosave")
+
+	-- «НПС кидают гранаты» (g_npc_grenades): применяется сразу.
+	st = row(scroll, xml)
+	m:InitStatic("opt_gameplay_mobile:cap_npc_grenades", st)
+	handler.npc_grenades_check = m:InitCheck("opt_gameplay_mobile:check_npc_grenades", st)
+	handler:Register(handler.npc_grenades_check, "check_npc_grenades")
+	handler.npc_grenades_check:SetCheck(console():get_integer("ai_throw_grenades") == 1)
+	handler:AddCallback("check_npc_grenades", ui_events.BUTTON_CLICKED, function()
+		console():execute("ai_throw_grenades " .. (handler.npc_grenades_check:GetCheck() and "1" or "0"))
+	end, handler)
+
+	-- «Заставка при запуске»: ролики при старте игры (intro_enabled; по умолчанию выключено, 24.10).
+	st = row(scroll, xml)
+	m:InitStatic("opt_gameplay_mobile:cap_intro", st)
+	handler.intro_check = m:InitCheck("opt_gameplay_mobile:check_intro", st)
+	handler:Register(handler.intro_check, "check_intro")
+	handler.intro_check:SetCheck(console():get_integer("intro_enabled") == 1)
+	handler:AddCallback("check_intro", ui_events.BUTTON_CLICKED, function()
+		console():execute("intro_enabled " .. (handler.intro_check:GetCheck() and "1" or "0"))
+	end, handler)
+end
+
+function add_fps_mods(scroll, xml, handler)
+	local m = mobile_xml()
+	local st = row(scroll, xml)
+	m:InitStatic("opt_gameplay_mobile:cap_fps", st)
+	m:InitCheck("opt_gameplay_mobile:check_fps", st)
+
+	st = row(scroll, xml)
+	m:InitStatic("opt_gameplay_mobile:cap_mods", st)
+	handler.mods_check = m:InitCheck("opt_gameplay_mobile:check_mods", st)
+	handler:Register(handler.mods_check, "check_mods")
+	handler.mods_check:SetCheck(console():get_integer("mods_enabled") == 1 and has_access())
+
+	-- «Установить мод» -- строкой под «Моды» (видна при включённых модах).
+	st = row(scroll, xml)
+	handler.mods_btn_row = st
+	handler.mods_scroll = scroll
+	handler.mods_btn_row_h = nil
+	handler.mods_install_btn = m:Init3tButton("opt_gameplay_mobile:btn_install_mod", st)
+	handler:Register(handler.mods_install_btn, "btn_install_mod")
+	handler:AddCallback("btn_install_mod", ui_events.BUTTON_CLICKED, on_install_clicked, handler)
+	handler.mods_delete_btn = m:Init3tButton("opt_gameplay_mobile:btn_delete_mods", st)
+	handler:Register(handler.mods_delete_btn, "btn_delete_mods")
+	handler:AddCallback("btn_delete_mods", ui_events.BUTTON_CLICKED, on_delete_clicked, handler)
+	-- «Мод «Повелитель Зоны»» -- следующей строкой (видна, пока включены «Моды»).
+	st = row(scroll, xml)
+	handler.zm_row = st
+	m:InitStatic("opt_gameplay_mobile:cap_zm", st)
+	handler.zm_check = m:InitCheck("opt_gameplay_mobile:check_zm", st)
+	handler:Register(handler.zm_check, "check_zm")
+	handler.zm_check:SetCheck(console():get_integer("zone_master") == 1)
+	handler.zm_msg = CUIMessageBoxEx()
+	handler:Register(handler.zm_msg, "zm_msg")
+	handler:AddCallback("check_zm", ui_events.BUTTON_CLICKED, on_zm_clicked, handler)
+	handler:AddCallback("zm_msg", ui_events.MESSAGE_BOX_YES_CLICKED, on_zm_yes, handler)
+	handler:AddCallback("zm_msg", ui_events.MESSAGE_BOX_NO_CLICKED, on_zm_no, handler)
+	refresh_install(handler)
+
+	-- Тень Чернобыля: версия 1.0004 для модов под неё -- без архивов патчей 1.0005/1.0006, со следующего запуска.
+	if is_shadow_of_chernobyl ~= nil and is_shadow_of_chernobyl() then
+		handler.v1004_check = xml:InitCheck(gameplay_node() .. ":check_version_1004", wnd)
+		handler:Register(handler.v1004_check, "check_version_1004")
+		handler.v1004_check:SetCheck(console():get_integer("soc_version_1004") == 1)
+		handler:AddCallback("check_version_1004", ui_events.BUTTON_CLICKED, function()
+			console():execute("soc_version_1004 " .. (handler.v1004_check:GetCheck() and "1" or "0"))
+			show_message(handler, handler.v1004_check:GetCheck() and "ui_mm_version_1004_on" or "ui_mm_version_1004_off", "info")
+		end, handler)
+	end
+
+	handler.mods_msg = CUIMessageBoxEx()
+	handler:Register(handler.mods_msg, "mods_msg")
+	handler:AddCallback("check_mods", ui_events.BUTTON_CLICKED, on_mods_clicked, handler)
+	handler:AddCallback("mods_msg", ui_events.MESSAGE_BOX_OK_CLICKED, on_mods_msg_ok, handler)
+
+	-- «Поле зрения»: ползунок 45-90 (посередине -- 67.5, как в игре по умолчанию) и число справа -- после всех
+	-- флажков (решение пользователя 24.10).
+	st = row(scroll, xml)
+	m:InitStatic("opt_gameplay_mobile:cap_fov", st)
+	local track = m:InitTrackBar("opt_gameplay_mobile:track_fov", st)
+	handler:Register(track, "track_fov")
+	local box = ui_touch_numbox.add(st, m, "opt_gameplay_mobile:edit_fov", track, "fov", 45, 90, 1)
+	ui_touch_numbox.hook(handler, box, "edit_fov")
+	gameplay_numboxes = { box }
+
+	-- Пустая строка в конце: область прокрутки тянется под кнопки «Отправить логи» и «Обновления», без отступа
+	-- нижняя строка (поле зрения) при прокрутке донизу оставалась под ними, и ползунок был виден не целиком.
+	row(scroll, xml)
+end
+
+-- Опции > Видео > Расширенные (24.10): «Тень от травы» (r__grass_shadow) -- только у рендеров с тенями солнца
+-- (с «Полного динамического освещения», id >= 2), «Туман» (r__fog) -- у любого. Строки -- как у самой вкладки:
+-- шаблон templ_item и условие показа в handler.m_preconditions (окно опций кладёт подходящие в прокрутку).
+function add_video_adv_rows(self, xml, handler, ns)
+	if handler.m_preconditions == nil then
+		return
+	end
+	local m = mobile_xml()
+	for _, name in ipairs({ "grass", "fog" }) do
+		local st = xml:InitStatic("video_adv:templ_item", nil)
+		m:InitStatic("video_adv_mobile:cap_" .. name, st)
+		local check = m:InitCheck("video_adv_mobile:check_" .. name, st)
+		-- Строка видна всегда; «Тень от травы» без теней солнца -- серая (решение пользователя 24.10).
+		local func = function(id) return true end
+		if name == "grass" then
+			func = function(id)
+				check:Enable(id >= 2)
+				return true
+			end
+		end
+		table.insert(handler.m_preconditions, { func = func, control = st })
+	end
+end
+
+-- Игрок ушёл давать доступ: когда вернётся с разрешением, моды включаются
+-- сами (проверка раз в полсекунды, пока ждём).
+-- Опции > Видео, под всеми ползунками (решение пользователя 21.10):
+--  «Разрешение рендеринга» -- ползунок 1-100 % (vid_render_scale; мир меньше экрана, интерфейс в полный размер;
+--  действует по «Применить», с перезапуском видео) и число справа;
+--  «Ограничение FPS» -- флажок (rs_fps_cap) и поле с числом кадров (rs_fps_cap_value), применяются сразу.
+-- Строки встают под последним элементом вкладки, а по x -- как ползунок яркости: разметка у ТЧ, ЧН, ЗП и модов разная.
+function add_video_rows(self, xml, handler)
+	local bottom = self:ChildrenBottom(300)
+	-- Где у вкладки подпись и ползунок: те же узлы разметки, скрытые копии.
+	local cap_probe = xml:InitStatic("tab_video:cap_brightness", self)
+	local track_probe = xml:InitTrackBar("tab_video:track_brightness", self)
+	cap_probe:Show(false)
+	track_probe:Show(false)
+	local cx, tx = cap_probe:GetWndPos().x, track_probe:GetWndPos().x
+	local tw = track_probe:GetWidth()
+
+	local txml = CScriptXmlInit()
+	txml:ParseFile("ui_mm_opt_touch.xml")
+	local function at(wnd, x, y, w)
+		wnd:SetWndPos(vector2():set(x, y))
+		if w ~= nil then
+			wnd:SetWndSize(vector2():set(w, wnd:GetHeight()))
+		end
+		return wnd
+	end
+	local y1 = bottom + 8
+	-- Цвет подписи -- как у подписей самой вкладки («Тип рендера»): у ТЧ, ЧН и ЗП он разный (22.10).
+	local cap_color = cap_probe:GetTextColor()
+	local cap_scale = at(txml:InitStatic("video_mobile:cap_render_scale", self), cx, y1 - 4) -- в две строки, если не входит
+	cap_scale:TextControl():SetTextColor(cap_color)
+	-- Бегунок встаёт по ширине ползунка (CUITrackBar::SetWndSize): 100 % -- его правый край, до поля 6 (22.10).
+	local track = at(txml:InitTrackBar("video_mobile:track_render_scale", self), tx, y1 + 4, tw - 62)
+	handler:Register(track, "track_render_scale")
+	local box = ui_touch_numbox.add(self, txml, "video_mobile:edit_render_scale", track, "vid_render_scale", 1, 100, 0)
+	at(box.edit, tx + tw - 56, y1 + 1)
+	ui_touch_numbox.hook(handler, box, "edit_render_scale")
+	self.mobile_numboxes = { box }
+	video_tab = self
+
+	local y2 = y1 + 30
+	at(txml:InitStatic("video_mobile:cap_fps_cap", self), cx, y2):TextControl():SetTextColor(cap_color)
+	local check = at(txml:InitCheck("video_mobile:check_fps_cap", self), tx, y2 + 1)
+	local edit = at(txml:InitEditBox("video_mobile:edit_fps_cap", self), tx + check:GetWidth() + 10, y2 + 1)
+	local function refresh()
+		local on = get_console():get_integer("rs_fps_cap") == 1
+		check:SetCheck(on)
+		edit:Enable(on)
+		edit:SetText(tostring(get_console():get_integer("rs_fps_cap_value")))
+	end
+	refresh()
+	handler:Register(check, "check_fps_cap")
+	handler:AddCallback("check_fps_cap", ui_events.CHECK_BUTTON_SET, function()
+		get_console():execute("rs_fps_cap 1")
+		refresh()
+	end, handler)
+	handler:AddCallback("check_fps_cap", ui_events.CHECK_BUTTON_RESET, function()
+		get_console():execute("rs_fps_cap 0")
+		refresh()
+	end, handler)
+	handler:Register(edit, "edit_fps_cap")
+	handler:AddCallback("edit_fps_cap", ui_events.EDIT_TEXT_COMMIT, function()
+		local v = tonumber(edit:GetText())
+		if v ~= nil then
+			v = math.floor(v + 0.5)
+			if v < 5 then v = 5 elseif v > 500 then v = 500 end
+			get_console():execute("rs_fps_cap_value " .. v)
+		end
+		refresh()
+	end, handler)
+
+	-- Поля своего разрешения -- отдельной строкой в самом низу, под остальными: раньше они вставлялись под списком разрешений и
+	-- сдвигали вниз все ползунки (гамма, контраст, разрешение рендеринга и др.), стоило выбрать или снять пункт (14.11).
+	add_custom_resolution(self, xml, txml, handler, at, cap_color, cx, tx, tw, y2 + 30)
+end
+
+-- «Своё разрешение» (9.11): последний пункт списка разрешений (ключ ui_mm_vid_custom) открывает под списком два поля --
+-- ширину и высоту (не меньше 200, кратно четырём). Поля встают в строку под списком, а гамма, контраст и всё ниже
+-- сдвигаются вниз, пока пункт выбран (флаг vid_custom_ui выставляет сам список, sync_custom_resolution следит за ним).
+function add_custom_resolution(self, xml, txml, handler, at, cap_color, cx, tx, tw, y3)
+	local ry = y3
+	-- Поле рисуется шире заданного (~1,2 раза): две ширины по 90 с зазором 8 умещаются под список.
+	local ew = 84
+	local cap = at(txml:InitStatic("video_mobile:cap_custom_res", self), cx, ry)
+	cap:TextControl():SetTextColor(cap_color)
+	local edit_w = at(txml:InitEditBox("video_mobile:edit_custom_w", self), tx, ry + 1, ew)
+	local edit_h = at(txml:InitEditBox("video_mobile:edit_custom_h", self), tx + math.floor(ew * 1.2) + 8, ry + 1, ew)
+	cap:Show(false)
+	edit_w:Show(false)
+	edit_h:Show(false)
+	self.custom = { y = ry, on = false, cap = cap, edit_w = edit_w, edit_h = edit_h }
+
+	handler:Register(edit_w, "edit_custom_w")
+	handler:Register(edit_h, "edit_custom_h")
+	local function commit(edit, cvar)
+		local v = tonumber(edit:GetText())
+		if v ~= nil then
+			v = math.floor(v + 0.5)
+			if v < 200 then v = 200 elseif v > 16384 then v = 16384 end
+			v = v + (4 - v % 4) % 4
+			get_console():execute(cvar .. " " .. v)
+		end
+		show_custom_values(self.custom)
+	end
+	handler:AddCallback("edit_custom_w", ui_events.EDIT_TEXT_COMMIT, function() commit(edit_w, "vid_custom_w") end, handler)
+	handler:AddCallback("edit_custom_h", ui_events.EDIT_TEXT_COMMIT, function() commit(edit_h, "vid_custom_h") end, handler)
+end
+
+-- Ширина и высота в полях: заданные игроком, а пока не заданы -- нынешний размер кадра (vid_mode: «1528x672 (60Hz)»).
+function show_custom_values(c)
+	local w = get_console():get_integer("vid_custom_w")
+	local h = get_console():get_integer("vid_custom_h")
+	if w <= 0 or h <= 0 then
+		local cw, ch = string.match(get_console():get_string("vid_mode"), "(%d+)x(%d+)")
+		if w <= 0 then w = tonumber(cw) or 0 end
+		if h <= 0 then h = tonumber(ch) or 0 end
+	end
+	c.edit_w:SetText(tostring(w))
+	c.edit_h:SetText(tostring(h))
+end
+
+function sync_custom_resolution(tab)
+	if tab == nil or tab.custom == nil then
+		return
+	end
+	local c = tab.custom
+	local on = get_console():get_integer("vid_custom_ui") == 1
+	if on == c.on then
+		return
+	end
+	c.on = on
+	if on then
+		show_custom_values(c)
+	end
+	c.cap:Show(on)
+	c.edit_w:Show(on)
+	c.edit_h:Show(on)
+end
+
+-- Число у ползунка «Разрешения рендеринга» следит за ним (из Update окна опций).
+function sync_video_rows(window)
+	if window ~= nil and window.mobile_numboxes ~= nil then
+		for _, b in ipairs(window.mobile_numboxes) do
+			b.sync()
+		end
+	end
+	if autosave_numbox ~= nil then
+		autosave_numbox.sync()
+	end
+	if gameplay_numboxes ~= nil then
+		for _, b in ipairs(gameplay_numboxes) do
+			b.sync()
+		end
+	end
+end
+
+function update(handler)
+	sync_video_rows(video_tab)
+	sync_custom_resolution(video_tab)
+	refresh_install(handler)
+	if not handler.mods_pending or handler.mods_check == nil then
+		return
+	end
+	handler.mods_wait = (handler.mods_wait or 0) + 1
+	if handler.mods_wait < 30 then
+		return
+	end
+	handler.mods_wait = 0
+	if has_access() then
+		handler.mods_pending = false
+		console():execute("mods_enabled 1")
+		handler.mods_check:SetCheck(true)
+		show_message(handler, "ui_mm_mods_restart", "info")
+	end
+end
+
+-- «Отправить логи» (24.10): кнопка слева от кнопки обновлений вкладки (ref), окно -- ui_mobile_notice («logs»).
+function add_send_logs(wnd, ref, handler, node)
+	if ref == nil then
+		return
+	end
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_mm_opt_touch.xml")
+	local btn = xml:Init3tButton(node, wnd)
+	local pos = ref:GetWndPos()
+	btn:SetWndPos(vector2():set(pos.x - btn:GetWidth() - 6, pos.y))
+	btn:SetWndSize(vector2():set(btn:GetWidth(), ref:GetHeight()))
+	handler:Register(btn, "btn_send_logs")
+	handler:AddCallback("btn_send_logs", ui_events.BUTTON_CLICKED, function()
+		get_console():execute("android_send_logs")
+	end, handler)
+end

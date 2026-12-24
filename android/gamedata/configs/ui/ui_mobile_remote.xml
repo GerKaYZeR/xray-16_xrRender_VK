@@ -1,0 +1,27 @@
+<w>
+	<!-- Окно с сайта (ui_mobile_remote.script, 12.11): заголовок отдельной строкой, текст, кнопки трёх ширин (1, 2 или 3 кнопки).
+	     Положение и размер Lua пересчитывает по рамке ui_mobile_notice.xml; размеры кнопок здесь -- родные, их не растягиваем, чтобы подпись стояла по центру. -->
+	<remote>
+		<title x="0" y="0" width="420" height="26">
+			<text font="letterica18" r="255" g="204" b="0" align="c" vert_align="c"/>
+		</title>
+		<text x="0" y="0" width="420" height="60" complex_mode="1">
+			<text font="letterica18" r="216" g="186" b="140" align="c" vert_align="c"/>
+		</text>
+		<sign x="0" y="0" width="77" height="77" stretch="1">
+			<texture>ui_frame_error_sign_info</texture>
+		</sign>
+		<btn_a x="0" y="0" width="98" height="26">
+			<text font="letterica16" r="227" g="199" b="178" align="c" vert_align="c"/>
+			<texture>ui_button_ordinary</texture>
+		</btn_a>
+		<btn_b x="0" y="0" width="149" height="26">
+			<text font="letterica16" r="227" g="199" b="178" align="c" vert_align="c"/>
+			<texture>ui_button_ordinary</texture>
+		</btn_b>
+		<btn_c x="0" y="0" width="200" height="26">
+			<text font="letterica16" r="227" g="199" b="178" align="c" vert_align="c"/>
+			<texture>ui_button_ordinary</texture>
+		</btn_c>
+	</remote>
+</w>

@@ -1,0 +1,997 @@
+-- Мобильные вставки в меню игры -- для оригинальных скриптов и для модов.
+--
+-- Меню Clear Sky живёт в скриптах самой игры (ui_main_menu, ui_mm_opt_*), и
+-- моды их нередко заменяют целиком. Поэтому мобильное не вшито в эти файлы:
+-- движок при загрузке каждого из них дописывает в конец вызов
+-- mobile_adapt.<имя>() (xrScriptEngine/script_engine.cpp), а здесь методы
+-- уже определённых классов оборачиваются: сначала выполняется то, что есть в
+-- игре или в моде, потом -- мобильное. Так вкладка «Мобильное управление»,
+-- «Счётчик FPS», «Моды» и кнопка «Обновления» остаются на месте, чей бы
+-- скрипт меню ни был загружен.
+
+local function mobile()
+	return is_touch_input ~= nil
+end
+
+-- Обёртка метода класса: base -- то, что было, extra -- что добавить после.
+local function after(class_table, method, extra)
+	local base = class_table[method]
+	class_table[method] = function(self, ...)
+		local r = nil
+		if base ~= nil then
+			r = base(self, ...)
+		end
+		extra(self, ...)
+		return r
+	end
+end
+
+-- ui_mm_opt_controls: кнопка «Опции мобильного управления» на вкладке клавиатуры.
+function ui_mm_opt_controls(ns)
+	if not mobile() or ns.opt_controls == nil then
+		return
+	end
+	after(ns.opt_controls, "InitControls", function(self, x, y, xml, handler)
+		ui_mm_opt_touch.add_touch_button(self, handler)
+		if pad_bind_get ~= nil then
+			ui_mm_opt_pad.add_pad_button(self, handler, "keyboard_tab")
+			-- Кнопка штатной вкладки геймпада OpenXRay -- прочь (не Show(false): вкладка при показе
+			-- включает всех детей обратно).
+			local old = self:FindChild("btn_gpad_controls")
+			if old ~= nil then
+				old:SetWndPos(vector2():set(-10000, -10000))
+				old:Enable(false)
+			end
+		end
+	end)
+end
+
+-- ui_mm_opt_gameplay: мобильные строки встают в прокручиваемый список самой вкладки
+-- (res/gamedata/scripts/ui_mm_opt_gameplay.script зовёт ui_mm_opt_mobile). Движок дописывает
+-- к каждому загруженному скрипту вызов mobile_adapt.<имя>(), поэтому функция нужна -- пустая.
+function ui_mm_opt_gameplay(ns)
+end
+
+-- ui_mm_opt_video: на мобильном нет строки «Режим окна» -- ползунки поднимаются на её место (кнопка «Расширенные» остаётся).
+function ui_mm_opt_video(ns)
+	if not mobile() or ns.opt_video == nil then
+		return
+	end
+	after(ns.opt_video, "InitControls", function(self, x, y, xml, handler)
+		self:ShiftChildrenBelow(100, -30)
+		self:ShiftChildrenBelow(280, 30)
+		ui_mm_opt_mobile.add_video_rows(self, xml, handler)
+	end)
+end
+
+-- ui_mm_opt_video_adv: «Тень от травы» и «Туман» в конце расширенных настроек (24.10).
+function ui_mm_opt_video_adv(ns)
+	if not mobile() or ns.opt_video_adv == nil then
+		return
+	end
+	after(ns.opt_video_adv, "InitControls", function(self, x, y, xml, handler)
+		ui_mm_opt_mobile.add_video_adv_rows(self, xml, handler, ns)
+	end)
+end
+
+-- ui_mm_opt_main: вкладка мобильного управления, её кнопки, «Обновления».
+function ui_mm_opt_main(ns)
+	local cls = ns.options_dialog
+	if not mobile() or cls == nil then
+		return
+	end
+
+	after(cls, "InitControls", function(self)
+		if self.dlg_controls_touch ~= nil or self.dialog == nil then
+			return
+		end
+		local xml = CScriptXmlInit()
+		xml:ParseFile("ui_mm_opt.xml")
+		self.dlg_controls_touch = ui_mm_opt_touch.opt_controls_touch()
+		self.dlg_controls_touch:InitControls(0, 0, xml, self)
+		self.dlg_controls_touch:Show(false)
+		self.dialog:AttachChild(self.dlg_controls_touch)
+		xml:InitWindow("tab_size", 0, self.dlg_controls_touch)
+		-- Геймпад (ui_mm_opt_pad.script): своя вкладка и кнопка к ней со вкладки сенсорного управления.
+		if pad_bind_get ~= nil then
+			ui_mm_opt_pad.add_pad_button(self.dlg_controls_touch, self, "touch_tab")
+			ui_mm_opt_pad.attach(self, xml)
+		end
+	end)
+
+	after(cls, "InitCallBacks", function(self)
+		self:AddCallback("btn_touch_options", ui_events.BUTTON_CLICKED, self.OnBtnTouchOptions, self)
+		self:AddCallback("btn_keyboard_options", ui_events.BUTTON_CLICKED, self.OnBtnKeyboardOptions, self)
+		self:AddCallback("btn_touch_layout", ui_events.BUTTON_CLICKED, self.OnBtnTouchLayout, self)
+		if pad_bind_get ~= nil then
+			ui_mm_opt_pad.callbacks(self)
+		end
+	end)
+
+	-- Штатная кнопка геймпада OpenXRay (если мод вернёт её) ведёт в раздел геймпада EE.
+	if cls.OnBtnGpadControls ~= nil then
+		function cls:OnBtnGpadControls()
+			if pad_bind_get ~= nil then
+				ui_mm_opt_pad.show_tab(self, "pad")
+			end
+		end
+	end
+
+	-- Вкладка «Управление»: пальцем -- сперва мобильное, мышью -- клавиатура.
+	after(cls, "OnTabChange", function(self)
+		if self.dlg_controls_touch == nil then
+			return
+		end
+		self.dlg_controls_touch:Show(false)
+		if self.dlg_controls ~= nil and self.dlg_controls:IsShown() and is_touch_input() then
+			self.dlg_controls:Show(false)
+			self.dlg_controls_touch:Show(true)
+		end
+		-- Играют с геймпада -- сразу его раздел.
+		if pad_bind_get ~= nil then
+			ui_mm_opt_pad.on_tab_change(self)
+		end
+	end)
+
+	after(cls, "Update", function(self)
+		ui_mm_opt_mobile.update(self)
+		-- Числа рядом с ползунками мобильного управления.
+		if self.dlg_controls_touch ~= nil then
+			ui_mm_opt_touch.sync_numboxes(self.dlg_controls_touch)
+		end
+		if pad_bind_get ~= nil then
+			ui_mm_opt_pad.update(self)
+		end
+	end)
+
+	function cls:OnBtnTouchOptions()
+		self.dlg_controls:Show(false)
+		self.dlg_controls_touch:Show(true)
+		if self.dlg_controls_pad ~= nil then
+			self.dlg_controls_pad:Show(false)
+		end
+	end
+
+	function cls:OnBtnKeyboardOptions()
+		self.dlg_controls_touch:Show(false)
+		self.dlg_controls:Show(true)
+		if self.dlg_controls_pad ~= nil then
+			self.dlg_controls_pad:Show(false)
+		end
+	end
+
+	function cls:OnBtnTouchLayout()
+		if self.touch_editor == nil then
+			self.touch_editor = ui_touch_editor.touch_editor()
+			self.touch_editor.owner = self
+		end
+		self.touch_editor:Reopen()
+		self:GetHolder():start_stop_menu(self.touch_editor, true)
+		self:GetHolder():start_stop_menu(self, true)
+	end
+
+	-- Обновления порта выходят в Telegram-канале; проверка патчей GameSpy
+	-- (и окно «Нет новых патчей») на телефоне не нужна. Кнопка -- игровая
+	-- (btn_check_updates), на своём месте в окне.
+	function cls:OnBtnCheckUpdates()
+		get_console():execute("open_url https://t.me/mobile_stalker")
+	end
+end
+
+-- ui_main_menu: кнопки модов справа снизу -- если мод установлен и игра
+-- загружена. «Повелитель Зоны» открывается так же, как F1 на ПК, Faction
+-- Commander -- как F2; его кнопка слева от кнопки «Повелителя», а без него --
+-- на её месте.
+local function script_installed(name)
+	local fs = getFS()
+	if fs == nil then
+		return false
+	end
+	return fs:exist("$game_scripts$", name) and true or false
+end
+
+-- «Повелитель Зоны» встроен в движок (android/gamedata: скрипты zm_*, zm_dialog.xml, звуки) и не
+-- подменяет файлов других модов. Включается строкой «Мод «Повелитель Зоны»» в Опции > Игра (после «Моды»), по
+-- умолчанию выключен; консольная переменная zone_master хранится в user.ltx. Скрипты мода подгружаются по имени, поэтому
+-- включение действует сразу, без перезапуска.
+function zone_master_on()
+	return get_console():get_integer("zone_master") == 1
+end
+
+local function god_installed()
+	return zone_master_on() and script_installed("zm_dialog.script")
+end
+
+-- bind_stalker: само «Повелитель Зоны» живёт на кадре игрока -- таймеры, сохранённая погода (zm_god.main()). Прежде это
+-- делала подмена bind_level_changer.script (чужой файл); теперь -- обёртка Update класса игрока, чей бы скрипт ни был.
+function bind_stalker(ns)
+	local cls = ns.actor_binder
+	if cls == nil then
+		return
+	end
+	after(cls, "update", function(self, delta)
+		if zone_master_on() and zm_god ~= nil and zm_god.main ~= nil then
+			zm_god.main()
+		end
+	end)
+end
+
+-- zm_tbl («Повелитель Зоны»): списки предметов в мод зашиты по названиям секций ЗП. Для чужих модов (оружие Gunslinger,
+-- КПК «Долины Шорохов» и т. п.) дописываем всё, что нашлось в загруженных конфигах и ещё не в списках: по классу секции.
+local function zm_tbl_impl(ns)
+	local ini = system_ini()
+	if ini == nil or ns.god_weapons_table == nil then
+		return
+	end
+	-- Строки списков, секций которых нет в загруженных конфигах (машины ЧН, предметы другой сборки), убираем: создание
+	-- предмета без секции -- вылет.
+	for _, t in ipairs({ ns.god_weapons_table, ns.god_ammo_table, ns.god_outfits_table, ns.god_food_table,
+		ns.god_medicines_table, ns.god_artefacts_table, ns.god_other_table, ns.god_wpn_addons_table, ns.god_car_table,
+		ns.god_decor_items_table }) do
+		for i = #t, 1, -1 do
+			local v = t[i]
+			local name = type(v) == "table" and v[1] or v
+			if type(name) == "string" and not ini:section_exist(name) then
+				table.remove(t, i)
+			end
+		end
+	end
+	local seen = {}
+	for _, t in ipairs({ ns.god_weapons_table, ns.god_ammo_table, ns.god_outfits_table, ns.god_food_table,
+		ns.god_medicines_table, ns.god_artefacts_table, ns.god_other_table, ns.god_wpn_addons_table }) do
+		for _, v in ipairs(t) do
+			seen[v] = true
+		end
+	end
+	local function target(cls)
+		if cls == "WP_SCOPE" or cls == "WP_SILEN" or cls == "WP_GLAUN" then
+			return ns.god_wpn_addons_table
+		elseif string.sub(cls, 1, 3) == "WP_" or cls == "W_STMGUN" then
+			return ns.god_weapons_table
+		elseif cls == "AMMO" or cls == "AMMO_S" or cls == "G_F1_S" or cls == "G_RGD5_S" or cls == "G_F1" or cls == "G_RGD5" then
+			return ns.god_ammo_table
+		elseif string.sub(cls, 1, 2) == "E_" or string.sub(cls, 1, 4) == "EQU_" then
+			return ns.god_outfits_table
+		elseif cls == "ARTEFACT" or cls == "SCRPTART" or string.sub(cls, 1, 3) == "AF_" then
+			return ns.god_artefacts_table
+		elseif cls == "II_FOOD" or cls == "II_BOTTL" then
+			return ns.god_food_table
+		elseif cls == "II_MEDKI" or cls == "II_BANDG" or cls == "II_ANTIR" then
+			return ns.god_medicines_table
+		elseif cls == "D_PDA" or cls == "D_TORCH" or string.sub(cls, 1, 4) == "DET_" or cls == "II_BOLT" or cls == "II_DOC"
+			or cls == "II_EXPLO" or cls == "II_ATTCH" or cls == "II_BTTCH" or cls == "D_AFMERG" or cls == "D_FLARE" then
+			return ns.god_other_table
+		end
+		return nil
+	end
+	local added = 0
+	ini:section_for_each(function(sect)
+		-- Служебные секции (модели рук воды, худ-заглушки) в списки не нужны.
+		if seen[sect] or not ini:line_exist(sect, "class") or not ini:line_exist(sect, "inv_name")
+			or string.find(sect, "_hud_model", 1, true) or string.find(sect, "_hud", -4, true)
+			or string.sub(sect, 1, 3) == "mp_" or string.sub(sect, 1, 3) == "mpd" or string.sub(sect, 1, 3) == "zm_" or string.find(sect, "_minigame", 1, true) then
+			return
+		end
+		local tbl = target(ini:r_string(sect, "class"))
+		if tbl ~= nil then
+			seen[sect] = true
+			table.insert(tbl, sect)
+			added = added + 1
+		end
+	end)
+	log1("[zone_master] добавлено предметов из конфигов: " .. added)
+	-- Остальные категории из конфигов загруженных модов (23.11): мутанты и персонажи -- по классу секции со строкой $spawn,
+	-- аномалии -- по классам зон, погода -- по файлам environment\\weathers, группировки -- из game_relations.ltx, отряды --
+	-- из squad_descr.ltx. Что в списке уже есть, не дублируется.
+	local function has_id(tbl, id)
+		for _, v in ipairs(tbl) do
+			if (type(v) == "table" and v[1] or v) == id then
+				return true
+			end
+		end
+		return false
+	end
+	local function add_id(tbl, id, name)
+		if tbl ~= nil and id ~= nil and id ~= "" and not has_id(tbl, id) then
+			table.insert(tbl, { id, name or id })
+			return 1
+		end
+		return 0
+	end
+	local mobs, npcs, anoms = 0, 0, 0
+	ini:section_for_each(function(sect)
+		if string.sub(sect, 1, 3) == "zm_" or string.sub(sect, 1, 3) == "mp_" or not ini:line_exist(sect, "class")
+			or not ini:line_exist(sect, "$spawn") then
+			return
+		end
+		local cls = ini:r_string(sect, "class")
+		if string.sub(cls, 1, 3) == "SM_" then
+			mobs = mobs + add_id(ns.god_mob_table, sect)
+		elseif cls == "E_STLK" then
+			npcs = npcs + add_id(ns.god_npc_table or ns.god_stalker_table, sect)
+		elseif string.sub(cls, 1, 2) == "Z_" or string.sub(cls, 1, 3) == "ZS_" then
+			anoms = anoms + add_id(ns.god_anom_table, sect)
+		end
+	end)
+	-- Машины, в том числе из модов игрока (5.12): любая секция с классом машины и моделью.
+	local cars = 0
+	if ns.god_car_table ~= nil then
+		ini:section_for_each(function(sect)
+			if string.sub(sect, 1, 3) == "zm_" or string.sub(sect, 1, 3) == "mp_" or sect == "m_car"
+				or not ini:line_exist(sect, "class") or not ini:line_exist(sect, "visual") then
+				return
+			end
+			local cls = ini:r_string(sect, "class")
+			if cls == "SCRPTCAR" or cls == "C_CAR" or string.sub(cls, 1, 6) == "C_NIVA" then
+				local name = sect
+				if ini:line_exist(sect, "inv_name") then
+					local id = ini:r_string(sect, "inv_name")
+					local tr = game.translate_string(id)
+					if tr ~= nil and tr ~= "" then name = tr end
+				end
+				cars = cars + add_id(ns.god_car_table, sect, name)
+			end
+		end)
+	end
+	log1("[zone_master] машин из конфигов: " .. cars)
+	local weathers = 0
+	pcall(function()
+		local fl = getFS():file_list_open("$game_config$", "environment\\weathers\\", 1)
+		for i = 0, fl:Size() - 1 do
+			local name = string.gsub(fl:GetAt(i), "%.ltx$", "")
+			weathers = weathers + add_id(ns.god_weather_table, name)
+		end
+	end)
+	local comms = 0
+	pcall(function()
+		local rel = ini_file("creatures\\game_relations.ltx")
+		for i = 0, rel:line_count("communities") - 1 do
+			local _, id = rel:r_line("communities", i, "", "")
+			comms = comms + add_id(ns.god_community_table, id)
+		end
+	end)
+	-- Отряды: их секции (misc\\squad_descr*.ltx) подключены к system.ltx, а отдельным файлом не читаются --
+	-- наследуют секцию из system.ltx и без неё дают fatal «Can't find section 'online_offline_group'».
+	local squads = 0
+	ini:section_for_each(function(sect)
+		if string.sub(sect, 1, 3) ~= "zm_" and ini:line_exist(sect, "faction") and ini:line_exist(sect, "npc") then
+			squads = squads + add_id(ns.god_squad_table, sect)
+		end
+	end)
+	-- Музыка модов: файлы sounds\music\*.ogg в списке «Музыка» (путь без расширения). Ролики -- подсказки game_tutorials.xml,
+	-- чьё имя начинается с intro/outro/video/cut или лежит в zm_tutorials.xml (встроенные ролики «Повелителя»).
+	local music, videos = 0, 0
+	pcall(function()
+		local fl = getFS():file_list_open("$game_sounds$", "music\\", 1)
+		for i = 0, fl:Size() - 1 do
+			local f = fl:GetAt(i)
+			if string.find(f, "%.ogg$") then
+				local base = string.gsub(f, "%.ogg$", "")
+				local path = "music\\" .. base
+				local seen_m = false
+				for _, v in ipairs(ns.god_music_table or {}) do
+					if v[2] == path then
+						seen_m = true
+					end
+				end
+				if not seen_m and ns.god_music_table ~= nil then
+					table.insert(ns.god_music_table, { base, path })
+					music = music + 1
+				end
+			end
+		end
+	end)
+	pcall(function()
+		local xml = CScriptXmlInit()
+		for _, file in ipairs({ "game_tutorials.xml" }) do
+			-- Имена подсказок из XML скриптом не перечислить; берём известные по секциям [tutorial_*] и именам роликов игры.
+		end
+		for _, id in ipairs({ "intro_game", "outro_game", "talk_ssu", "cop_intro", "credits_seq", "tutorial_sleep", "tutorial_artefact",
+			"tutorial_detector", "tutorial_drugs", "tutorial_inventory", "tutorial_pda" }) do
+			videos = videos + add_id(ns.god_vid_table, id, id)
+		end
+	end)
+	-- Локации из графа игры (в том числе новые у модов): по одной точке на локацию, которой нет в списке мода.
+	local levels = 0
+	pcall(function()
+		if level == nil or level.zm_level_points == nil or ns.god_level_table == nil then
+			return
+		end
+		local have = {}
+		for _, d in ipairs(ns.god_level_table) do
+			have[d.level] = true
+		end
+		local pts = level.zm_level_points()
+		for i = 1, #pts do
+			local p = pts[i]
+			if p ~= nil and not have[p.level] then
+				table.insert(ns.god_level_table, {
+					level = p.level,
+					name = game.translate_string("ui_mm_zone_master_start"),
+					position = { p.x, p.y, p.z },
+					level_vertex = p.level_vertex,
+					game_vertex = p.game_vertex,
+				})
+				levels = levels + 1
+			end
+		end
+	end)
+	log1("[zone_master] музыки: " .. music .. ", роликов: " .. videos .. ", локаций: " .. levels)
+	log1("[zone_master] из конфигов: мутантов " .. mobs .. ", персонажей " .. npcs .. ", аномалий " .. anoms .. ", погод " ..
+		weathers .. ", группировок " .. comms .. ", отрядов " .. squads)
+end
+
+-- Ошибка в разборе конфигов (чужой мод) не должна обрывать список молча: пишем её в журнал, остальное остаётся.
+function zm_tbl(ns)
+	local ok, err = pcall(zm_tbl_impl, ns)
+	if not ok then
+		log1("[zone_master] ошибка разбора конфигов: " .. tostring(err))
+	end
+end
+
+local function fc_installed()
+	return script_installed("ui_tab_controller.script") and script_installed("faction_commander.script")
+end
+
+-- Кнопка «Повелитель Зоны» в меню паузы: видна, пока мод включён; кнопка Faction Commander без неё встаёт на её место.
+function refresh_zone_master_button(self)
+	if self.btn_god == nil then
+		return
+	end
+	local on = zone_master_on()
+	if self.zm_shown == on then
+		return
+	end
+	self.zm_shown = on
+	self.btn_god:Show(on)
+	self.btn_god:Enable(on)
+	if self.btn_fc ~= nil and self.fc_pos_god ~= nil then
+		self.btn_fc:SetWndPos(on and self.fc_pos_god or self.fc_pos_alone)
+	end
+end
+
+function ui_main_menu(ns)
+	local cls = ns.main_menu
+	if not mobile() or cls == nil then
+		return
+	end
+
+	-- Окно приветствия открытого тестирования -- при первом показе меню за запуск, вне игры (24.10).
+	-- У меню игры своего Update нет: без него вызывается Update окна (CUIScriptWnd), иначе окно бы не жило.
+	local base_update = cls.Update
+	function cls:Update()
+		if base_update ~= nil then
+			base_update(self)
+		else
+			CUIScriptWnd.Update(self)
+		end
+		if not level.present() then
+			ui_mobile_notice.try_welcome(self)
+		else
+			refresh_zone_master_button(self)
+		end
+	end
+
+	after(cls, "InitControls", function(self)
+		if not level.present() or db == nil or db.actor == nil or not db.actor:alive() then
+			return
+		end
+		-- Кнопка «Повелителя Зоны» создаётся всегда (скрипты встроены), а показывается, пока мод включён
+		-- (zone_master): меню паузы живёт между открытиями, и включение в опциях должно сработать сразу.
+		local god = script_installed("zm_dialog.script")
+		local fc = fc_installed()
+		if not god and not fc then
+			return
+		end
+		local xml = CScriptXmlInit()
+		xml:ParseFile("ui_mm_opt_touch.xml")
+		if god then
+			self.btn_god = xml:Init3tButton("main_menu_mobile:btn_god", self)
+			self:Register(self.btn_god, "btn_god")
+			self:AddCallback("btn_god", ui_events.BUTTON_CLICKED, self.OnButton_god_clicked, self)
+		end
+		if fc then
+			self.btn_fc = xml:Init3tButton("main_menu_mobile:btn_fc", self)
+			self.fc_pos_god = self.btn_fc:GetWndPos()
+			local at = CUIWindow()
+			xml:InitWindow("main_menu_mobile:btn_god", 0, at)
+			self.fc_pos_alone = at:GetWndPos()
+			self:Register(self.btn_fc, "btn_fc")
+			self:AddCallback("btn_fc", ui_events.BUTTON_CLICKED, self.OnButton_fc_clicked, self)
+		end
+		self.zm_shown = nil
+		refresh_zone_master_button(self)
+	end)
+
+	-- Как F2 в меню паузы у самого мода.
+	function cls:OnButton_fc_clicked()
+		get_console():execute("main_menu off")
+		level.start_stop_menu(ui_tab_controller.tabController, true)
+	end
+
+	-- Клавиши модов в меню паузы: F1 -- «Повелитель Зоны», F2 -- Faction
+	-- Commander. Раньше каждый мод ради этого подменял ui_main_menu.script, и
+	-- вместе они не ставились (файл один). Теперь моды его не трогают.
+	after(cls, "OnKeyboard", function(self, dik, keyboard_action)
+		if keyboard_action ~= ui_events.WINDOW_KEY_PRESSED then
+			return
+		end
+		if god_installed() and zm_god ~= nil and zm_god.key_binder ~= nil then
+			zm_god.key_binder(dik, keyboard_action, self)
+		end
+		if dik == DIK_keys.DIK_F2 and fc_installed() and level.present() and db.actor ~= nil and db.actor:alive() then
+			self:OnButton_fc_clicked()
+		end
+	end)
+
+	function cls:OnButton_god_clicked()
+		if self.spawn_dlg == nil then
+			-- _G: в этом модуле zm_dialog -- своя функция-обёртка (ниже).
+			self.spawn_dlg = _G.zm_dialog.god_dialog()
+			self.spawn_dlg.owner = self
+		end
+		self:GetHolder():start_stop_menu(self.spawn_dlg, true)
+		self:Show(false)
+	end
+end
+
+-- zm_dialog («Повелитель Зоны»): описание -- за выбранной строкой.
+-- Мод заполняет описание только по щелчку по строке, а касание, при котором
+-- палец чуть сдвинулся, щелчком не считается (это начало свайпа) -- строка
+-- выбрана, описание пустое. Открытие панели «Описание» тоже его не обновляло.
+function zm_dialog(ns)
+	local cls = ns.god_dialog
+	if not mobile() or cls == nil then
+		return
+	end
+	-- Скрипты мода, к которым окно обращается из обработчиков кнопок, загружаем сейчас: загрузка нового скрипта из
+	-- обработчика кнопки (поток без движка) закрывала игру (вылет по адресу 0xb0 в CScriptEngine::no_file_exists).
+	local _ = _G.zm_tbl
+	_ = _G.zm_anom
+	_ = _G.zm_corpses_menu
+	_ = _G.zm_god
+	_ = _G.zm_timers
+
+	after(cls, "Update", function(self)
+		if self.list_box == nil or self.descr == nil or not self.descWndVisible then
+			return
+		end
+		local key = nil
+		local idx = -1
+		if self.list_box:GetSize() > 0 then
+			idx = self.list_box:GetSelectedItem()
+			local itm = idx ~= -1 and self.list_box:GetItem(idx) or nil
+			if itm ~= nil and itm.name ~= nil then
+				key = itm.name:GetText()
+			end
+		end
+		if key ~= self.mobile_descr_key then
+			self.mobile_descr_key = key
+			if key ~= nil then
+				self:GetDescription(idx)
+			end
+		end
+	end)
+
+	after(cls, "OnBtnShowDescr", function(self)
+		self.mobile_descr_key = nil
+	end)
+end
+
+-- faction_commander_ui (Faction Commander): настройки мода -- команда, доля
+-- отрядов, ИИ -- он хранит в «gamedata\faction_commander_setting.txt» от
+-- текущей папки и пишет только при выгрузке. На Android такой путь не
+-- открывается, а процесс игры убивают, не выгружая: файл -- рядом с
+-- сохранениями, запись -- при каждом изменении.
+function faction_commander_ui(ns)
+	local s = ns.settingSingleton
+	if not mobile() or s == nil or ns.Setting == nil then
+		return
+	end
+	local fs = getFS()
+	if fs == nil then
+		return
+	end
+	s.settingFileName = string.gsub(fs:update_path("$app_data_root$", "faction_commander_setting.txt"), "\\", "/")
+	local file = io.open(s.settingFileName, "r")
+	if file ~= nil then
+		for name, info in pairs(s.settingTable) do
+			info.value = file:read("*line") or ""
+		end
+		file:close()
+		for name, info in pairs(s.settingTable) do
+			s:_checkIntegrity(name)
+		end
+	end
+	after(ns.Setting, "setValue", function(self)
+		self:__finalize()
+	end)
+end
+
+-- Приказ «Атаковать» (клавиша K, sim_combat.start_attack): есть ли отряды,
+-- которые его ждут. Спрашивает движок -- кнопка приказа видна только тогда.
+function attack_order_ready()
+	if not level.present() or db == nil or db.actor == nil or not db.actor:alive() then
+		return false
+	end
+	return sim_combat ~= nil and sim_combat.wait_for_combat ~= nil and next(sim_combat.wait_for_combat) ~= nil
+end
+
+
+-- xr_sound: журнал анекдотов у костра. Бывает, что рассказчик заявляет «Внимание,
+-- анекдот!», а остальные смеются, хотя анекдота не было: фраза-анекдот не сыграла
+-- (set_sound_play молча вернул nil, а sound_manager идёт к следующей фразе).
+-- Здесь пишется каждая фраза этой истории и итог; случай «смех без анекдота»
+-- помечается строкой «АНЕКДОТ: СМЕХ БЕЗ АНЕКДОТА» (xr_events.log).
+local joke_story = { intro_joke = true, joke = true, reac_laugh = true, reac_joke = true }
+local last_joke_ok = nil
+local xr_sound_ns = nil
+-- Сохранение с ПК (розничная игра): темы звуков (sound_theme.theme) читаются в порядке pairs(), а он у LuaJIT
+-- порта и у Lua розничной игры разный. Длина записи у тем разная (у групповых -- ещё байт), и чтение уезжало:
+-- «INCORRECT LOAD [_sound_actor_save]». Сначала пробуем прочесть как есть (свои сохранения -- без изменений);
+-- не сошлось -- записи тем разбираются сами по себе (строка номера фразы и, у групповой, байт 0/1), номера фраз
+-- сбрасываются (только очерёдность фраз), остальное -- как в игре.
+local function sound_actor_load_fallback(ns, thread)
+	local themes = sound_theme ~= nil and sound_theme.theme or nil
+	local start = thread:r_tell()
+	-- Пробные разборы не должны читать за концом данных: это не ошибка Lua, а вылет.
+	local function need(bytes)
+		if thread:r_elapsed() < bytes then
+			error("short")
+		end
+	end
+	local function rest(read_only)
+		local tbl, looped = {}, {}
+		need(2)
+		local n = thread:r_u16()
+		need(n * 3)
+		for i = 1, n do
+			local id = thread:r_u16()
+			local theme = thread:r_stringZ()
+			tbl[id] = themes[theme]
+		end
+		need(2)
+		n = thread:r_u16()
+		need(n * 4)
+		for i = 1, n do
+			local id = thread:r_u16()
+			looped[id] = {}
+			need(2)
+			local m = thread:r_u16()
+			need(m)
+			for j = 1, m do
+				local snd = thread:r_stringZ()
+				looped[id][snd] = themes[snd]
+			end
+		end
+		return tbl, looped
+	end
+	local ok = pcall(function()
+		for _, v in pairs(themes) do
+			thread:r_stringZ()
+			if v.group_snd then
+				thread:r_u8()
+			end
+		end
+		rest(true)
+		local c = thread:r_tell() - start
+		need(2)
+		if thread:r_u16() ~= c then
+			error("mismatch")
+		end
+	end)
+	thread:r_seek(start)
+	if ok then
+		return false
+	end
+	local count = 0
+	for _, v in pairs(themes) do
+		count = count + 1
+		v.played_id = nil
+		if v.group_snd then
+			v.can_play_group_sound = true
+		end
+	end
+	-- Число тем в сохранении может отличаться от нынешнего (другие настройки звуков): берём то, при котором
+	-- сходится разметка конца блока, начиная с нынешнего.
+	-- За последней записью идёт число записей таблицы звуков (u16): его первый байт 0/1 неотличим от байта
+	-- групповой темы, поэтому последнюю пробуем и так, и так.
+	local function entries(k, last_bool)
+		for i = 1, k do
+			thread:r_stringZ()
+			local p = thread:r_tell()
+			if thread:r_elapsed() > 0 and (i < k or last_bool) then
+				local byte = thread:r_u8()
+				if byte > 1 then
+					thread:r_seek(p)
+				end
+			end
+		end
+	end
+	local found, found_last = nil, nil
+	for d = 0, 64 do
+		for _, k in ipairs(d == 0 and { count } or { count - d, count + d }) do
+			for _, last_bool in ipairs({ false, true }) do
+			if found == nil and k >= 0 then
+				thread:r_seek(start)
+				local good = pcall(function()
+					entries(k, last_bool)
+					rest(true)
+					local c = thread:r_tell() - start
+					need(2)
+					if thread:r_u16() ~= c then
+						error("mismatch")
+					end
+				end)
+				if good then
+					found, found_last = k, last_bool
+				end
+			end
+			end
+		end
+		if found ~= nil then
+			break
+		end
+	end
+	thread:r_seek(start)
+	if found == nil then
+		log1("! xr_sound: блок звуков сохранения не разобран -- звуки начнутся с чистого листа")
+		return false
+	end
+	entries(found, found_last)
+	ns.sound_table, ns.looped_sound = rest(false)
+	thread:r_u16()
+	log1(string.format("! xr_sound: темы звуков сохранения разобраны по разметке (записей %d, тем сейчас %d)", found, count))
+	return true
+end
+
+function xr_sound(ns)
+	xr_sound_ns = ns
+	local base_actor_load = ns.actor_load
+	if base_actor_load ~= nil and sound_theme ~= nil then
+		ns.actor_load = function(thread)
+			if not sound_actor_load_fallback(ns, thread) then
+				return base_actor_load(thread)
+			end
+		end
+	end
+	local base = ns.set_sound_play
+	if base == nil then
+		return
+	end
+	ns.set_sound_play = function(npc_id, sound, faction, point)
+		if not joke_story[sound] then
+			return base(npc_id, sound, faction, point)
+		end
+		local busy = ns.sound_table[npc_id] ~= nil
+		local o = level.object_by_id(npc_id)
+		local name = o and o:name() or "?"
+		local alive = o and o:alive() or false
+		local r = base(npc_id, sound, faction, point)
+		local started = (ns.sound_table[npc_id] ~= nil) -- запись в таблице есть только у сыгравшей фразы
+		local now = time_global()
+		if sound == "joke" and started then
+			last_joke_ok = now
+		end
+		local late = ""
+		if sound == "reac_laugh" and (last_joke_ok == nil or now - last_joke_ok > 120000) then
+			late = "  !!! АНЕКДОТ: СМЕХ БЕЗ АНЕКДОТА"
+		end
+		-- log1 -- прямая запись в журнал движка (printf в игре через log() молчит).
+		log1(string.format("АНЕКДОТ: npc=%s (%s) жив=%s тема=%s занят_был=%s сыграла=%s%s", tostring(npc_id), name,
+			tostring(alive), sound, tostring(busy), tostring(started), late))
+		return r
+	end
+end
+
+
+-- sound_manager: фраза истории (анекдот у костра) не сыграла -- не идти дальше.
+-- По журналу: set_sound_play молча не играет фразу (npc_sound:play возвращает
+-- false: ещё не прошёл idle_time темы, у НПС занят звук и т. п.), а менеджер
+-- историй всё равно переходит к следующей -- и остальные смеются без анекдота.
+-- Здесь та же фраза повторяется через 0,7 с (до 8 раз), потом история
+-- прерывается целиком.
+function sound_manager(ns)
+	local cls = ns.sound_manager
+	if cls == nil or cls.update == nil then
+		return
+	end
+	local base = cls.update
+	cls.update = function(self)
+		local story = self.story
+		local before = story and story.next_phrase
+		local r = base(self)
+		story = self.story
+		if story ~= nil and before ~= nil and story.next_phrase == before + 1 then
+			local ph = story.replics[before]
+			if ph ~= nil and ph.theme ~= "nil" and ph.who ~= "reaction_all" then
+				local npc = self.last_playing_npc
+				if npc ~= nil and xr_sound_ns ~= nil and xr_sound_ns.sound_table[npc] == nil then
+					self.retry = (self.retry or 0) + 1
+					if self.retry <= 8 then
+						log1(string.format("АНЕКДОТ: фраза %s (%s) не сыграла, повтор %d", tostring(ph.theme),
+							tostring(story.id), self.retry))
+						story.next_phrase = before
+						self.phrase_timeout = nil
+						self.phrase_idle = 700
+					else
+						log1(string.format("АНЕКДОТ: история %s прервана: фраза %s так и не сыграла", tostring(story.id),
+							tostring(ph.theme)))
+						self.story = nil
+						self.retry = 0
+					end
+				else
+					self.retry = 0
+				end
+			end
+		end
+		return r
+	end
+end
+
+
+-- xr_logic: вступительная сцена «Болота». Герой-двойник (mar_intro_actor)
+-- несколько секунд стоял на кровати, пока схема remark раскачивалась и
+-- включала анимацию лежания. Анимация задаётся сразу, как только схема
+-- включена (чёрный экран после ролика ведёт движок, TouchNewGameFade).
+function xr_logic(ns)
+	local base = ns.activate_by_section
+	if base == nil then
+		return
+	end
+	-- Анимацию задаём не при включении схемы: оно идёт посреди спавна двойника
+	-- (net_Spawn), когда менеджер анимаций ещё не создан, и движок падал (3.10).
+	-- Схема включилась -- запоминаем, а анимацию добавляем в первом обновлении.
+	local pending = {}
+	ns.activate_by_section = function(npc, ini, section, gulag_name, loading)
+		local r = base(npc, ini, section, gulag_name, loading)
+		if section == "remark@scene_1_end" and string.find(npc:name(), "mar_intro_actor", 1, true) ~= nil then
+			pending[npc:id()] = true
+			log1("СЦЕНА: двойник героя -- схема включена, анимация отложена до обновления")
+		end
+		return r
+	end
+	local base_switch = ns.try_switch_to_another_section
+	if base_switch ~= nil then
+		ns.try_switch_to_another_section = function(npc, st, actor)
+			if pending[npc:id()] then
+				pending[npc:id()] = nil
+				local ok, err = pcall(function()
+					npc:set_sight(CSightParams.eSightTypeAnimationDirection, false, false)
+					npc:add_animation("cut_scene_0_actor", false, true)
+				end)
+				log1("СЦЕНА: двойник героя -- анимация лежания задана сразу: " .. tostring(ok) .. " " .. tostring(err))
+			end
+			return base_switch(npc, st, actor)
+		end
+	end
+end
+
+
+-- xr_wounded: раненый бандит в Лиманске (hp_state = 20|wounded_heavy_2@nil) стоял, а не
+-- лежал. Здоровье у него 0.2 -- во float это 0.20000000298, 100*health = 20.0000003, и
+-- условие «порог 20 >= здоровье» не выполнялось: состояние «ранен» не включалось.
+-- Порог сравнивается с небольшим допуском (решение пользователя 3.10).
+function xr_wounded(ns)
+	local cls = ns.Cwound_manager
+	if cls == nil or cls.get_key_from_distance == nil then
+		return
+	end
+	local base = cls.get_key_from_distance
+	cls.get_key_from_distance = function(self, t, hp)
+		return base(self, t, hp - 0.01)
+	end
+end
+
+
+-- xrs_dyn_music: боевая музыка Чистого Неба играла, когда врагов рядом уже не было (решение пользователя 13.10:
+-- музыка должна затихать сама). Запись в combat_table / suspence_table остаётся, если враг умер, исчез с уровня или
+-- ушёл далеко, а сам скрипт вычёркивает его, только пока тот рядом и жив. Здесь -- только такие «мёртвые души»:
+-- запись убирается, если 5 с подряд её хозяин мёртв, отсутствует или дальше 150 м. Живых врагов рядом не трогаем:
+-- 13.10 вычёркивались и те, кто на миг сменил цель, -- музыка обрывалась и тут же начиналась заново (14.10).
+function xrs_dyn_music(ns)
+	local base = ns.fades
+	if base == nil or ns.combat_table == nil or ns.suspence_table == nil or ns.npc_table == nil then
+		return
+	end
+	local range_sqr = 150 * 150 -- зона прорисовки, м
+	local next_check = 0
+	local stale_since = {}
+	local function gone(id)
+		local actor = db.actor
+		local obj = level.object_by_id(id)
+		if actor == nil or obj == nil or ns.npc_table[id] == nil or not obj:alive() then
+			return true
+		end
+		return obj:position():distance_to_sqr(actor:position()) > range_sqr
+	end
+	local function sweep(tbl, now)
+		local removed = false
+		for id in pairs(tbl) do
+			if gone(id) then
+				stale_since[id] = stale_since[id] or now
+				if now - stale_since[id] >= 5000 then
+					tbl[id] = nil
+					stale_since[id] = nil
+					removed = true
+				end
+			else
+				stale_since[id] = nil
+			end
+		end
+		return removed
+	end
+	ns.fades = function(...)
+		local r = base(...)
+		local now = time_global()
+		if now < next_check then
+			return r
+		end
+		next_check = now + 1000
+		local combat_removed = sweep(ns.combat_table, now)
+		local suspence_removed = sweep(ns.suspence_table, now)
+		if combat_removed and ns.play_combat == 1 and ns.stop_combat_sound ~= nil then
+			ns.stop_combat_sound()
+		elseif suspence_removed and ns.play_combat == 2 and ns.stop_suspence ~= nil then
+			ns.stop_suspence()
+		end
+		return r
+	end
+end
+
+-- spawn_escape («Путь во мгле», Spectrum): фраза диалога esc_colonel_kolyazin_prisoner_actor_dialog зовёт
+-- spawn_escape.spawn_esc_army_npc_stepan, а в скрипте мода такой функции нет -- движок вылетал на
+-- «Cannot find phrase dialog script function». Степан (esc_army_stepan) ходит по пути
+-- esc_army_kuznecov_walk_1 (configs/scripts/escape/npc/esc_army_stepan.ltx) -- там и спавним.
+function spawn_escape(ns)
+	if ns.spawn_esc_army_npc_stepan == nil then
+		ns.spawn_esc_army_npc_stepan = function()
+			xr_effects.spawn_object(nil, nil, {"esc_army_stepan", "esc_army_kuznecov_walk_1"})
+		end
+	end
+end
+
+-- xr_effects («Путь во мгле», Spectrum): esc_spawn_random_quest_habar (вызывается рестриктором тоннеля
+-- esc_sr_quest_the_first_penny) набирает предметы тайника с весами {2,2,2,4,4} и бюджетом 12 вложенным repeat...until,
+-- который ждёт предмет, ещё не взятый и подходящий по весу. Три предмета по 2 плюс один по 4 -- остаётся бюджет 2,
+-- а свободны только предметы весом 4: цикл не заканчивается никогда (игра «намертво» зависает, ~3 набора из 5).
+-- Набор тот же (выбор равновероятен среди подходящих), но когда подходящих не осталось -- останавливаемся.
+function xr_effects(ns)
+	if ns.esc_spawn_random_quest_habar == nil then
+		return
+	end
+	ns.esc_spawn_random_quest_habar = function(actor, npc, p)
+		local si_table = {
+			[1] = {
+				{item = {"bandage","bandage","bandage","medkit","medkit","conserva","conserva"}},
+				{item = {"medkit","medkit","medkit","vodka","vodka","vodka","kolbasa","kolbasa"}},
+				{item = {"antirad","antirad","medkit","medkit","bandage","kolbasa","kolbasa","conserva"}},
+			},
+			[2] = { {item = {"grenade_f1"}}, {item = {"grenade_rgd5","grenade_rgd5"}} },
+			[3] = { {item = {"helm_hardhat"}}, {item = {"helm_respirator"}} },
+			[4] = { {item = {"wpn_bm16","ammo_12x70_buck","ammo_12x76_zhekan"}}, {item = {"wpn_toz34","ammo_12x76_zhekan","ammo_12x70_buck"}} },
+			[5] = { {item = {"af_blood"}}, {item = {"af_electra_sparkler"}} },
+		}
+		local weights = {2, 2, 2, 4, 4}
+		local used = {}
+		local budget = 12
+		while budget > 0 do
+			local fit = {}
+			for n = 1, #weights do
+				if not used[n] and weights[n] <= budget then
+					fit[#fit + 1] = n
+				end
+			end
+			if #fit == 0 then
+				break
+			end
+			local n = fit[math.random(1, #fit)]
+			used[n] = true
+			budget = budget - weights[n]
+			local entry = si_table[n][math.random(1, #si_table[n])]
+			for _, v in ipairs(entry.item) do
+				ns.spawn_object_in(actor, npc, {tostring(v), "esc_quest_rukzak_id"})
+			end
+		end
+	end
+end

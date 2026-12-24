@@ -1,0 +1,10 @@
+#include "common.h"
+
+// ---- r1: обёртка gl_r1 (вход -- цвет вершины)
+layout(location = COLOR0)	in vec4	r1_v_COLOR0;
+layout(location = FOG)		in vec4	r1_v_FOG;
+out vec4 SV_Target;
+void main()
+{
+	SV_Target = r1_ps_final(r1_v_COLOR0, r1_v_FOG.x);
+}

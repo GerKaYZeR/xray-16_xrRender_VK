@@ -1,0 +1,41 @@
+#include "common.h"
+
+struct 	v2p
+{
+	half4	color;	// COLOR0	// rgb. intensity
+  	half2	tc0;	// TEXCOORD0
+  	half2	tc1;	// TEXCOORD1
+};
+
+uniform sampler2D 	s_clouds0	;
+uniform sampler2D 	s_clouds1	;
+
+//////////////////////////////////////////////////////////////////////////////////////////
+// Pixel
+half4 	_main	( v2p I )
+{
+	half4 	s0	= tex2D		(s_clouds0,I.tc0);
+	half4 	s1	= tex2D		(s_clouds1,I.tc1);
+	half4 	mix 	= I.color * (s0 + s1)	;
+
+#ifdef R1_SOC
+	return  half4	(mix.rgb, I.color.a)	;	// Тень Чернобыля: прозрачность -- из цвета облаков
+#else
+	return  half4	(mix.rgb, mix.a)	;
+#endif
+}
+
+// ---- r1: входы пиксельного шейдера, туман и альфа-тест (обёртка gl_r1)
+layout(location = COLOR0)	in vec4	r1_v_COLOR0;
+layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
+layout(location = TEXCOORD1)	in vec4	r1_v_TEXCOORD1;
+layout(location = FOG)	in vec4	r1_v_FOG;
+out vec4 SV_Target;
+void main()
+{
+	v2p I;
+	I.color = r1_v_COLOR0;
+	I.tc0 = r1_v_TEXCOORD0.xy;
+	I.tc1 = r1_v_TEXCOORD1.xy;
+	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);
+}

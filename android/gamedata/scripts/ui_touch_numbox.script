@@ -1,0 +1,69 @@
+-- Поле с числом справа от ползунка (решение пользователя 2.10).
+-- Ползунок двигают -- число меняется; в поле вводят число -- ползунок встаёт
+-- на него. Не число -- возвращается прежнее; вне границ ползунка -- ставится
+-- ближайшая граница. Значение живёт в консольной переменной cmd (ползунок привязан к ней
+-- через options_item), поэтому вводим его командой и просим ползунок перечитать.
+
+-- add(window, xml, edit_path, track, cmd, minv, maxv, dec) -> поле
+function add(window, xml, edit_path, track, cmd, minv, maxv, dec)
+	local box = {
+		edit = xml:InitEditBox(edit_path, window),
+		track = track, cmd = cmd, min = minv, max = maxv, dec = dec, last = nil,
+	}
+	-- Ползунок целых (is_integer, «Разрешение рендеринга» в процентах) хранит значение в GetIValue.
+	function box.value()
+		-- Поле без ползунка (add_plain): значение -- в самой консольной переменной.
+		if box.track == nil then
+			return get_console():get_integer(box.cmd)
+		end
+		if box.dec == 0 then
+			return box.track:GetIValue()
+		end
+		return box.track:GetFValue()
+	end
+	function box.show(v)
+		box.last = v
+		box.edit:SetText(string.format("%." .. box.dec .. "f", v))
+	end
+	-- Вызывать каждый кадр: следит за ползунком.
+	function box.sync()
+		local v = box.value()
+		if box.last == nil or math.abs(v - box.last) > 1e-6 then
+			box.show(v)
+		end
+	end
+	-- Ввод закончен (Enter / «Готово» экранной клавиатуры).
+	function box.commit()
+		local text = string.gsub(box.edit:GetText(), ",", ".")
+		local v = tonumber(text)
+		if v == nil then
+			-- не число -- возвращаем прежнее
+			box.show(box.value())
+			return
+		end
+		-- вне границ ползунка -- ближайшая граница (0.40 при минимуме 0.50 -> 0.50)
+		if v < box.min then
+			v = box.min
+		elseif v > box.max then
+			v = box.max
+		end
+		get_console():execute(box.cmd .. " " .. string.format("%.4f", v))
+		if box.track ~= nil then
+			box.track:SetCurrentValue()
+		end
+		box.show(box.value())
+	end
+	box.sync()
+	return box
+end
+
+-- Поле целого числа без ползунка («Автосохранение: [5] мин.»): значение живёт в консольной переменной cmd.
+function add_plain(window, xml, edit_path, cmd, minv, maxv)
+	return add(window, xml, edit_path, nil, cmd, minv, maxv, 0)
+end
+
+-- Подключить поле к окну-обработчику (handler: Register / AddCallback).
+function hook(handler, box, name)
+	handler:Register(box.edit, name)
+	handler:AddCallback(name, ui_events.EDIT_TEXT_COMMIT, function() box.commit() end, handler)
+end

@@ -1,0 +1,35 @@
+#include "common.h"
+
+half4	_main	(float2 uv)
+{
+	half3	YUV	= tex2D	(s_base, uv).rgb;
+
+	half	Y	= YUV.x;
+	half	U	= YUV.y;
+	half	V	= YUV.z;
+
+	/*
+	half	_T = 1.16406*Y;
+	half R1 = _T 				+ 1.59765*V 	- 0.86961;
+	half G1 = _T - 0.390625*U 	- 0.8125*V  	+ 0.53076;
+	half B1 = _T + 2.01562*U 					- 1.0786;
+	*/
+
+	half	c	= 1.16406	;
+	half3	_Y	= half3		(c,				c,			c)			*Y	;
+	half3	_U	= half3		(0.0, 			-0.390625, +2.01562)	*U	;
+	half3	_V	= half3		(+1.59765,		-0.8125,	0.0)			*V	;
+	half3	_S	= half3		(-0.86961,		+0.53076,	-1.0786)		;
+	
+
+	return half4(_Y+_U+_V+_S,1.0);
+}
+
+// ---- r1: обёртка gl_r1 (вход -- координаты)
+layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
+layout(location = FOG)		in vec4	r1_v_FOG;
+out vec4 SV_Target;
+void main()
+{
+	SV_Target = r1_ps_final(_main(r1_v_TEXCOORD0.xy), r1_v_FOG.x);
+}

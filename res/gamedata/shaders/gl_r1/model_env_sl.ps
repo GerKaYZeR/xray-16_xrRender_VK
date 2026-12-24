@@ -1,0 +1,40 @@
+#include "common.h"
+
+struct 	v2p
+{
+ 	half2	tc0;	// TEXCOORD0	// base
+	half3	tc1;	// TEXCOORD1	// environment
+ 	half2	tc2;	// TEXCOORD2	// lmap
+  	half3	c0;	// COLOR0		// sun
+  	half4	c1;	// COLOR1		// lq-color + factor
+};
+
+//////////////////////////////////////////////////////////////////////////////////////////
+// Pixel
+half4 	_main	( v2p I )
+{
+	half4	t_base 	= tex2D		(s_base,I.tc0);
+	half4	t_env 	= texCUBE	(s_env,	I.tc1);
+
+	// final-color
+	half3 	final 	= lerp	(t_env.rgb,t_base.rgb,t_base.a);
+
+	// out
+	return  half4	(final.r,final.g,final.b,t_base.a);
+}
+
+// ---- r1: входы пиксельного шейдера, туман и альфа-тест (обёртка gl_r1)
+layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
+layout(location = TEXCOORD1)	in vec4	r1_v_TEXCOORD1;
+layout(location = FOG)	in vec4	r1_v_FOG;
+out vec4 SV_Target;
+void main()
+{
+	v2p I;
+	I.tc0 = r1_v_TEXCOORD0.xy;
+	I.tc1 = r1_v_TEXCOORD1.xyz;
+	I.tc2 = vec2(0.0);	// не читается в _main
+	I.c0 = vec3(0.0);	// не читается в _main
+	I.c1 = vec4(0.0);	// не читается в _main
+	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);
+}

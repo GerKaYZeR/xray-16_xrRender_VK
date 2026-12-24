@@ -1,0 +1,5 @@
+// combine_1 со светом солнца внутри (Vulkan, RImplementation.o.sun_in_combine):
+// маска и три каскада больше не рисуются отдельными проходами.
+#undef MSAA_OPTIMIZATION
+#define SUN_IN_COMBINE
+#include "combine_1.ps"

@@ -1,0 +1,54 @@
+#include "common.h"
+
+struct 	v2p
+{
+	half4	color;	// COLOR0		// multiplier, color.w = noise_amount
+	half4	gray;	// COLOR1		// (.3,.3,.3.,amount)
+ 	half2	tc0;	// TEXCOORD0	// base1 (duality)
+ 	half2	tc1;	// TEXCOORD1	// base2 (duality)
+ 	half2	tc2;	// TEXCOORD2	// base  (noise)
+};
+
+uniform sampler2D 	s_base0;
+uniform sampler2D 	s_base1;
+uniform sampler2D 	s_noise;
+uniform half4 		c_brightness;
+
+//////////////////////////////////////////////////////////////////////////////////////////
+// Pixel
+half4 	_main	( v2p I )
+{
+	half3	t_0 	= tex2D		(s_base0,I.tc0).rgb;
+	half3	t_1 	= tex2D		(s_base1,I.tc1).rgb;	
+	half3 	image	= (t_0+t_1)*.5;					// add_d2
+	half	gray 	= dot		(image,I.gray.rgb);			// dp3
+		image 	= lerp 		(half3(gray),image,I.gray.w);		// mul/mad
+
+	half4	t_noise	= tex2D		(s_noise,I.tc2);	
+	half3 	noised 	= image*t_noise.rgb*2.0;                     		// mul_2x
+		image	= lerp 		(noised,image,I.color.w); 	// lrp ?
+		image	= (image * I.color.rgb + c_brightness.rgb)*2.0;		// mad
+//		image	= (image + c_brightness) * I.color;		// mad ?
+
+	// out
+	return  half4	(image,1.0);					// +mov
+}
+
+// ---- r1: входы пиксельного шейдера, туман и альфа-тест (обёртка gl_r1)
+layout(location = COLOR0)	in vec4	r1_v_COLOR0;
+layout(location = COLOR1)	in vec4	r1_v_COLOR1;
+layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
+layout(location = TEXCOORD1)	in vec4	r1_v_TEXCOORD1;
+layout(location = TEXCOORD2)	in vec4	r1_v_TEXCOORD2;
+layout(location = FOG)	in vec4	r1_v_FOG;
+out vec4 SV_Target;
+void main()
+{
+	v2p I;
+	I.color = r1_v_COLOR0;
+	I.gray = r1_v_COLOR1;
+	I.tc0 = r1_v_TEXCOORD0.xy;
+	I.tc1 = r1_v_TEXCOORD1.xy;
+	I.tc2 = r1_v_TEXCOORD2.xy;
+	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);
+}

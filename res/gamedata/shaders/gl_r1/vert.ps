@@ -1,0 +1,56 @@
+#include "common.h"
+
+struct 	v2p
+{
+ 	half2	tc0;	// TEXCOORD0	// base
+#ifdef T_DETAILS
+ 	half2	tcd;	// TEXCOORD1	// detail
+  	half4	c0;	// COLOR0		// xyz=all lighting, w=dt*
+	half4	c1;	// COLOR1		// dt+
+#else
+  	half3	c0;	// COLOR0		// all lighting
+#endif
+};
+
+
+//////////////////////////////////////////////////////////////////////////////////////////
+// Pixel
+half4 _main(v2p I)
+{
+	half4 t_base 	= tex2D(s_base,I.tc0);
+	half3 final 	= t_base.rgb*I.c0.xyz*2.0;
+
+#ifdef T_DETAILS
+	half3 t_dt 		= tex2D(s_detail,I.tcd).xyz;
+	half3 detail	= t_dt*I.c0.w + I.c1.w;
+		  final    *= detail*2.0;
+#endif
+
+	// out
+	return half4(final, t_base.a);
+}
+
+// ---- r1: входы пиксельного шейдера, туман и альфа-тест (обёртка gl_r1)
+layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
+#ifdef T_DETAILS
+layout(location = TEXCOORD1)	in vec4	r1_v_TEXCOORD1;
+layout(location = COLOR0)	in vec4	r1_v_COLOR0;
+layout(location = COLOR1)	in vec4	r1_v_COLOR1;
+#else
+layout(location = COLOR0)	in vec4	r1_v_COLOR0;
+#endif
+layout(location = FOG)	in vec4	r1_v_FOG;
+out vec4 SV_Target;
+void main()
+{
+	v2p I;
+	I.tc0 = r1_v_TEXCOORD0.xy;
+#ifdef T_DETAILS
+	I.tcd = r1_v_TEXCOORD1.xy;
+	I.c0 = r1_v_COLOR0;
+	I.c1 = r1_v_COLOR1;
+#else
+	I.c0 = r1_v_COLOR0.xyz;
+#endif
+	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);
+}

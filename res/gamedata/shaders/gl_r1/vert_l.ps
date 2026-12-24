@@ -1,0 +1,25 @@
+#include "common.h"
+
+struct 	v2p
+{
+  	half4	c0;	// COLOR0
+};
+
+
+//////////////////////////////////////////////////////////////////////////////////////////
+// Pixel
+half4 	_main	( v2p I )
+{
+	return  I.c0;
+}
+
+// ---- r1: входы пиксельного шейдера, туман и альфа-тест (обёртка gl_r1)
+layout(location = COLOR0)	in vec4	r1_v_COLOR0;
+layout(location = FOG)	in vec4	r1_v_FOG;
+out vec4 SV_Target;
+void main()
+{
+	v2p I;
+	I.c0 = r1_v_COLOR0;
+	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);
+}

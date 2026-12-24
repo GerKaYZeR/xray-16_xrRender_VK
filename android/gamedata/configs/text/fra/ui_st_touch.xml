@@ -1,0 +1,1316 @@
+<?xml version="1.0" encoding="windows-1252" ?>
+<!-- Stored as UTF-8, converted to windows-1252 on upload (no Cyrillic here). -->
+<string_table>
+	<string id="zat_a2_linker_b14_quest_report_0">
+		<text>J’étais à la drague. J’y ai vu un artefact étrange, mais je ne pourrai pas te l’apporter.</text>
+	</string>
+	<string id="zat_a2_linker_b14_quest_report_1">
+		<text>Eh bien, merci quand même. Puisque tu as tout vu de tes propres yeux, ça vaut aussi quelque chose. Voici ta récompense.</text>
+	</string>
+	<string id="ui_mm_touch_options">
+		<text>Commandes mobiles</text>
+	</string>
+	<string id="ui_st_carbody_exit">
+		<text>Quitter</text>
+	</string>
+	<string id="ui_mm_aim_autofire">
+		<text>Tir automatique</text>
+	</string>
+	<string id="ui_mm_aim_no_recoil">
+		<text>Sans recul</text>
+	</string>
+	<string id="ui_mm_aim_crows">
+		<text>Visée assistée sur les corbeaux</text>
+	</string>
+	<string id="ui_mm_cursor_mode_touch">
+		<text>Mode standard (toucher)</text>
+	</string>
+	<string id="ui_mm_cursor_mode_touchpad">
+		<text>Mode pavé tactile</text>
+	</string>
+	<string id="ui_mm_render_scale">
+		<text>Résolution de rendu</text>
+	</string>
+	<string id="ui_mm_fps_cap">
+		<text>Limite de FPS</text>
+	</string>
+	<string id="ui_mm_keyboard_options">
+		<text>Clavier/souris</text>
+	</string>
+	<string id="ui_mm_touch_setup">
+		<text>Commandes mobiles</text>
+	</string>
+	<string id="ui_mm_touch_layout">
+		<text>Commandes tactiles</text>
+	</string>
+	<string id="ui_touch_editor_caption">
+		<text>Commandes tactiles</text>
+	</string>
+	<string id="ui_touch_editor_hint">
+		<text>Touchez un bouton pour le sélectionner, faites-le glisser pour le déplacer</text>
+	</string>
+	<string id="ui_touch_editor_hint_selected">
+		<text>Bouton sélectionné : faites-le glisser ou réglez-le avec les curseurs</text>
+	</string>
+	<string id="ui_touch_editor_size">
+		<text>Taille du bouton</text>
+	</string>
+	<string id="ui_touch_editor_alpha">
+		<text>Opacité du bouton</text>
+	</string>
+	<string id="ui_touch_editor_alpha_all">
+		<text>Opacité de tous les boutons</text>
+	</string>
+	<string id="ui_touch_editor_reset">
+		<text>Réinitialiser</text>
+	</string>
+	<string id="ui_touch_editor_save">
+		<text>Enregistrer</text>
+	</string>
+	<string id="ui_touch_editor_saved">
+		<text>Disposition enregistrée</text>
+	</string>
+	<string id="ui_touch_editor_unsaved">
+		<text>Les modifications ne sont pas enregistrées. Quitter sans enregistrer ?</text>
+	</string>
+	<string id="ui_touch_editor_add">
+		<text>Ajouter des boutons</text>
+	</string>
+	<string id="ui_touch_editor_delete">
+		<text>Supprimer</text>
+	</string>
+	<string id="ui_touch_editor_stick">
+		<text>Afficher le joystick uniquement au toucher</text>
+	</string>
+	<string id="ui_touch_editor_hint_stick">
+		<text>Joystick : taille et opacité se règlent avec les curseurs</text>
+	</string>
+	<string id="ui_touch_editor_reset_ask">
+		<text>Rétablir la disposition des boutons par défaut ?</text>
+	</string>
+	<string id="ui_touch_editor_done">
+		<text>Terminé</text>
+	</string>
+	<string id="ui_mm_aim_assist">
+		<text>Aide à la visée</text>
+	</string>
+	<string id="st_aim_assist_off">
+		<text>Désactivée</text>
+	</string>
+	<string id="st_aim_assist_weak">
+		<text>Faible</text>
+	</string>
+	<string id="st_aim_assist_medium">
+		<text>Moyenne</text>
+	</string>
+	<string id="st_aim_assist_strong">
+		<text>Forte</text>
+	</string>
+	<string id="ui_mm_show_fps">
+		<text>Compteur FPS</text>
+	</string>
+	<!-- Credits: Clear Sky resources have no translation for this string. -->
+	<string id="st_game_world">
+		<text>GSC Game World</text>
+	</string>
+	<string id="ui_mm_mods">
+		<text>Mods</text>
+	</string>
+	<string id="ui_mm_mods_access">
+		<text>Les mods s'installent comme sur PC : un dossier "STALKER Clear Sky" dans la mémoire de l'appareil, avec gamedata et les autres dossiers du jeu. Pour cela, le jeu doit accéder à tous les fichiers -- autorisez-le sur l'écran suivant. Les mods seront activés après le redémarrage du jeu.</text>
+	</string>
+	<string id="ui_mm_mods_restart">
+		<text>Mods activés. Redémarrez le jeu pour appliquer.</text>
+	</string>
+	<string id="ui_mm_mods_off">
+		<text>Mods désactivés. Redémarrez le jeu pour appliquer.</text>
+	</string>
+	<string id="ui_mm_god">
+		<text>Lord of the Zone</text>
+	</string>
+	<string id="ui_mm_quit2windows">
+		<text>Quitter le jeu</text>
+	</string>
+	<string id="ui_mm_quit_windows_message">
+		<text>Voulez-vous vraiment quitter le jeu ?</text>
+	</string>
+	<string id="ui_mm_fc">
+		<text>Faction Commander</text>
+	</string>
+	<string id="ui_st_quick_slot_1">
+		<text>emplacement rapide 1</text>
+	</string>
+	<string id="ui_st_quick_slot_2">
+		<text>emplacement rapide 2</text>
+	</string>
+	<string id="ui_st_quick_slot_3">
+		<text>emplacement rapide 3</text>
+	</string>
+	<string id="ui_st_quick_slot_4">
+		<text>emplacement rapide 4</text>
+	</string>
+	<string id="ui_st_item_info">
+		<text>informations</text>
+	</string>
+	<string id="ui_mm_touch_aim_latch">
+		<text>Visée maintenue</text>
+	</string>
+	<string id="ui_mm_touch_throw_latch">
+		<text>Élan de lancer maintenu</text>
+	</string>
+	<string id="ui_mm_touch_msg_at_map">
+		<text>Flux de messages près de la minicarte</text>
+	</string>
+	<string id="st_press_touch_continue">
+		<text>Touchez pour continuer</text>
+	</string>
+	<string id="ui_touch_btn_custom">
+		<text>Touche perso</text>
+	</string>
+	<string id="ui_touch_editor_key">
+		<text>Choisir la touche</text>
+	</string>
+	<string id="ui_mm_touch_sens">
+		<text>Sensibilité</text>
+	</string>
+	<string id="ui_touch_btn_artefact">
+		<text>Artefact</text>
+	</string>
+	<string id="ui_touch_btn_pause">
+		<text>Pause</text>
+	</string>
+	<string id="ui_touch_btn_exit">
+		<text>Quitter</text>
+	</string>
+	<string id="ui_touch_btn_console">
+		<text>Console</text>
+	</string>
+	<string id="ui_touch_btn_load">
+		<text>Charger</text>
+	</string>
+	<string id="ui_touch_btn_view1">
+		<text>Vue 1re personne</text>
+	</string>
+	<string id="ui_touch_btn_view2">
+		<text>Vue 2e personne</text>
+	</string>
+	<string id="ui_touch_btn_view3">
+		<text>Vue 3e personne</text>
+	</string>
+	<string id="ui_mm_hud_up">
+		<text>Position de l'interface (santé, munitions, etc.) dans le coin supérieur droit</text>
+	</string>
+	<string id="ui_mm_npc_grenades">
+		<text>Les PNJ lancent des grenades</text>
+	</string>
+	<string id="ui_mm_autosave">
+		<text>Sauv. auto</text>
+	</string>
+	<string id="ui_mm_autosave_min">
+		<text>min</text>
+	</string>
+	<string id="ui_touch_editor_fire_auto">
+		<text>Tir automatique sur les armes sans mode automatique</text>
+	</string>
+	<string id="ui_mm_text_big">
+		<text>Texte agrandi</text>
+	</string>
+	<string id="ui_mm_hide_quickbar">
+		<text>Masquer la barre d'accès rapide en bas à gauche</text>
+	</string>
+	<string id="ui_mm_show_cursor">
+		<text>Afficher le curseur de l'ordinateur au toucher</text>
+	</string>
+	<string id="renderer_vk_lite">
+		<text>Pour appareils peu puissants</text>
+	</string>
+	<string id="renderer_vk_lite2">
+		<text>Pour appareils très peu puissants</text>
+	</string>
+	<string id="renderer_vk_r1">
+		<text>Éclairage statique</text>
+	</string>
+	<string id="renderer_vk_r2a">
+		<text>Éclairage dynamique des objets</text>
+	</string>
+	<string id="renderer_vk">
+		<text>Éclairage dynamique complet</text>
+	</string>
+	<string id="renderer_vk3">
+		<text>Éclairage dynamique complet amélioré v1</text>
+	</string>
+	<string id="renderer_vk_r3">
+		<text>Éclairage dynamique complet amélioré v2</text>
+	</string>
+	<string id="renderer_vk_r4">
+		<text>Éclairage dynamique complet amélioré v3</text>
+	</string>
+	<string id="ui_mm_updates">
+		<text>Mises à jour</text>
+	</string>
+	<string id="ui_mm_text_lang">
+		<text>Langue du texte</text>
+	</string>
+	<string id="ui_mm_voice_lang">
+		<text>Langue des voix</text>
+	</string>
+	<string id="ui_mm_lang_restart">
+		<text>La langue changera après le redémarrage du jeu.</text>
+	</string>
+	<string id="ui_lang_rus">
+		<text>Russe</text>
+	</string>
+	<string id="ui_lang_eng">
+		<text>Anglais</text>
+	</string>
+	<string id="ui_lang_fra">
+		<text>Français</text>
+	</string>
+	<string id="ui_lang_ger">
+		<text>Allemand</text>
+	</string>
+	<string id="ui_lang_ita">
+		<text>Italien</text>
+	</string>
+	<string id="ui_lang_spa">
+		<text>Espagnol</text>
+	</string>
+	<string id="ui_lang_ukr">
+		<text>Ukrainien</text>
+	</string>
+	<string id="ui_lang_pol">
+		<text>Polonais</text>
+	</string>
+	<string id="ui_lang_cze">
+		<text>Tchèque</text>
+	</string>
+	<string id="ui_mm_fov">
+		<text>Champ de vision du HUD</text>
+	</string>
+	<string id="ui_mm_fov_75">
+		<text>Régler (FOV 75)</text>
+	</string>
+	<string id="ui_mm_fov_90">
+		<text>Régler (FOV 90)</text>
+	</string>
+	<string id="ui_mm_fov_default">
+		<text>Par défaut (FOV)</text>
+	</string>
+	<string id="ui_touch_add_title">
+		<text>Ajouter un bouton</text>
+	</string>
+	<string id="ui_touch_btn_fire">
+		<text>Feu</text>
+	</string>
+	<string id="ui_touch_btn_jump">
+		<text>Saut</text>
+	</string>
+	<string id="ui_touch_btn_crouch">
+		<text>S'accroupir</text>
+	</string>
+	<string id="ui_touch_btn_inventory">
+		<text>Inventaire</text>
+	</string>
+	<string id="ui_touch_btn_lean_left">
+		<text>Pencher à gauche</text>
+	</string>
+	<string id="ui_touch_btn_lean_right">
+		<text>Pencher à droite</text>
+	</string>
+	<string id="ui_touch_btn_aim">
+		<text>Viser</text>
+	</string>
+	<string id="ui_touch_btn_gear">
+		<text>Équipement</text>
+	</string>
+	<string id="ui_touch_btn_torch">
+		<text>Lampe</text>
+	</string>
+	<string id="ui_touch_btn_night_vision">
+		<text>Vision nocturne</text>
+	</string>
+	<string id="ui_touch_btn_ammo_type">
+		<text>Type de munitions</text>
+	</string>
+	<string id="ui_touch_btn_fire_mode">
+		<text>Mode de tir</text>
+	</string>
+	<string id="ui_touch_btn_launcher">
+		<text>Lance-grenades</text>
+	</string>
+	<string id="ui_touch_btn_drop">
+		<text>Jeter</text>
+	</string>
+	<string id="ui_touch_btn_use">
+		<text>Utiliser</text>
+	</string>
+	<string id="ui_touch_btn_engine">
+		<text>Démarrer le moteur</text>
+	</string>
+	<string id="ui_touch_btn_gear_up">
+		<text>Rapport supérieur</text>
+	</string>
+	<string id="ui_touch_btn_gear_down">
+		<text>Rapport inférieur</text>
+	</string>
+	<string id="ui_touch_btn_camera">
+		<text>Caméra</text>
+	</string>
+	<string id="ui_touch_btn_pda">
+		<text>PDA</text>
+	</string>
+	<string id="ui_touch_btn_reload">
+		<text>Recharger</text>
+	</string>
+	<string id="ui_touch_btn_tasks">
+		<text>Description de la tâche</text>
+	</string>
+	<string id="ui_touch_btn_next_slot">
+		<text>Arme du slot suivant</text>
+	</string>
+	<string id="ui_touch_btn_prev_slot">
+		<text>Arme du slot précédent</text>
+	</string>
+	<string id="ui_touch_btn_fire_mode_next">
+		<text>Mode de tir suivant</text>
+	</string>
+	<string id="ui_touch_btn_fire_mode_prev">
+		<text>Mode de tir précédent</text>
+	</string>
+	<string id="ui_touch_btn_screenshot">
+		<text>Capture d'écran</text>
+	</string>
+	<string id="ui_touch_btn_quick_save">
+		<text>Sauvegarde rapide</text>
+	</string>
+	<string id="ui_touch_btn_chat">
+		<text>Chat</text>
+	</string>
+	<string id="ui_touch_btn_chat_team">
+		<text>Chat d'équipe</text>
+	</string>
+	<string id="ui_touch_btn_buy">
+		<text>Acheter</text>
+	</string>
+	<string id="ui_st_net_fail_no_answer">
+		<text>Le serveur ne répond pas. Il est éteint, surchargé ou inaccessible depuis votre réseau. Choisissez un autre serveur ou actualisez la liste.</text>
+	</string>
+	<string id="ui_st_net_fail_version">
+		<text>Le serveur utilise une autre version du jeu, impossible de le rejoindre. Choisissez un serveur en version 1.5.10.</text>
+	</string>
+	<string id="ui_st_net_fail_files">
+		<text>Le serveur a vérifié les fichiers du jeu et a refusé : ses fichiers sont différents (mods ou autre version). Choisissez un autre serveur.</text>
+	</string>
+	<string id="ui_st_net_fail_timeout">
+		<text>Le serveur a accepté la connexion mais n’a pas répondu à l’entrée. Il est peut-être surchargé ou change de carte. Réessayez dans une minute.</text>
+	</string>
+	<string id="ui_st_net_fail_full">
+		<text>Le serveur est plein. Réessayez plus tard ou choisissez un autre serveur.</text>
+	</string>
+	<string id="ui_st_net_fail_password">
+		<text>Mot de passe du serveur incorrect. Demandez-le au propriétaire du serveur.</text>
+	</string>
+	<string id="ui_st_net_fail_cdkey">
+		<text>Le serveur a refusé la clé CD. Ces serveurs exigent une clé du jeu original : saisissez-la dans le champ « CD-key » ou choisissez un autre serveur.</text>
+	</string>
+	<string id="ui_st_net_fail_protocol">
+		<text>Le serveur a envoyé des données que cette version du jeu ne comprend pas encore (le protocole réseau du jeu original diffère). La connexion a été fermée pour éviter un plantage. Choisissez un autre serveur.</text>
+	</string>
+	<string id="ui_st_net_fail_generic">
+		<text>Impossible de se connecter au serveur. Vérifiez votre connexion Internet et choisissez un autre serveur.</text>
+	</string>
+	<string id="ui_touch_btn_radio2">
+		<text>Radio 2</text>
+	</string>
+	<string id="ui_touch_btn_vote_yes">
+		<text>Voter pour</text>
+	</string>
+	<string id="ui_touch_btn_vote_no">
+		<text>Voter contre</text>
+	</string>
+	<string id="ui_touch_btn_admin">
+		<text>Menu admin</text>
+	</string>
+	<string id="ui_touch_btn_scores">
+		<text>Tableau des scores</text>
+	</string>
+	<string id="ui_touch_btn_skin">
+		<text>Choix de la tenue</text>
+	</string>
+	<string id="ui_touch_btn_team">
+		<text>Choix de l'équipe</text>
+	</string>
+	<string id="ui_touch_btn_vote">
+		<text>Vote</text>
+	</string>
+	<string id="ui_touch_btn_radio">
+		<text>Radio</text>
+	</string>
+	<string id="ui_touch_btn_attack">
+		<text>Ordonner l'attaque</text>
+	</string>
+	<string id="ui_st_move_all">
+		<text>tout déplacer</text>
+	</string>
+	<string id="ui_touch_editor_file_save">
+		<text>Enregistrer la disposition</text>
+	</string>
+	<string id="ui_touch_editor_file_load">
+		<text>Charger la disposition</text>
+	</string>
+	<string id="ui_mm_text_dialog_big">
+		<text>Texte agrandi dans les dialogues</text>
+	</string>
+	<string id="ui_touch_btn_medkit">
+		<text>Trousse de soins</text>
+	</string>
+	<string id="ui_touch_btn_bandage">
+		<text>Bandage</text>
+	</string>
+	<string id="ui_touch_btn_antirad">
+		<text>Antirad</text>
+	</string>
+	<string id="ui_touch_btn_food">
+		<text>Nourriture</text>
+	</string>
+	<string id="ui_mm_grass_shadow">
+		<text>Ombres de l’herbe</text>
+	</string>
+	<string id="ui_mm_fog">
+		<text>Brouillard</text>
+	</string>
+	<string id="ui_mm_intro">
+		<text>Intro au démarrage</text>
+	</string>
+	<string id="ui_mm_touch_gyro">
+		<text>Gyroscope</text>
+	</string>
+	<string id="ui_mobile_welcome_text">
+		<text>Bienvenue dans le test ouvert de Mobile S.T.A.L.K.E.R !\nLe jeu est en bêta, des erreurs sont possibles : signalez-les via « Envoyer les journaux » (Options - Jeu). Nouveautés - sur la chaîne Telegram du développeur :</text>
+	</string>
+	<string id="ui_mobile_welcome_link">
+		<text>t.me/mobile_stalker</text>
+	</string>
+	<string id="ui_mobile_dont_show">
+		<text>Ne plus afficher</text>
+	</string>
+	<string id="ui_mobile_btn_telegram">
+		<text>Telegram</text>
+	</string>
+	<string id="ui_mobile_btn_site">
+		<text>Notre site</text>
+	</string>
+	<string id="ui_mobile_btn_ok">
+		<text>OK</text>
+	</string>
+	<string id="ui_mm_delete_mods">
+		<text>Supprimer les mods</text>
+	</string>
+	<string id="ui_modinst_choose">
+		<text>Comment installer le mod ? Choisissez une archive (zip, 7z, rar) ou un dossier de mod.</text>
+	</string>
+	<string id="ui_modinst_btn_archive">
+		<text>Archive</text>
+	</string>
+	<string id="ui_modinst_btn_folder">
+		<text>Dossier</text>
+	</string>
+	<string id="ui_modinst_btn_cancel">
+		<text>Annuler</text>
+	</string>
+	<string id="ui_modinst_btn_replace">
+		<text>Remplacer</text>
+	</string>
+	<string id="ui_modinst_btn_ok">
+		<text>OK</text>
+	</string>
+	<string id="ui_modinst_pick">
+		<text>Choisissez le mod dans la fenêtre système…</text>
+	</string>
+	<string id="ui_modinst_reading">
+		<text>Lecture de l'archive…</text>
+	</string>
+	<string id="ui_modinst_scanning">
+		<text>Vérification des fichiers et des conflits…</text>
+	</string>
+	<string id="ui_modinst_conflict">
+		<text>Conflit de fichiers. Le dossier des mods contient déjà d'autres versions. Fichiers en conflit :</text>
+	</string>
+	<string id="ui_modinst_installing">
+		<text>Installation du mod…</text>
+	</string>
+	<string id="ui_modinst_finishing">
+		<text>Ne fermez pas le jeu ! C'est l'étape finale, elle peut être longue. Sinon le mod sera mal installé.</text>
+	</string>
+	<string id="ui_modinst_counting">
+		<text>Comptage des fichiers…</text>
+	</string>
+	<string id="ui_modinst_done">
+		<text>Mod installé. Fichiers :</text>
+	</string>
+	<string id="ui_modinst_archives">
+		<text>archives du jeu</text>
+	</string>
+	<string id="ui_modinst_restart_del">
+		<text>Redémarrez le jeu pour appliquer les changements.</text>
+	</string>
+	<string id="ui_modinst_restart">
+		<text>Redémarrez le jeu pour activer le mod.</text>
+	</string>
+	<string id="ui_modinst_note_bin">
+		<text>Le dossier bin a été ignoré : programme Windows.</text>
+	</string>
+	<string id="ui_modinst_note_variants">
+		<text>Plusieurs variantes de gamedata : la première par nom a été installée.</text>
+	</string>
+	<string id="ui_modinst_err_noaccess">
+		<text>Pas d'accès au stockage. Activez les mods et accordez l'accès.</text>
+	</string>
+	<string id="ui_modinst_err_notarchive">
+		<text>Ce n'est pas une archive zip, 7z ou rar.</text>
+	</string>
+	<string id="ui_modinst_err_nodata">
+		<text>Aucune donnée de mod (gamedata, configs, scripts...).</text>
+	</string>
+	<string id="ui_modinst_err_sevenzip">
+		<text>Impossible de lancer le décompresseur.</text>
+	</string>
+	<string id="ui_modinst_err_open">
+		<text>Impossible d'ouvrir le fichier.</text>
+	</string>
+	<string id="ui_modinst_err_fail">
+		<text>Erreur d'installation :</text>
+	</string>
+	<string id="ui_modinst_delete_warn">
+		<text>Tous les mods seront supprimés : dossier gamedata, archives et dossiers de mods. Journaux, captures, sauvegardes, cache de shaders et réglages restent. Continuer ?</text>
+	</string>
+	<string id="ui_modinst_deleting">
+		<text>Suppression des mods…</text>
+	</string>
+	<string id="ui_modinst_deleted">
+		<text>Mods supprimés. Fichiers :</text>
+	</string>
+	<string id="ui_mm_install_mod">
+		<text>Installer un mod</text>
+	</string>
+	<string id="ui_mm_send_logs">
+		<text>Envoyer les journaux</text>
+	</string>
+	<string id="ui_mobile_logs_text">
+		<text>Une erreur, un bug graphique ou un plantage ? Envoyez les journaux au développeur sur Telegram via l'ID @NXVVision, avec une description du problème et si possible une photo ou une vidéo. La correction sortira plus vite.</text>
+	</string>
+	<string id="ui_mobile_btn_send">
+		<text>Envoyer</text>
+	</string>
+	<string id="ui_mobile_btn_cancel">
+		<text>Annuler</text>
+	</string>
+	<string id="binoc_tutorial_touch">
+		<text>Pour utiliser les jumelles, sélectionnez-les dans la roue d'équipement et appuyez sur $$TOUCH_BINOCULARS$$ pour zoomer.</text>
+	</string>
+	<string id="st_thanks_creator">
+		<text>Créateur de Mobile S.T.A.L.K.E.R.</text>
+	</string>
+	<string id="st_thanks_beta">
+		<text>Remerciements particuliers aux testeurs de la bêta fermée de Mobile S.T.A.L.K.E.R.</text>
+	</string>
+	<string id="ui_mm_check_updates">
+		<text>Mises à jour</text>
+	</string>
+	<string id="ui_touch_btn_low_crouch">
+		<text>Accroupi bas</text>
+	</string>
+	<string id="ui_mm_touch_gyro_inv_x">
+		<text>Inverser l'axe X du gyroscope</text>
+	</string>
+	<string id="ui_mm_touch_gyro_inv_y">
+		<text>Inverser l'axe Y du gyroscope</text>
+	</string>
+	<string id="ui_mm_touch_hide_cutout">
+		<text>Masquer la encoche de la caméra frontale</text>
+	</string>
+	<string id="st_thanks_beta_1">
+		<text>Remerciements particuliers</text>
+	</string>
+	<string id="st_thanks_beta_2">
+		<text>aux testeurs de la bêta fermée de Mobile S.T.A.L.K.E.R.</text>
+	</string>
+	<string id="st_thanks_engine">
+		<text>Moteur de jeu</text>
+	</string>
+	<string id="st_thanks_openxray_team">
+		<text>L'équipe OpenXRay et les contributeurs</text>
+	</string>
+	<string id="ui_mm_touch_gyro_sens">
+		<text>Sensibilité du gyroscope</text>
+	</string>
+	<string id="ui_touch_editor_fire_nolook">
+		<text>Ne pas bouger la caméra à l'appui</text>
+	</string>
+	<string id="ui_touch_editor_crouch_hold">
+		<text>Appui: mi-accroupi, maintien: accroupi</text>
+	</string>
+	<string id="ui_mobile_restart_text">
+		<text>Ce réglage s'appliquera après le redémarrage du jeu. Fermez complètement le jeu et relancez-le.</text>
+	</string>
+	<string id="ui_touch_btn_sprint">
+		<text>Sprint</text>
+	</string>
+	<string id="ui_touch_btn_zoom_in">
+		<text>Zoomer</text>
+	</string>
+	<string id="ui_touch_btn_zoom_out">
+		<text>Dézoomer</text>
+	</string>
+	<string id="st_pad_icons_auto">
+		<text>Selon la manette</text>
+	</string>
+	<string id="st_pad_icons_xbox">
+		<text>Xbox</text>
+	</string>
+	<string id="st_pad_icons_ps4">
+		<text>PlayStation 4</text>
+	</string>
+	<string id="st_pad_icons_ps5">
+		<text>PlayStation 5</text>
+	</string>
+	<string id="st_pad_icons_switch">
+		<text>Nintendo Switch</text>
+	</string>
+	<string id="st_pad_preset_classic">
+		<text>Classique</text>
+	</string>
+	<string id="st_pad_preset_codlike">
+		<text>Style Call of Duty</text>
+	</string>
+	<string id="st_pad_act_wheel_menu">
+		<text>Roue d'équipement (maintenir)</text>
+	</string>
+	<string id="st_pad_leg_select">
+		<text>Sélectionner</text>
+	</string>
+	<string id="st_pad_leg_back">
+		<text>Retour</text>
+	</string>
+	<string id="st_pad_leg_move">
+		<text>Naviguer</text>
+	</string>
+	<string id="st_pad_leg_use">
+		<text>Utiliser</text>
+	</string>
+	<string id="st_pad_leg_actions">
+		<text>Actions</text>
+	</string>
+	<string id="st_pad_leg_cursor">
+		<text>Curseur</text>
+	</string>
+	<string id="st_pad_leg_tabs">
+		<text>Onglets</text>
+	</string>
+	<string id="st_pad_leg_zoom">
+		<text>Zoom</text>
+	</string>
+	<string id="st_pad_leg_answer">
+		<text>Répondre</text>
+	</string>
+	<string id="st_pad_leg_trade">
+		<text>Commerce</text>
+	</string>
+	<string id="st_pad_leg_exit">
+		<text>Quitter</text>
+	</string>
+	<string id="st_pad_leg_take_all">
+		<text>Tout prendre</text>
+	</string>
+	<string id="st_pad_leg_ok">
+		<text>OK</text>
+	</string>
+	<string id="st_pad_leg_cancel">
+		<text>Annuler</text>
+	</string>
+	<string id="st_pad_act_quick_use_1">
+		<text>Emplacement rapide 1</text>
+	</string>
+	<string id="st_pad_act_quick_use_2">
+		<text>Emplacement rapide 2</text>
+	</string>
+	<string id="st_pad_act_quick_use_3">
+		<text>Emplacement rapide 3</text>
+	</string>
+	<string id="st_pad_act_quick_use_4">
+		<text>Emplacement rapide 4</text>
+	</string>
+	<string id="st_pad_act_ui_accept">
+		<text>Sélectionner</text>
+	</string>
+	<string id="st_pad_act_ui_back">
+		<text>Retour</text>
+	</string>
+	<string id="st_pad_act_ui_action_1">
+		<text>Actions sur l'objet</text>
+	</string>
+	<string id="st_pad_act_ui_action_2">
+		<text>Action supplémentaire</text>
+	</string>
+	<string id="st_pad_act_ui_tab_prev">
+		<text>Onglet précédent</text>
+	</string>
+	<string id="st_pad_act_ui_tab_next">
+		<text>Onglet suivant</text>
+	</string>
+	<string id="st_pad_act_ui_move_up">
+		<text>Menu : haut</text>
+	</string>
+	<string id="st_pad_act_ui_move_down">
+		<text>Menu : bas</text>
+	</string>
+	<string id="st_pad_act_ui_move_left">
+		<text>Menu : gauche</text>
+	</string>
+	<string id="st_pad_act_ui_move_right">
+		<text>Menu : droite</text>
+	</string>
+	<string id="st_pad_act_talk_switch_to_trade">
+		<text>Dialogue : commerce</text>
+	</string>
+	<string id="st_pad_act_pda_map_zoom_in">
+		<text>Carte : zoom avant</text>
+	</string>
+	<string id="st_pad_act_pda_map_zoom_out">
+		<text>Carte : zoom arrière</text>
+	</string>
+	<string id="st_pad_act_pda_map_show_actor">
+		<text>Carte : ma position</text>
+	</string>
+	<string id="st_pad_act_pda_filter_toggle">
+		<text>PDA : filtre</text>
+	</string>
+	<string id="st_pad_act_quit">
+		<text>Menu principal</text>
+	</string>
+	<string id="ui_mobile_btn_support">
+		<text>Soutenir l'auteur</text>
+	</string>
+	<string id="ui_mobile_crash_text">
+		<text>Un plantage a été détecté avant le démarrage du jeu, dans le menu principal ou dans le menu pause. Le bouton « Mods » a été désactivé automatiquement. Si le jeu démarre normalement, réactivez les mods dans Options, onglet Jeu. Si le plantage se répète, supprimez les mods avec le bouton « Supprimer les mods ».</text>
+	</string>
+	<string id="st_thanks_support_2">
+		<text>à ceux qui ont soutenu Mobile S.T.A.L.K.E.R.</text>
+	</string>
+	<string id="ui_touch_editor_aim_nolook">
+		<text>Ne pas bouger la caméra à l'appui</text>
+	</string>
+	<string id="ui_mm_pad_options">
+		<text>Options de la manette</text>
+	</string>
+	<string id="ui_mm_pad_setup">
+		<text>Manette</text>
+	</string>
+	<string id="ui_mm_pad_none">
+		<text>Aucune manette connectée</text>
+	</string>
+	<string id="ui_mm_pad_connected">
+		<text>Manette connectée</text>
+	</string>
+	<string id="ui_mm_pad_icons">
+		<text>Icônes des boutons</text>
+	</string>
+	<string id="ui_mm_pad_preset">
+		<text>Disposition</text>
+	</string>
+	<string id="ui_mm_pad_sens_x">
+		<text>Sensibilité horizontale</text>
+	</string>
+	<string id="ui_mm_pad_sens_y">
+		<text>Sensibilité verticale</text>
+	</string>
+	<string id="ui_mm_pad_ads">
+		<text>En visant</text>
+	</string>
+	<string id="ui_mm_pad_scope">
+		<text>Dans une lunette</text>
+	</string>
+	<string id="ui_mm_pad_shoot">
+		<text>En tirant</text>
+	</string>
+	<string id="ui_mm_pad_invert">
+		<text>Inverser l'axe vertical</text>
+	</string>
+	<string id="ui_mm_pad_binds">
+		<text>Affectation des boutons</text>
+	</string>
+	<string id="ui_mm_pad_scheme">
+		<text>Schéma des commandes</text>
+	</string>
+	<string id="ui_mm_pad_press">
+		<text>Appuyez sur un bouton de la manette. Pour une combinaison, maintenez LB ou LT</text>
+	</string>
+	<string id="ui_mm_pad_reset">
+		<text>Par défaut</text>
+	</string>
+	<string id="ui_mm_pad_clear">
+		<text>Effacer</text>
+	</string>
+	<string id="ui_mm_pad_back">
+		<text>Retour</text>
+	</string>
+	<string id="ui_mm_pad_primary">
+		<text>Principal</text>
+	</string>
+	<string id="ui_mm_pad_secondary">
+		<text>Secondaire</text>
+	</string>
+	<string id="ui_mm_pad_group_game">
+		<text>En jeu</text>
+	</string>
+	<string id="ui_mm_pad_group_menu">
+		<text>Dans les menus et le PDA</text>
+	</string>
+	<string id="ui_mm_pad_page_normal">
+		<text>Par défaut</text>
+	</string>
+	<string id="ui_mm_pad_page_aiming">
+		<text>En maintenant la visée</text>
+	</string>
+	<string id="ui_mm_pad_page_wheel">
+		<text>En maintenant LB</text>
+	</string>
+	<string id="ui_mm_pad_page_menu">
+		<text>Dans les menus</text>
+	</string>
+	<string id="ui_mm_pad_move">
+		<text>Déplacement</text>
+	</string>
+	<string id="ui_mm_pad_look">
+		<text>Regard</text>
+	</string>
+	<string id="ui_mm_pad_hold_more">
+		<text>Maintenir : autres actions</text>
+	</string>
+	<string id="ui_mm_pad_strafe">
+		<text>Pas de côté</text>
+	</string>
+	<string id="ui_mm_pad_ui_scroll">
+		<text>Défilement</text>
+	</string>
+	<string id="ui_mm_pad_ui_move">
+		<text>Curseur et défilement</text>
+	</string>
+	<string id="st_pad_xbox1_controller_a">
+		<text>A</text>
+	</string>
+	<string id="st_pad_xbox1_controller_b">
+		<text>B</text>
+	</string>
+	<string id="st_pad_xbox1_controller_x">
+		<text>X</text>
+	</string>
+	<string id="st_pad_xbox1_controller_y">
+		<text>Y</text>
+	</string>
+	<string id="st_pad_xbox1_controller_lb">
+		<text>LB</text>
+	</string>
+	<string id="st_pad_xbox1_controller_rb">
+		<text>RB</text>
+	</string>
+	<string id="st_pad_xbox1_controller_lt">
+		<text>LT</text>
+	</string>
+	<string id="st_pad_xbox1_controller_rt">
+		<text>RT</text>
+	</string>
+	<string id="st_pad_xbox1_controller_lsclick">
+		<text>LS</text>
+	</string>
+	<string id="st_pad_xbox1_controller_rsclick">
+		<text>RS</text>
+	</string>
+	<string id="st_pad_xbox1_controller_lmenu">
+		<text>View</text>
+	</string>
+	<string id="st_pad_xbox1_controller_rmenu">
+		<text>Menu</text>
+	</string>
+	<string id="st_pad_xbox1_controller_tpad">
+		<text>View</text>
+	</string>
+	<string id="st_pad_xbox1_controller_dpadu">
+		<text>D-pad up</text>
+	</string>
+	<string id="st_pad_xbox1_controller_dpadd">
+		<text>D-pad down</text>
+	</string>
+	<string id="st_pad_xbox1_controller_dpadl">
+		<text>D-pad left</text>
+	</string>
+	<string id="st_pad_xbox1_controller_dpadr">
+		<text>D-pad right</text>
+	</string>
+	<string id="st_pad_ps4_controller_a">
+		<text>Cross</text>
+	</string>
+	<string id="st_pad_ps4_controller_b">
+		<text>Circle</text>
+	</string>
+	<string id="st_pad_ps4_controller_x">
+		<text>Square</text>
+	</string>
+	<string id="st_pad_ps4_controller_y">
+		<text>Triangle</text>
+	</string>
+	<string id="st_pad_ps4_controller_lb">
+		<text>L1</text>
+	</string>
+	<string id="st_pad_ps4_controller_rb">
+		<text>R1</text>
+	</string>
+	<string id="st_pad_ps4_controller_lt">
+		<text>L2</text>
+	</string>
+	<string id="st_pad_ps4_controller_rt">
+		<text>R2</text>
+	</string>
+	<string id="st_pad_ps4_controller_lsclick">
+		<text>L3</text>
+	</string>
+	<string id="st_pad_ps4_controller_rsclick">
+		<text>R3</text>
+	</string>
+	<string id="st_pad_ps4_controller_lmenu">
+		<text>Share</text>
+	</string>
+	<string id="st_pad_ps4_controller_rmenu">
+		<text>Options</text>
+	</string>
+	<string id="st_pad_ps4_controller_tpad">
+		<text>Touchpad</text>
+	</string>
+	<string id="st_pad_ps4_controller_dpadu">
+		<text>D-pad up</text>
+	</string>
+	<string id="st_pad_ps4_controller_dpadd">
+		<text>D-pad down</text>
+	</string>
+	<string id="st_pad_ps4_controller_dpadl">
+		<text>D-pad left</text>
+	</string>
+	<string id="st_pad_ps4_controller_dpadr">
+		<text>D-pad right</text>
+	</string>
+	<string id="st_pad_ps5_controller_a">
+		<text>Cross</text>
+	</string>
+	<string id="st_pad_ps5_controller_b">
+		<text>Circle</text>
+	</string>
+	<string id="st_pad_ps5_controller_x">
+		<text>Square</text>
+	</string>
+	<string id="st_pad_ps5_controller_y">
+		<text>Triangle</text>
+	</string>
+	<string id="st_pad_ps5_controller_lb">
+		<text>L1</text>
+	</string>
+	<string id="st_pad_ps5_controller_rb">
+		<text>R1</text>
+	</string>
+	<string id="st_pad_ps5_controller_lt">
+		<text>L2</text>
+	</string>
+	<string id="st_pad_ps5_controller_rt">
+		<text>R2</text>
+	</string>
+	<string id="st_pad_ps5_controller_lsclick">
+		<text>L3</text>
+	</string>
+	<string id="st_pad_ps5_controller_rsclick">
+		<text>R3</text>
+	</string>
+	<string id="st_pad_ps5_controller_lmenu">
+		<text>Create</text>
+	</string>
+	<string id="st_pad_ps5_controller_rmenu">
+		<text>Options</text>
+	</string>
+	<string id="st_pad_ps5_controller_tpad">
+		<text>Touchpad</text>
+	</string>
+	<string id="st_pad_ps5_controller_dpadu">
+		<text>D-pad up</text>
+	</string>
+	<string id="st_pad_ps5_controller_dpadd">
+		<text>D-pad down</text>
+	</string>
+	<string id="st_pad_ps5_controller_dpadl">
+		<text>D-pad left</text>
+	</string>
+	<string id="st_pad_ps5_controller_dpadr">
+		<text>D-pad right</text>
+	</string>
+	<string id="st_pad_switch_controller_a">
+		<text>B</text>
+	</string>
+	<string id="st_pad_switch_controller_b">
+		<text>A</text>
+	</string>
+	<string id="st_pad_switch_controller_x">
+		<text>Y</text>
+	</string>
+	<string id="st_pad_switch_controller_y">
+		<text>X</text>
+	</string>
+	<string id="st_pad_switch_controller_lb">
+		<text>L</text>
+	</string>
+	<string id="st_pad_switch_controller_rb">
+		<text>R</text>
+	</string>
+	<string id="st_pad_switch_controller_lt">
+		<text>ZL</text>
+	</string>
+	<string id="st_pad_switch_controller_rt">
+		<text>ZR</text>
+	</string>
+	<string id="st_pad_switch_controller_lsclick">
+		<text>LS</text>
+	</string>
+	<string id="st_pad_switch_controller_rsclick">
+		<text>RS</text>
+	</string>
+	<string id="st_pad_switch_controller_lmenu">
+		<text>Minus</text>
+	</string>
+	<string id="st_pad_switch_controller_rmenu">
+		<text>Plus</text>
+	</string>
+	<string id="st_pad_switch_controller_tpad">
+		<text>Capture</text>
+	</string>
+	<string id="st_pad_switch_controller_dpadu">
+		<text>D-pad up</text>
+	</string>
+	<string id="st_pad_switch_controller_dpadd">
+		<text>D-pad down</text>
+	</string>
+	<string id="st_pad_switch_controller_dpadl">
+		<text>D-pad left</text>
+	</string>
+	<string id="st_pad_switch_controller_dpadr">
+		<text>D-pad right</text>
+	</string>
+	<string id="ui_touch_editor_show_menu">
+		<text>Afficher dans le menu principal</text>
+	</string>
+	<string id="ui_touch_editor_show_ui">
+		<text>Afficher dans l'interface</text>
+	</string>
+	<string id="ui_mm_hide_motion">
+		<text>Masquer le panneau d'état en bas à gauche</text>
+	</string>
+	<string id="crouch_tutorial_touch">
+		<text>Pour vous accroupir, appuyez sur $$TOUCH_CROUCH$$. Pour vous accroupir complètement, appuyez encore sur $$TOUCH_CROUCH$$ ou sur $$TOUCH_CROUCH_LOW$$.</text>
+	</string>
+	<string id="sprint_tutorial_touch">
+		<text>Parfois, le sprint peut vous sauver la vie. En marchant, faites glisser votre doigt vers le haut jusqu'à $$TOUCH_SPRINT$$. Pendant le sprint, le personnage court plus vite et saute plus loin, mais se fatigue plus vite et ne peut pas tirer.</text>
+	</string>
+	<string id="jump_tutorial_touch">
+		<text>Les sauts vous aident à franchir les petits obstacles. Pour sauter, appuyez sur $$TOUCH_JUMP$$.</text>
+	</string>
+	<string id="ui_touch_editor_stick_autorun">
+		<text>Course auto</text>
+	</string>
+	<string id="ui_touch_editor_use_always">
+		<text>Toujours afficher</text>
+	</string>
+	<string id="ui_touch_editor_lean_latch">
+		<text>Verrouiller l'inclinaison</text>
+	</string>
+	<string id="dead_character_use_or_drag_touch">
+		<text>Fouiller le corps\nTraîner le corps (Maintenir)</text>
+	</string>
+	<string id="ui_mm_vid_custom">
+		<text>Résolution personnalisée</text>
+	</string>
+	<string id="ui_mm_vid_custom_wh">
+		<text>Taille</text>
+	</string>
+	<string id="ui_mobile_update_new">
+		<text>Update available:</text>
+	</string>
+	<string id="ui_mobile_update_size">
+		<text>Size:</text>
+	</string>
+	<string id="ui_mobile_mb">
+		<text>MB</text>
+	</string>
+	<string id="ui_mobile_update_ask">
+		<text>Update now? The patch will be downloaded and installed over the current version; your saves stay.</text>
+	</string>
+	<string id="ui_mobile_btn_update">
+		<text>Update</text>
+	</string>
+	<string id="ui_mobile_btn_later">
+		<text>Later</text>
+	</string>
+	<string id="ui_mobile_btn_close">
+		<text>Close</text>
+	</string>
+	<string id="ui_mobile_update_down">
+		<text>Downloading the patch:</text>
+	</string>
+	<string id="ui_mobile_update_inst">
+		<text>Patch downloaded. Confirm the installation in the Android window.</text>
+	</string>
+	<string id="ui_mobile_update_err">
+		<text>Update failed:</text>
+	</string>
+	<string id="ui_mm_zone_master">
+		<text>Mod “Zone Master”</text>
+	</string>
+	<string id="ui_mm_zone_master_ask">
+		<text>The “Zone Master” modification is a cheat mod that lets you give yourself items, money, cars and much more. Using it can greatly change the game balance. Enable?</text>
+	</string>
+	<string id="ui_mm_zone_master_start">
+		<text>start point</text>
+	</string>
+	<string id="ui_mm_touch_button_style">
+		<text>Style des boutons</text>
+	</string>
+	<string id="ui_touch_style_standard">
+		<text>Standard</text>
+	</string>
+	<string id="ui_touch_style_duty_camo">
+		<text>Duty Camo</text>
+	</string>
+	<string id="ui_touch_style_freedom_camo">
+		<text>Freedom Camo</text>
+	</string>
+	<string id="ui_touch_style_monolith_camo">
+		<text>Monolith Camo</text>
+	</string>
+	<string id="ui_touch_style_mercenary_camo">
+		<text>Mercenary Camo</text>
+	</string>
+	<string id="ui_touch_style_military_camo">
+		<text>Military Camo</text>
+	</string>
+	<string id="ui_touch_style_clear_sky_camo">
+		<text>Clear Sky Camo</text>
+	</string>
+	<string id="ui_touch_style_minimalism">
+		<text>Minimalism</text>
+	</string>
+	<string id="ui_touch_style_ultraminimalism">
+		<text>Ultra-minimalism</text>
+	</string>
+	<string id="ui_touch_color_btn">
+		<text>Color…</text>
+	</string>
+	<string id="ui_touch_color_title">
+		<text>Button color</text>
+	</string>
+	<string id="ui_touch_color_hue">
+		<text>Hue</text>
+	</string>
+	<string id="ui_touch_color_sat">
+		<text>Saturation</text>
+	</string>
+	<string id="ui_touch_color_val">
+		<text>Brightness</text>
+	</string>
+	<string id="ui_touch_color_reset">
+		<text>Style color</text>
+	</string>
+	<string id="ui_touch_color_done">
+		<text>Done</text>
+	</string>
+	<string id="ui_touch_color_state_custom">
+		<text>Custom color</text>
+	</string>
+	<string id="ui_touch_color_state_default">
+		<text>Style's own colors</text>
+	</string>
+	<string id="ui_mobile_btn_retry">
+		<text>Réessayer</text>
+	</string>
+	<string id="ui_mobile_btn_continue">
+		<text>Reprendre</text>
+	</string>
+	<string id="ui_mobile_btn_dl_site">
+		<text>Télécharger depuis le site</text>
+	</string>
+	<string id="ui_mobile_btn_dl_tg">
+		<text>Télécharger depuis Telegram</text>
+	</string>
+	<string id="ui_mobile_update_paused">
+		<text>Le téléchargement s'est arrêté. Appuyez sur « Reprendre » pour continuer au même endroit.</text>
+	</string>
+	<string id="ui_mobile_update_nonet">
+		<text>La connexion Internet a été perdue. Vérifiez le réseau et appuyez sur « Réessayer » : le téléchargement reprendra au même endroit.</text>
+	</string>
+	<string id="ui_mobile_update_err_alt">
+		<text>Téléchargez la mise à jour manuellement depuis le site mobilestalker.ru ou la chaîne Telegram.</text>
+	</string>
+	<string id="ui_mobile_update_err_unreach">
+		<text>Impossible de joindre mobilestalker.ru. Vérifiez votre connexion Internet ou désactivez le VPN.</text>
+	</string>
+	<string id="ui_mobile_update_err_nonet">
+		<text>Pas de connexion Internet.</text>
+	</string>
+	<string id="ui_mobile_update_err_timeout">
+		<text>Le serveur met trop de temps à répondre.</text>
+	</string>
+	<string id="ui_mobile_update_err_ssl">
+		<text>Impossible d'établir une connexion sécurisée. Vérifiez la date et l'heure de l'appareil ou désactivez le VPN.</text>
+	</string>
+	<string id="ui_mobile_update_err_http404">
+		<text>Le fichier de mise à jour est introuvable sur le serveur.</text>
+	</string>
+	<string id="ui_mobile_update_err_http">
+		<text>Le serveur a renvoyé une erreur.</text>
+	</string>
+	<string id="ui_mobile_update_err_short">
+		<text>Le fichier n'a pas été téléchargé entièrement.</text>
+	</string>
+	<string id="ui_mobile_update_err_norange">
+		<text>Le serveur ne prend pas en charge la reprise du téléchargement.</text>
+	</string>
+	<string id="ui_mobile_update_err_space">
+		<text>Espace libre insuffisant sur l'appareil.</text>
+	</string>
+	<string id="ui_mobile_update_err_conflict">
+		<text>La mise à jour ne correspond pas au jeu installé (signature différente).</text>
+	</string>
+	<string id="ui_mobile_update_err_incompat">
+		<text>La mise à jour n'est pas compatible avec cet appareil.</text>
+	</string>
+	<string id="ui_mobile_update_err_aborted">
+		<text>L'installation a été annulée.</text>
+	</string>
+	<string id="ui_mobile_update_err_blocked">
+		<text>L'installation a été bloquée par le système.</text>
+	</string>
+	<string id="ui_mobile_update_err_invalid">
+		<text>Le fichier de mise à jour est endommagé.</text>
+	</string>
+	<string id="ui_mobile_update_err_io">
+		<text>Erreur lors du téléchargement.</text>
+	</string>
+	<string id="ui_mobile_update_err_unknown">
+		<text>Erreur inconnue.</text>
+	</string>
+	<string id="ui_mobile_update_err_space_more">
+		<text>Espace insuffisant, supplément nécessaire :</text>
+	</string>
+	<string id="ui_touch_btn_nobg">
+		<text>Sans fond</text>
+	</string>
+	<string id="ui_touch_btn_withbg">
+		<text>Avec fond</text>
+	</string>
+	<string id="ui_touch_editor_low_latch">
+		<text>Maintien après appui</text>
+	</string>
+</string_table>

@@ -1,0 +1,603 @@
+#include "stdafx.h"
+#include "FStaticRender_RenderTarget.h"
+
+#include "Layers/xrRender/blenders/Blender_Blur.h"
+#include "Layers/xrRender/blenders/Blender_Screen_GRAY.h"
+
+#include "xrEngine/IGame_Persistent.h"
+
+namespace xray::render::RENDER_NAMESPACE
+{
+
+CRenderTarget::CRenderTarget()
+    : im_noise_time(1.f / 100.0f),
+      param_noise_scale(1.f),
+      param_noise_fps(25.f),
+      param_color_base(color_rgba(127, 127, 127, 0)),
+      param_color_gray(color_rgba(85, 85, 85, 0))
+{
+    curWidth = Device.dwWidth;
+    curHeight = Device.dwHeight;
+
+    // Select mode to operate in
+#if defined(XR_PLATFORM_ANDROID)
+    // Суперсэмплинг на телефоне не берём: рендер и так в родном разрешении экрана (решение пользователя), а с ним
+    // (пресет «Максимальная» ставит r__supersample 2) меню рисовалось сломанным -- интерфейс ложился в увеличенную
+    // цель как в обычную (журнал бетатестера, Xiaomi 14, 19.10). Значение в консоли остаётся, рендер его не читает.
+    ps_r__Supersample_applied = -1;
+    // «Разрешение рендеринга» (vid_render_scale, 1-100 %, решение пользователя 21.10): мир -- в цель меньше
+    // экрана по каждой стороне, растягивает её итоговый проход; интерфейс рисуется после него, в полный размер.
+    const float scale = float(android_render_scale()) / 100.f;
+#else
+    const float amount = ps_r__Supersample ? float(ps_r__Supersample) : 1;
+    ps_r__Supersample_applied = ps_r__Supersample;
+    const float scale = _sqrt(amount);
+#endif
+#if defined(USE_VK)
+    // 2048 -- предел текстур DX9-видеочипов времён r1. Мобильный рендер рисует
+    // в родном разрешении экрана (решение пользователя), предел -- как у Vulkan.
+    constexpr int max_rt_size = 16384;
+#else
+    constexpr int max_rt_size = 2048;
+#endif
+    rtWidth = clampr(iFloor(scale * Device.dwWidth + .5f), 128, max_rt_size);
+    rtHeight = clampr(iFloor(scale * Device.dwHeight + .5f), 128, max_rt_size);
+    while (rtWidth % 2)
+        rtWidth--;
+    while (rtHeight % 2)
+        rtHeight--;
+#if defined(XR_PLATFORM_ANDROID)
+    if (scale >= 0.999f)
+    {
+        rtWidth = Device.dwWidth;
+        rtHeight = Device.dwHeight;
+    }
+#endif
+    Msg("* SSample: %dx%d", rtWidth, rtHeight);
+
+    // Bufferts
+    rt_Base.resize(HW.BackBufferCount);
+    for (u32 i = 0; i < HW.BackBufferCount; i++)
+    {
+        string32 temp;
+        xr_sprintf(temp, "%s%d", r1_RT_base, i);
+        rt_Base[i].create(temp, curWidth, curHeight, HW.Caps.fTarget, 1, { CRT::CreateBase });
+    }
+    rt_Base_Depth.create(r1_RT_base_depth, curWidth, curHeight, HW.Caps.fDepth, 1, { CRT::CreateBase });
+
+#if defined(XR_PLATFORM_ANDROID)
+    // Цели -- в размер экрана при любом «Разрешении рендеринга»: мир рисуется в их часть (вьюпорт rtWidth x
+    // rtHeight), итоговый проход растягивает эту часть. Меню и пост-обработка пользуются теми же целями в полный
+    // размер -- с маленькой целью главное меню (оно рисуется внутрь неё) выходило чёрным.
+    const u32 texWidth = Device.dwWidth, texHeight = Device.dwHeight;
+#else
+    const u32 texWidth = rtWidth, texHeight = rtHeight;
+#endif
+    rt_Generic.create(r1_RT_generic, texWidth, texHeight, HW.Caps.fTarget);
+#if defined(USE_VK)
+    // Карта искажений -- смещения xy; шейдеры смешивания берут альфу из источника, а не из цели, поэтому
+    // двух каналов хватает, и трафик карты (запись, чтение итоговым проходом) вдвое меньше.
+    rt_distort.create(rt_RT_distort, texWidth, texHeight, ps_r1_distort_rg ? D3DFMT_V8U8 : HW.Caps.fTarget);
+#else
+    rt_distort.create(rt_RT_distort, texWidth, texHeight, HW.Caps.fTarget);
+#endif
+    if (RImplementation.o.color_mapping)
+    {
+        //rt_color_map.create(rt_RT_color_map, rtWidth, rtHeight, HW.Caps.fTarget);
+        rt_color_map.create(rt_RT_color_map, curWidth, curHeight, HW.Caps.fTarget);
+    }
+    // RImplementation.o.color_mapping = RT_color_map->valid();
+
+    if (texHeight != Device.dwHeight || texWidth != Device.dwWidth)
+    {
+        rt_Depth.create(r1_RT_depth, texWidth, texHeight, HW.Caps.fDepth, 0, { CRT::CreateSurface });
+    }
+    else
+    {
+        rt_Depth = rt_Base_Depth;
+    }
+
+    // Temp ZB, used by some of the shadowing code
+    rt_temp_zb.create(rt_RT_temp_zb, 512, 512, HW.Caps.fDepth, 0, { CRT::CreateSurface });
+
+    // Второй вид оптики: квадрат, линза его целиком кладёт на свой диск ($user$scope)
+    rt_scope.create("$user$scope", 1024, 1024, HW.Caps.fTarget);
+    rt_scope_zb.create("$user$scope_zb", 1024, 1024, HW.Caps.fDepth, 0, { CRT::CreateSurface });
+    g_scope_view_supported = true;
+
+    // Igor: TMP
+    // Create an RT for online screenshot makining
+    rt_async_ss.create(r1_RT_async_ss, texWidth, texHeight, HW.Caps.fTarget, 0, { CRT::CreateSurface });
+
+    // Shaders and stream
+    if (RImplementation.o.ffp)
+    {
+        g_postprocess[0].create(FVF::F_TL, RImplementation.Vertex.Buffer(), RImplementation.QuadIB);
+        g_postprocess[1].create(FVF::F_TL2uv, RImplementation.Vertex.Buffer(), RImplementation.QuadIB);
+        s_set.create("effects\\screen_set", r1_RT_generic);
+        s_gray.create("effects\\screen_gray", r1_RT_generic);
+        if (!s_gray)
+        {
+            CBlender_Screen_GRAY b;
+            s_gray.create(&b, "effects\\screen_gray", r1_RT_generic);
+        }
+        s_blend.create("effects\\screen_blend", r1_RT_generic);
+        s_duality.create("effects\\blur", r1_RT_generic "," r1_RT_generic);
+        if (!s_duality)
+        {
+            CBlender_Blur b;
+            s_duality.create(&b, "effects\\blur", r1_RT_generic "," r1_RT_generic);
+        }
+        s_noise.create("effects\\screen_noise", "fx\\fx_noise2");
+    }
+    else
+    {
+        s_postprocess[0].create("postprocess");
+        if (RImplementation.o.distortion)
+            s_postprocess_D[0].create("postprocess_d");
+#if defined(USE_VK)
+        if (RImplementation.o.distortion)
+            s_postprocess_DF.create("postprocess_df");
+#endif
+
+        if (RImplementation.o.color_mapping)
+        {
+            s_postprocess[1].create("postprocess_cm");
+            if (RImplementation.o.distortion)
+                s_postprocess_D[1].create("postprocess_dcm");
+            if (!s_postprocess[1] || !s_postprocess_D[1])
+            {
+                Log("~ Color mapping disabled due to lack of one shader or both shaders");
+                s_postprocess[1].destroy();
+                s_postprocess_D[1].destroy();
+                rt_color_map->destroy();
+                RImplementation.o.color_mapping = FALSE;
+            }
+        }
+        g_postprocess[0].create(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | D3DFVF_TEX3,
+            RImplementation.Vertex.Buffer(), RImplementation.QuadIB);
+    }
+
+    bAvailable = rt_Generic->valid() && rt_distort->valid();
+    Msg("* SSample: %s", bAvailable ? "enabled" : "disabled");
+}
+
+void CRenderTarget::calc_tc_noise(Fvector2& p0, Fvector2& p1)
+{
+    //. CTexture*   T                   = RCache.get_ActiveTexture  (2);
+    //. VERIFY2     (T, "Texture #3 in noise shader should be setted up");
+    //. u32         tw                  = iCeil(float(T->get_Width  ())*param_noise_scale+EPS_S);
+    //. u32         th                  = iCeil(float(T->get_Height ())*param_noise_scale+EPS_S);
+    const u32 tw = std::max<u32>(iCeil(256 * param_noise_scale + EPS_S), 1u);
+    const u32 th = std::max<u32>(iCeil(256 * param_noise_scale + EPS_S), 1u);
+    VERIFY2(tw && th, "Noise scale can't be zero in any way");
+    //. if (bDebug) Msg         ("%d,%d,%f",tw,th,param_noise_scale);
+
+    // calculate shift from FPSes
+    im_noise_time -= Device.fTimeDelta;
+    if (im_noise_time < 0)
+    {
+        im_noise_shift_w = ::Random.randI(tw ? tw : 1);
+        im_noise_shift_h = ::Random.randI(th ? th : 1);
+        const float fps_time = 1 / param_noise_fps;
+        while (im_noise_time < 0)
+            im_noise_time += fps_time;
+    }
+
+    const u32 shift_w = im_noise_shift_w;
+    const u32 shift_h = im_noise_shift_h;
+    const float start_u = (float(shift_w) + .5f) / (tw);
+    const float start_v = (float(shift_h) + .5f) / (th);
+    const u32 _w = Device.dwWidth;
+    const u32 _h = Device.dwHeight;
+    const u32 cnt_w = _w / tw;
+    const u32 cnt_h = _h / th;
+    const float end_u = start_u + float(cnt_w) + 1;
+    const float end_v = start_v + float(cnt_h) + 1;
+
+    p0.set(start_u, start_v);
+    p1.set(end_u, end_v);
+}
+
+void CRenderTarget::calc_tc_duality_ss(Fvector2& r0, Fvector2& r1, Fvector2& l0, Fvector2& l1)
+{
+    // Calculate ordinaty TCs from blur and SS
+#if defined(XR_PLATFORM_ANDROID)
+    // Мир занимает часть цели (region_*), цель -- в размер экрана: берём только эту часть.
+    const float tw = float(Device.dwWidth);
+    const float th = float(Device.dwHeight);
+    // После цветовой таблицы кадр уже растянут на весь экран (phase_combine) -- вторая выборка берёт его целиком.
+    const float rw = tc_full_region ? tw : float(region_width());
+    const float rh = tc_full_region ? th : float(region_height());
+#else
+    const float tw = float(rtWidth);
+    const float th = float(rtHeight);
+    const float rw = tw, rh = th;
+    if (rtHeight != Device.dwHeight)
+        param_blur = 1.f;
+#endif
+    Fvector2 shift, p0, p1;
+    shift.set(.5f / tw, .5f / th);
+    shift.mul(param_blur);
+    p0.set(.5f / tw, .5f / th).add(shift);
+    p1.set((rw + .5f) / tw, (rh + .5f) / th).add(shift);
+
+    // Calculate Duality TC
+    const float shift_u = param_duality_h * .5f;
+    const float shift_v = param_duality_v * .5f;
+
+    r0.set(p0.x, p0.y);
+    r1.set(p1.x - shift_u, p1.y - shift_v);
+    l0.set(p0.x + shift_u, p0.y + shift_v);
+    l1.set(p1.x, p1.y);
+}
+
+bool CRenderTarget::NeedColorMapping() const
+{
+    return RImplementation.o.color_mapping && param_color_map_influence > 0.001f;
+}
+
+bool CRenderTarget::NeedPostProcess() const
+{
+    const bool _blur  = param_blur > 0.001f;
+    const bool _gray  = param_gray > 0.001f;
+    const bool _noise = param_noise > 0.001f;
+    const bool _dual  = param_duality_h > 0.001f || param_duality_v > 0.001f;
+
+    const bool _menu_pp = g_pGamePersistent ? g_pGamePersistent->OnRenderPPUI_query() : false;
+
+    const bool _cmap = NeedColorMapping();
+
+    bool _cbase = false;
+    {
+        int _r = color_get_R(param_color_base);
+        _r = _abs(_r - int(0x7f));
+        int _g = color_get_G(param_color_base);
+        _g = _abs(_g - int(0x7f));
+        int _b = color_get_B(param_color_base);
+        _b = _abs(_b - int(0x7f));
+        if (_r > 2 || _g > 2 || _b > 2)
+            _cbase = true;
+    }
+    bool _cadd = false;
+    {
+        const int _r = _abs((int)(param_color_add.x * 255));
+        const int _g = _abs((int)(param_color_add.y * 255));
+        const int _b = _abs((int)(param_color_add.z * 255));
+        if (_r > 2 || _g > 2 || _b > 2)
+            _cadd = true;
+    }
+    return _blur || _gray || _noise || _dual || _cbase || _cadd || _cmap || _menu_pp;
+}
+
+bool CRenderTarget::Perform() const
+{
+#if defined(XR_PLATFORM_ANDROID)
+    // Суперсэмплинга нет (см. конструктор); мир меньше экрана (vid_render_scale) -- тоже через свою цель.
+    const bool supersample = scaled_world();
+#else
+    const bool supersample = ps_r__Supersample > 1;
+#endif
+    return Available() && ((RImplementation.m_bMakeAsyncSS) || NeedPostProcess() || supersample ||
+                              (frame_distort == (Device.dwFrame - 1)));
+}
+
+void CRenderTarget::Begin()
+{
+    if (!Perform())
+    {
+        // Base RT
+        RCache.set_RT(get_base_rt());
+        RCache.set_ZB(get_base_zb());
+        curWidth = Device.dwWidth;
+        curHeight = Device.dwHeight;
+    }
+    else
+    {
+        // Our
+        RCache.set_RT(rt_Generic->pRT);
+        RCache.set_ZB(rt_Depth->pRT);
+        curWidth = region_width();
+        curHeight = region_height();
+    }
+#if defined(USE_VK)
+    // В DX9 set_RT сбрасывал viewport на всю цель, слой Vulkan -- нет: цель мира меньше экрана рисовалась
+    // бы в экранном viewport (картинка «приближалась» -- так выглядел суперсэмплинг на S26).
+    RCache.SetViewport({ 0, 0, float(curWidth), float(curHeight), 0.f, 1.f });
+#endif
+    Device.Clear();
+}
+
+struct TL_2c3uv
+{
+    Fvector4 p;
+    u32 color0;
+    u32 color1;
+    Fvector2 uv[3];
+
+    void set(float x, float y, u32 c0, u32 c1, float u0, float v0, float u1, float v1, float u2, float v2)
+    {
+        p.set(x, y, EPS_S, 1.f);
+        color0 = c0;
+        color1 = c1;
+        uv[0].set(u0, v0);
+        uv[1].set(u1, v1);
+        uv[2].set(u2, v2);
+    }
+};
+
+void CRenderTarget::DoAsyncScreenshot() const
+{
+    // Асинхронный снимок был на DX9 (GetRenderTargetData). На Vulkan снимки
+    // делает xrRenderVK/vkr_screenshot.cpp, флаг только сбрасываем.
+    RImplementation.m_bMakeAsyncSS = false;
+}
+
+void CRenderTarget::End()
+{
+    auto& dsgraph = RImplementation.get_imm_context();
+
+    // find if distortion is needed at all
+    const bool bPerform = Perform();
+    bool bDistort = RImplementation.o.distortion && ps_r1_distort;
+    const bool bCMap = NeedColorMapping();
+
+    if (dsgraph.mapDistort.empty())
+        bDistort = FALSE;
+    if (bDistort)
+    {
+        phase_distortion();
+
+        dsgraph.render_distort();
+        dsgraph.mapDistort.clear();
+    }
+
+    // combination/postprocess
+    RCache.set_RT(get_base_rt());
+    RCache.set_ZB(get_base_zb());
+    curWidth = Device.dwWidth;
+    curHeight = Device.dwHeight;
+#if defined(USE_VK)
+    RCache.SetViewport({ 0, 0, float(curWidth), float(curHeight), 0.f, 1.f });
+#endif
+
+    if (!bPerform)
+        return;
+
+    phase_combine(bDistort, bCMap);
+}
+
+void CRenderTarget::phase_combine(bool bDistort, bool bCMap)
+{
+#if defined(USE_VK)
+    vk_backend_final_pass(); // постобработка и интерфейс -- прямо в экран
+#endif
+    RCache.set_RT(get_base_rt());
+    RCache.set_ZB(get_base_zb());
+    curWidth = Device.dwWidth;
+    curHeight = Device.dwHeight;
+
+    const int gblend = clampr(iFloor((1 - param_gray) * 255.f), 0, 255);
+    const int nblend = clampr(iFloor((1 - param_noise) * 255.f), 0, 255);
+    const u32 p_color = subst_alpha(param_color_base, nblend);
+    const u32 p_gray = subst_alpha(param_color_gray, gblend);
+    Fvector p_brightness = param_color_add;
+
+    Fvector2 n0, n1, r0, r1, l0, l1;
+    calc_tc_duality_ss(r0, r1, l0, l1);
+    calc_tc_noise(n0, n1);
+
+    if (RImplementation.o.ffp)
+    {
+        const u32 p_alpha = color_rgba(255, 255, 255, gblend);
+        phase_combine_fpp(p_color, p_gray, p_alpha, n0, n1, r0, r1, l0, l1);
+        return;
+    }
+
+    // Draw full-screen quad textured with our scene image
+    const float _w = float(Device.dwWidth);
+    const float _h = float(Device.dwHeight);
+
+    // Fill vertex buffer (лямбда: после цветовой таблицы заполняется заново с другими текстурными координатами)
+    const auto fill_quad = [&]() -> u32
+    {
+    u32 Offset;
+    const float du = ps_r1_pps_u, dv = ps_r1_pps_v;
+    TL_2c3uv* pv = (TL_2c3uv*)RImplementation.Vertex.Lock(4, g_postprocess[0].stride(), Offset);
+#if defined(USE_OGL)
+    // Цели рендера в соглашениях GL (строка 0 внизу): кадр читается
+    // перевёрнутым по v, как в r2_rendertarget_phase_PP.cpp для GL.
+    pv->set(du + 0, dv + 0, p_color, p_gray, r0.x, r0.y, l0.x, l0.y, n0.x, n0.y);
+    pv++;
+    pv->set(du + 0, dv + float(_h), p_color, p_gray, r0.x, r1.y, l0.x, l1.y, n0.x, n1.y);
+    pv++;
+    pv->set(du + float(_w), dv + 0, p_color, p_gray, r1.x, r0.y, l1.x, l0.y, n1.x, n0.y);
+    pv++;
+    pv->set(du + float(_w), dv + float(_h), p_color, p_gray, r1.x, r1.y, l1.x, l1.y, n1.x, n1.y);
+    pv++;
+#else
+    pv->set(du + 0, dv + float(_h), p_color, p_gray, r0.x, r1.y, l0.x, l1.y, n0.x, n1.y);
+    pv++;
+    pv->set(du + 0, dv + 0, p_color, p_gray, r0.x, r0.y, l0.x, l0.y, n0.x, n0.y);
+    pv++;
+    pv->set(du + float(_w), dv + float(_h), p_color, p_gray, r1.x, r1.y, l1.x, l1.y, n1.x, n1.y);
+    pv++;
+    pv->set(du + float(_w), dv + 0, p_color, p_gray, r1.x, r0.y, l1.x, l0.y, n1.x, n0.y);
+    pv++;
+#endif
+    RImplementation.Vertex.Unlock(4, g_postprocess[0].stride());
+    return Offset;
+    };
+    u32 Offset = fill_quad();
+
+    static shared_str s_colormap = "c_colormap";
+    if (bCMap)
+    {
+        RCache.set_RT(rt_color_map->pRT);
+
+        //  Prepare colormapped buffer
+        RCache.set_Element(bDistort ? s_postprocess_D[1]->E[4] : s_postprocess[1]->E[4]);
+        RCache.set_Geometry(g_postprocess[0]);
+        RCache.set_c(s_colormap, param_color_map_influence, param_color_map_interpolate, 0.0f, 0.0f);
+        RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+
+        RCache.set_RT(get_base_rt());
+#if defined(XR_PLATFORM_ANDROID)
+        // «Разрешение рендеринга» меньше 100 %: предпроход растянул часть цели с миром на всю цель цветовой таблицы, а второй
+        // проход брал из неё снова только эту часть -- кадр «приближался» (радиация, пси-поле; Tecno Spark 10, «Для очень
+        // слабых», 28.10; воспроизведено на Poco). Теперь второй проход читает таблицу целиком.
+        if (scaled_world())
+        {
+            tc_full_region = true;
+            calc_tc_duality_ss(r0, r1, l0, l1);
+            tc_full_region = false;
+            Offset = fill_quad();
+        }
+#endif
+        // return;
+    }
+
+    //  Element 0 for for normal post-process
+    //  Element 4 for color map post-process
+    // int iShaderElement   = bCMap ? 4 : 0;
+    // RCache.set_Element   (bDistort ? s_postprocess_D->E[iShaderElement] : s_postprocess->E[iShaderElement]);
+
+#if defined(USE_VK)
+    // Шум, серость и двоение выключены (обычный кадр с водой или огнём):
+    // тот же результат за две выборки вместо пяти.
+    const bool bPlain = param_noise <= 0.001f && param_gray <= 0.001f &&
+        param_duality_h <= 0.001f && param_duality_v <= 0.001f;
+    if (bDistort && !bCMap && bPlain && s_postprocess_DF)
+        RCache.set_Shader(s_postprocess_DF);
+    else
+#endif
+    RCache.set_Shader(bDistort ? s_postprocess_D[bCMap] : s_postprocess[bCMap]);
+
+    // RCache.set_Shader    (bDistort ? s_postprocess_D : s_postprocess);
+
+    // Actual rendering
+    static shared_str s_brightness = "c_brightness";
+    RCache.set_c(s_brightness, p_brightness.x, p_brightness.y, p_brightness.z, 0.0f);
+    RCache.set_c(s_colormap, param_color_map_influence, param_color_map_interpolate, 0.0f, 0.0f);
+    RCache.set_Geometry(g_postprocess[0]);
+    RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+}
+
+void CRenderTarget::phase_combine_fpp(u32 p_color, u32 p_gray, u32 p_alpha,
+    Fvector2 n0, Fvector2 n1, Fvector2 r0, Fvector2 r1, Fvector2 l0, Fvector2 l1)
+{
+    u32 Offset;
+    const float _w = float(Device.dwWidth);
+    const float _h = float(Device.dwHeight);
+
+    // Fill vertex buffer
+    auto pv = static_cast<FVF::TL*>(RImplementation.Vertex.Lock(12, g_postprocess[0].stride(), Offset));
+    pv->set(0,         float(_h), EPS_S, 1.f, p_gray, r0.x, l1.y);
+    pv++;
+    pv->set(0,         0,         EPS_S, 1.f, p_gray, r0.x, r0.y);
+    pv++;
+    pv->set(float(_w), float(_h), EPS_S, 1.f, p_gray, l1.x, l1.y);
+    pv++;
+    pv->set(float(_w), 0,         EPS_S, 1.f, p_gray, l1.x, r0.y);
+    pv++;
+
+    pv->set(0,         float(_h), EPS_S, 1.f, p_color, r0.x, l1.y);
+    pv++;
+    pv->set(0,         0,         EPS_S, 1.f, p_color, r0.x, r0.y);
+    pv++;
+    pv->set(float(_w), float(_h), EPS_S, 1.f, p_color, l1.x, l1.y);
+    pv++;
+    pv->set(float(_w), 0,         EPS_S, 1.f, p_color, l1.x, r0.y);
+    pv++;
+
+    pv->set(0,         float(_h), EPS_S, 1.f, p_alpha, r0.x, l1.y);
+    pv++;
+    pv->set(0,         0,         EPS_S, 1.f, p_alpha, r0.x, r0.y);
+    pv++;
+    pv->set(float(_w), float(_h), EPS_S, 1.f, p_alpha, l1.x, l1.y);
+    pv++;
+    pv->set(float(_w), 0,         EPS_S, 1.f, p_alpha, l1.x, r0.y);
+    pv++;
+    RImplementation.Vertex.Unlock(12, g_postprocess[0].stride());
+
+    // Actual rendering
+    if (param_duality_h > 0.001f || param_duality_v > 0.001f)
+    {
+        constexpr u32 C = 0xffffffff;
+
+        auto pv2 = static_cast<FVF::TL2uv*>(RImplementation.Vertex.Lock(4, g_postprocess[1].stride(), Offset));
+        pv2->set(0,         float(_h), EPS_S, 1.f, C, r0.x, r1.y, l0.x, l1.y);
+        pv2++;
+        pv2->set(0,         0,         EPS_S, 1.f, C, r0.x, r0.y, l0.x, l0.y);
+        pv2++;
+        pv2->set(float(_w), float(_h), EPS_S, 1.f, C, r1.x, r1.y, l1.x, l1.y);
+        pv2++;
+        pv2->set(float(_w), 0,         EPS_S, 1.f, C, r1.x, r0.y, l1.x, l0.y);
+        pv2++;
+        RImplementation.Vertex.Unlock(4, g_postprocess[1].stride());
+
+        // Draw Noise
+        RCache.set_Shader(s_duality);
+        RCache.set_Geometry(g_postprocess[1]);
+        RCache.Render(D3DPT_TRIANGLELIST, Offset + 0, 0, 4, 0, 2);
+    }
+    else
+    {
+        if (param_gray > 0.001f)
+        {
+            // Draw GRAY
+            RCache.set_Shader(s_gray);
+            RCache.set_Geometry(g_postprocess[0]);
+            RCache.Render(D3DPT_TRIANGLELIST, Offset + 0, 0, 4, 0, 2);
+
+            if (param_gray < 0.999f)
+            {
+                // Blend COLOR
+                RCache.set_Shader(s_blend);
+                RCache.set_Geometry(g_postprocess[0]);
+                RCache.Render(D3DPT_TRIANGLELIST, Offset + 4, 0, 4, 0, 2);
+            }
+        }
+        else
+        {
+            // Draw COLOR
+            RCache.set_Shader(s_set);
+            RCache.set_Geometry(g_postprocess[0]);
+            RCache.Render(D3DPT_TRIANGLELIST, Offset + 8, 0, 4, 0, 2);
+        }
+    }
+
+    if (param_noise > 0.001f)
+    {
+        auto* pv2 = static_cast<FVF::TL*>(RImplementation.Vertex.Lock(4, g_postprocess[0].stride(), Offset));
+        pv2->set(0,         float(_h), EPS_S, 1.f, p_color, n0.x, n1.y);
+        pv2++;
+        pv2->set(0,         0,         EPS_S, 1.f, p_color, n0.x, n0.y);
+        pv2++;
+        pv2->set(float(_w), float(_h), EPS_S, 1.f, p_color, n1.x, n1.y);
+        pv2++;
+        pv2->set(float(_w), 0,         EPS_S, 1.f, p_color, n1.x, n0.y);
+        pv2++;
+        RImplementation.Vertex.Unlock(4, g_postprocess[0].stride());
+
+        // Draw Noise
+        RCache.set_Shader(s_noise);
+        RCache.set_Geometry(g_postprocess[0]);
+        RCache.Render(D3DPT_TRIANGLELIST, Offset + 0, 0, 4, 0, 2);
+    }
+}
+
+void CRenderTarget::phase_distortion()
+{
+    frame_distort = Device.dwFrame;
+    RCache.set_RT(rt_distort->pRT);
+    RCache.set_ZB(rt_Depth->pRT);
+#if defined(USE_VK)
+    // Искажения -- в ту же часть цели, что и мир (вьюпорт Vulkan сам не сбрасывается).
+    RCache.SetViewport({ 0, 0, float(region_width()), float(region_height()), 0.f, 1.f });
+#endif
+    RCache.set_CullMode(CULL_CCW);
+    RCache.set_ColorWriteEnable();
+    RCache.ClearRT(rt_distort, color_rgba(127, 127, 127, 127));
+}
+} // namespace xray::render::RENDER_NAMESPACE

@@ -1,0 +1,493 @@
+// LightProjector.cpp: implementation of the CLightProjector class.
+//
+//////////////////////////////////////////////////////////////////////
+
+#include "stdafx.h"
+#include "xrCore/safe_jmp.h"
+#include "LightProjector.h"
+#include "Include/xrRender/RenderVisual.h"
+#include "xrEngine/xr_object.h"
+#include "Layers/xrRender/LightTrack.h"
+#include "Layers/xrRender/SkeletonCustom.h"
+
+namespace xray::render::RENDER_NAMESPACE
+{
+
+// tir2.xrdemo      -> 45.2
+// tir2.xrdemo      -> 61.8
+
+const float P_distance = 50; // switch distance between LOW-q light and HIGH-q light
+const float P_cam_dist = 200;
+const float P_cam_range = 7.f;
+const D3DFORMAT P_rtf = D3DFMT_A8R8G8B8;
+const float P_blur_kernel = .5f;
+const int time_min = 30 * 1000;
+const int time_max = 90 * 1000;
+const float P_ideal_size = 1.f;
+
+float clipD(float R) { return P_distance * (R / P_ideal_size); }
+//////////////////////////////////////////////////////////////////////
+// Construction/Destruction
+//////////////////////////////////////////////////////////////////////
+
+CLightProjector::CLightProjector()
+{
+    current = nullptr;
+    RT = nullptr;
+
+    //
+    RT.create("$user$projector", P_rt_size, P_rt_size, P_rtf);
+
+    // ref-str for faster const-search
+    c_xform = "m_plmap_xform";
+    c_clamp = "m_plmap_clamp";
+    c_factor = "m_plmap_factor";
+
+    cache.resize(P_o_count);
+    Device.seqAppActivate.Add(this);
+}
+
+CLightProjector::~CLightProjector()
+{
+    Device.seqAppActivate.Remove(this);
+    RT.destroy();
+}
+
+void CLightProjector::set_object(IRenderable* O)
+{
+    // Проектор -- не тень, а освещение модели вблизи: свет пола, ламп и окружения (approximate) в ячейке атласа,
+    // по нему рисуется HQ-вариант шейдера. 12.10 он был выключен вместе с тенями (r1_shadows 0), и персонажи,
+    // оружие и руки освещались только небом и солнцем -- в помещениях почти чёрные (сверка с ПК-оригиналом 15.10).
+    if (current == O)
+        return;
+
+    if ((nullptr == O) || (receivers.size() >= P_o_count) || ps_r1_proj_debug == 2)
+        current = nullptr;
+    else
+    {
+        if (!O->renderable_ShadowReceive() || O->renderable_Invisible() ||
+            ((CROS_impl*)O->renderable_ROS())->shadow_recv_frame == Device.dwFrame)
+        {
+            current = nullptr;
+            return;
+        }
+
+        const vis_data& vis = O->GetRenderData().visual->getVisData();
+        Fvector C;
+        O->GetRenderData().xform.transform_tiny(C, vis.sphere.P);
+        float R = vis.sphere.R;
+        float D = C.distance_to(Device.vCameraPosition) + R;
+
+        if (D < clipD(R))
+            current = O;
+        else
+            current = nullptr;
+
+        if (current)
+        {
+            ISpatial* spatial = dynamic_cast<ISpatial*>(O);
+            if (nullptr == spatial)
+                current = nullptr;
+            else
+            {
+                auto& dsgraph = RImplementation.get_imm_context();
+                const auto& entity_pos = spatial->spatial_sector_point();
+#if defined(XR_PLATFORM_ANDROID)
+// Сектор «не найден» ищем заново каждый кадр: spatial_updatesector без флага ничего не принимает, а флаг снимается
+// и при неудаче -- без повторной пометки свет (фонарь героя) с неверным сектором выпадал из кадра, пока не сдвинется.
+if (spatial->GetSpatialData().sector_id == IRender_Sector::INVALID_SECTOR_ID)
+    spatial->GetSpatialData().type |= STYPEFLAG_INVALIDSECTOR;
+#endif
+                // Сектор ищем лучом, только если объект сдвинулся (иначе spatial_updatesector его не берёт): было ~9% кадра в людных местах (24.10).
+                if (spatial->GetSpatialData().type & STYPEFLAG_INVALIDSECTOR)
+                    spatial->spatial_updatesector(dsgraph.detect_sector(entity_pos));
+                if (spatial->GetSpatialData().sector_id == IRender_Sector::INVALID_SECTOR_ID)
+                {
+                    IGameObject* obj = dynamic_cast<IGameObject*>(O);
+                    if (obj)
+                        Msg("! Invalid object '%s' position. Outside of sector structure.", obj->cName().c_str());
+                    current = nullptr;
+                }
+            }
+        }
+        if (current)
+        {
+            CROS_impl* LT = (CROS_impl*)current->renderable_ROS();
+            LT->shadow_recv_frame = Device.dwFrame;
+            receivers.push_back(current);
+        }
+    }
+}
+
+//
+void CLightProjector::setup(CBackend& cmd_list, int id)
+{
+    if (id >= int(cache.size()) || id < 0)
+    {
+        //Log("! CLightProjector::setup - ID out of range");
+        return;
+    }
+    recv& R = cache[id];
+    float Rd = R.O->GetRenderData().visual->getVisData().sphere.R;
+    float dist = R.C.distance_to(Device.vCameraPosition) + Rd;
+    float factor = _sqr(dist / clipD(Rd)) * (1 - ps_r1_lmodel_lerp) + ps_r1_lmodel_lerp;
+    cmd_list.set_c(c_xform, R.UVgen);
+    Fvector& m = R.UVclamp_min;
+    cmd_list.set_ca(c_clamp, 0, m.x, m.y, m.z, factor);
+    Fvector& M = R.UVclamp_max;
+    cmd_list.set_ca(c_clamp, 1, M.x, M.y, M.z, 0.0f);
+}
+
+void CLightProjector::invalidate()
+{
+    for (u32 c_it = 0; c_it < cache.size(); c_it++)
+        cache[c_it].dwTimeValid = 0;
+}
+
+void CLightProjector::OnAppActivate() { invalidate(); }
+//
+void CLightProjector::calculate()
+{
+#ifdef _GPA_ENABLED
+    TAL_SCOPED_TASK_NAMED("CLightProjector::calculate()");
+#endif // _GPA_ENABLED
+
+    if (receivers.empty())
+        return;
+
+    // perform validate / markup
+    for (u32 r_it = 0; r_it < receivers.size(); r_it++)
+    {
+        // validate
+        BOOL bValid = TRUE;
+        IRenderable* O = receivers[r_it];
+        {
+            // Получатель мог быть уничтожен после постановки в очередь: проверка под XR_SAFE_CALL (safe_jmp.h) -- у игроков
+            // calculate падал по нулевому/мусорному указателю раз в 15-30 минут (Android, iOS, 5.11).
+            bool safe_ok = false, valid_recv = false;
+            XR_SAFE_CALL(safe_ok, valid_recv = O && O->GetRenderData().visual && O->renderable_ROS() &&
+                    O->GetRenderData().visual->getVisData().sphere.R > 0.f);
+            if (!safe_ok || !valid_recv)
+                continue;
+        }
+        // Получатель без визуала (объект убран из мира после постановки в очередь) -- пропускаем: вылет по адресу
+        // 0x20 в calculate (ЗП, Infinix Hot 40 Pro, 25.10).
+        if (!O || !O->GetRenderData().visual || !O->renderable_ROS())
+            continue;
+        CROS_impl* LT = (CROS_impl*)O->renderable_ROS();
+        int slot = LT->shadow_recv_slot;
+        if (slot < 0 || slot >= P_o_count)
+            bValid = FALSE; // invalid slot
+        else if (cache[slot].O != O)
+            bValid = FALSE; // not the same object
+        else
+        {
+            // seems to be valid
+            Fbox bb;
+            bb.xform(O->GetRenderData().visual->getVisData().box, O->GetRenderData().xform);
+            if (cache[slot].BB.contains(bb))
+            {
+                // inside, but maybe timelimit exceeded?
+                if (Device.dwTimeGlobal > cache[slot].dwTimeValid)
+                    bValid = FALSE; // timeout
+            }
+            else
+                bValid = FALSE; // out of bounds
+        }
+
+        //
+        if (bValid)
+        {
+            // Ok, use cached version
+            cache[slot].dwFrame = Device.dwFrame;
+        }
+        else
+        {
+            taskid.push_back(r_it);
+        }
+    }
+    if (taskid.empty())
+        return;
+
+    // Begin
+    RCache.set_RT(RT->pRT);
+    RCache.set_ZB(RImplementation.Target->rt_temp_zb->pRT);
+    RCache.ClearZB(RImplementation.Target->rt_temp_zb, 1.f, 0);
+    RCache.set_xform_world(Fidentity);
+
+    auto& dsgraph = RImplementation.get_imm_context();
+
+    // reallocate/reassociate structures + perform all the work
+    for (u32 c_it = 0; c_it < cache.size(); c_it++)
+    {
+        if (taskid.empty())
+            break;
+        if (Device.dwFrame == cache[c_it].dwFrame)
+            continue;
+
+        // found not used slot
+        int tid = taskid.back();
+        taskid.pop_back();
+        recv& R = cache[c_it];
+        IRenderable* O = receivers[tid];
+        {
+            // Получатель мог быть уничтожен после постановки в очередь: проверка под XR_SAFE_CALL (safe_jmp.h) -- у игроков
+            // calculate падал по нулевому/мусорному указателю раз в 15-30 минут (Android, iOS, 5.11).
+            bool safe_ok = false, valid_recv = false;
+            XR_SAFE_CALL(safe_ok, valid_recv = O && O->GetRenderData().visual && O->renderable_ROS() &&
+                    O->GetRenderData().visual->getVisData().sphere.R > 0.f);
+            if (!safe_ok || !valid_recv)
+                continue;
+        }
+        if (!O || !O->GetRenderData().visual || !O->renderable_ROS())
+            continue;
+        const vis_data& vis = O->GetRenderData().visual->getVisData();
+        CROS_impl* LT = (CROS_impl*)O->renderable_ROS();
+        VERIFY2(_valid(O->GetRenderData().xform), "Invalid object transformation");
+        VERIFY2(_valid(vis.sphere.P), "Invalid object's visual sphere");
+
+        Fvector C;
+        O->GetRenderData().xform.transform_tiny(C, vis.sphere.P);
+        R.O = O;
+        R.C = C;
+        R.C.y += vis.sphere.R * 0.1f; //. YURA: 0.1 can be more
+        R.BB.xform(vis.box, O->GetRenderData().xform).scale(0.1f);
+        R.dwTimeValid = Device.dwTimeGlobal + ::Random.randI(time_min, time_max);
+        LT->shadow_recv_slot = c_it;
+
+        // Msg                  ("[%f,%f,%f]-%f",C.C.x,C.C.y,C.C.z,C.O->renderable.visual->vis.sphere.R);
+        // calculate projection-matrix
+        Fmatrix mProject;
+        float p_R = R.O->GetRenderData().visual->getVisData().sphere.R * 1.1f;
+        // VERIFY2       (p_R>EPS_L,"Object has no physical size");
+        VERIFY3(p_R > EPS_L, "Object has no physical size", R.O->GetRenderData().visual->getDebugName().c_str());
+        float p_hat = p_R / P_cam_dist;
+        float p_asp = 1.f;
+        float p_near = P_cam_dist - EPS_L;
+        float p_far = P_cam_dist + p_R + P_cam_range;
+        mProject.build_projection_HAT(p_hat, p_asp, p_near, p_far);
+#if defined(USE_VK)
+        // Глубина у Vulkan-пути -- в NDC [-1, 1] (VK_EXT_depth_clip_control, как в GL), а HAT-проекция -- в стиле DX
+        // (0..1). Ближняя плоскость тогда отъезжала от камеры: при near 200 и far 208 -- на 7 м. Камера проектора
+        // висит над объектом и смотрит вниз, и в ячейку попадала крыша над ним, освещённая солнцем: бочки и ящики
+        // в вагонах и домах светились (статическое освещение ТЧ, сверка с ПК-оригиналом 23.10). Глубина -- в [-1, 1].
+        // Без расширения (Mali) z переписывается в шейдере в тот же диапазон -- перевод нужен на обоих путях.
+        vk_projection_depth_to_gl(mProject);
+#endif
+        RCache.set_xform_project(mProject);
+
+        // calculate view-matrix
+        Fmatrix mView;
+        Fvector v_C, v_Cs, v_N;
+        v_C.set(R.C);
+        v_Cs = v_C;
+        v_C.y += P_cam_dist;
+        v_N.set(0, 0, 1);
+        VERIFY(_valid(v_C) && _valid(v_Cs) && _valid(v_N));
+
+        // validate
+        Fvector v;
+        v.sub(v_Cs, v_C);
+        ;
+#ifdef DEBUG
+        if ((v.x * v.x + v.y * v.y + v.z * v.z) <= flt_zero)
+        {
+            IGameObject* OO = dynamic_cast<IGameObject*>(R.O);
+            Msg("Object[%s] Visual[%s] has invalid position. ", *OO->cName(), *OO->cNameVisual());
+            Fvector cc;
+            OO->Center(cc);
+            Log("center=", cc);
+
+            Log("visual_center=", OO->Visual()->getVisData().sphere.P);
+
+            Log("full_matrix=", OO->XFORM());
+
+            Log("v_N", v_N);
+            Log("v_C", v_C);
+            Log("v_Cs", v_Cs);
+
+            Log("all bones transform:--------");
+            CKinematics* K = dynamic_cast<CKinematics*>(OO->Visual());
+
+            for (u16 ii = 0; ii < K->LL_BoneCount(); ++ii)
+            {
+                Fmatrix tr;
+
+                tr = K->LL_GetTransform(ii);
+                Log("bone ", K->LL_BoneName_dbg(ii));
+                Log("bone_matrix", tr);
+            }
+            Log("end-------");
+        }
+#endif
+        // handle invalid object-bug
+        if ((v.x * v.x + v.y * v.y + v.z * v.z) <= flt_zero)
+        {
+            // invalidate record, so that object will be unshadowed, but doesn't crash
+            R.dwTimeValid = Device.dwTimeGlobal;
+            LT->shadow_recv_frame = Device.dwFrame - 1;
+            LT->shadow_recv_slot = -1;
+            continue;
+        }
+
+        mView.build_camera(v_C, v_Cs, v_N);
+        RCache.set_xform_view(mView);
+
+        // Select slot, set viewport
+        int s_x = c_it % P_o_line;
+        int s_y = c_it / P_o_line;
+        const D3D_VIEWPORT viewport = { s_x * P_o_size, s_y * P_o_size, P_o_size, P_o_size, 0.f, 1.f };
+        RCache.SetViewport(viewport);
+
+        // Clear color to ambience
+        Fvector& cap = LT->get_approximate();
+#if defined(USE_VK)
+        // В DX9 очистка ограничена viewport -- только ячейкой объекта. Здесь
+        // ClearRT стёр бы весь атлас: остальные объекты до своего пересчёта
+        // брали бы фон этого объекта (мигание, светлые ночью, тёмные днём).
+        {
+            Irect slotRect;
+            slotRect.set(s_x * P_o_size, P_rt_size - (s_y + 1) * P_o_size,
+                (s_x + 1) * P_o_size, P_rt_size - s_y * P_o_size);
+            RCache.ClearRTRect(RT->pRT, Fcolor().set(cap.x, cap.y, cap.z, (cap.x + cap.y + cap.z) / 4.f), 1, &slotRect);
+        }
+#else
+        RCache.ClearRT(RT, color_rgba_f(cap.x, cap.y, cap.z, (cap.x + cap.y + cap.z) / 4.f));
+#endif
+
+        // calculate uv-gen matrix and clamper
+        Fmatrix mCombine;
+        mCombine.mul(mProject, mView);
+        Fmatrix mTemp;
+        float fSlotSize = float(P_o_size) / float(P_rt_size);
+        float fSlotX = float(s_x * P_o_size) / float(P_rt_size);
+        float fSlotY = float(s_y * P_o_size) / float(P_rt_size);
+#if defined(USE_OGL)
+        // Цели в соглашениях GL: строка 0 -- сторона NDC y = -1, поэтому y не
+        // отражается, и полутексельного сдвига DX9 нет (как u_compute_texgen_screen
+        // у R2 для GL). Иначе объект брал свет из чужой ячейки атласа.
+        const float fTexelOffs = 0.f;
+        Fmatrix m_TexelAdjust = {0.5f /*x-scale*/, 0.0f, 0.0f, 0.0f, 0.0f, 0.5f /*y-scale*/, 0.0f, 0.0f, 0.0f, 0.0f,
+            1.0f /*z-range*/, 0.0f, 0.5f /*x-bias*/, 0.5f /*y-bias*/, 0.0f /*z-bias*/, 1.0f};
+        if (ps_r1_proj_debug == 6)
+            m_TexelAdjust._22 = -0.5f;
+        else if (ps_r1_proj_debug == 7)
+            m_TexelAdjust._11 = -0.5f;
+#else
+        float fTexelOffs = (.5f / P_rt_size);
+        Fmatrix m_TexelAdjust = {0.5f /*x-scale*/, 0.0f, 0.0f, 0.0f, 0.0f, -0.5f /*y-scale*/, 0.0f, 0.0f, 0.0f, 0.0f,
+            1.0f /*z-range*/, 0.0f, 0.5f /*x-bias*/, 0.5f + fTexelOffs /*y-bias*/, 0.0f /*z-bias*/, 1.0f};
+#endif
+        R.UVgen.mul(m_TexelAdjust, mCombine);
+        mTemp.scale(fSlotSize, fSlotSize, 1);
+        R.UVgen.mulA_44(mTemp);
+        mTemp.translate(fSlotX + fTexelOffs, fSlotY + fTexelOffs, 0);
+        R.UVgen.mulA_44(mTemp);
+
+        // Build bbox and render
+        Fvector min, max;
+        Fbox BB;
+        min.set(R.C.x - p_R, R.C.y - (p_R + P_cam_range), R.C.z - p_R);
+        max.set(R.C.x + p_R, R.C.y + 0, R.C.z + p_R);
+        BB.set(min, max);
+        R.UVclamp_min.set(min).add(.05f); // shrink a little
+        R.UVclamp_max.set(max).sub(.05f); // shrink a little
+        ISpatial* spatial = dynamic_cast<ISpatial*>(O);
+        if (spatial)
+        {
+            const auto& entity_pos = spatial->spatial_sector_point();
+#if defined(XR_PLATFORM_ANDROID)
+// Сектор «не найден» ищем заново каждый кадр: spatial_updatesector без флага ничего не принимает, а флаг снимается
+// и при неудаче -- без повторной пометки свет (фонарь героя) с неверным сектором выпадал из кадра, пока не сдвинется.
+if (spatial->GetSpatialData().sector_id == IRender_Sector::INVALID_SECTOR_ID)
+    spatial->GetSpatialData().type |= STYPEFLAG_INVALIDSECTOR;
+#endif
+            // Сектор ищем лучом, только если объект сдвинулся (иначе spatial_updatesector его не берёт): было ~9% кадра в людных местах (24.10).
+            if (spatial->GetSpatialData().type & STYPEFLAG_INVALIDSECTOR)
+                spatial->spatial_updatesector(dsgraph.detect_sector(entity_pos));
+            if (ps_r1_proj_debug == 5)
+            {
+                const auto* go = dynamic_cast<IGameObject*>(O);
+                Msg("~ proj calc [%s] C %.2f,%.2f,%.2f pR %.2f BB %.2f,%.2f,%.2f .. %.2f,%.2f,%.2f slot %d", go ? go->cName().c_str() : "?",
+                    R.C.x, R.C.y, R.C.z, p_R, BB.vMin.x, BB.vMin.y, BB.vMin.z, BB.vMax.x, BB.vMax.y, BB.vMax.z, c_it);
+            }
+            if (spatial->GetSpatialData().sector_id != IRender_Sector::INVALID_SECTOR_ID && ps_r1_proj_debug != 1)
+                dsgraph.render_R1_box(spatial->GetSpatialData().sector_id, BB, SE_R1_LMODELS);
+        }
+        /*if (spatial)
+        {
+            dsgraph.o.sector_id = spatial->GetSpatialData().sector_id;
+            dsgraph.o.xform = mCombine;
+            dsgraph.o.view_pos = v_C;
+            dsgraph.build_subspace();
+        }*/
+    }
+
+    // Blur
+    /*
+    {
+        // Fill vertex buffer
+        u32                         Offset;
+        if (RImplementation.o.ffp)  {
+        FVF::TL2uv* pv              = (FVF::TL2uv*) RImplementation.Vertex.Lock  (8,geom_Blur.stride(),Offset);
+        RImplementation.ApplyBlur2  (pv, rt_size);
+        RImplementation.Vertex.Unlock        (8,geom_Blur.stride());
+        } else {
+        FVF::TL4uv* pv              = (FVF::TL4uv*) RImplementation.Vertex.Lock  (4,geom_Blur.stride(),Offset);
+        RImplementation.ApplyBlur4  (pv,P_rt_size,P_rt_size,P_blur_kernel);
+        RImplementation.Vertex.Unlock        (4,geom_Blur.stride());
+        }
+
+        // Actual rendering (pass0, temp2real)
+        RCache.set_RT               (RT->pRT);
+        RCache.set_ZB               (NULL);
+        RCache.set_Shader           (sh_BlurTR  );
+        RCache.set_Geometry         (geom_Blur  );
+        RCache.Render               (D3DPT_TRIANGLELIST,Offset,0,4,0,2);
+    }
+    */
+
+    // Finita la comedia
+    RCache.set_xform_project(Device.mProject);
+    RCache.set_xform_view(Device.mView);
+}
+
+#ifdef DEBUG
+void CLightProjector::render()
+{
+    /*
+    #define CLS(a) color_rgba(a,a,a,a)
+    RCache.set_xform_world      (Fidentity);
+    Device.Resources->OnFrameEnd    ();
+    for (u32 it=0; it<boxes.size(); it++)
+    {
+        Fvector C,D; boxes[it].get_CD   (C,D);
+        RCache.dbg_DrawAABB (C,D.x,D.y,D.z,0xffffffff);
+    }
+    boxes.clear();
+
+    // Debug
+    {
+        // UV
+        Fvector2                p0,p1;
+        p0.set                  (.5f/P_rt_size, .5f/P_rt_size);
+        p1.set                  ((P_rt_size+.5f)/P_rt_size, (P_rt_size+.5f)/P_rt_size);
+
+        // Fill vertex buffer
+        u32 C           =   0xffffffff, Offset;
+        u32 _w      =   P_rt_size/2, _h = P_rt_size/2;
+        FVF::TL* pv     =   (FVF::TL*) geom_Screen->Lock(4,Offset);
+        pv->set(0,          float(_h),  .0001f,.9999f, C, p0.x, p1.y);  pv++;
+        pv->set(0,          0,          .0001f,.9999f, C, p0.x, p0.y);  pv++;
+        pv->set(float(_w),  float(_h),  .0001f,.9999f, C, p1.x, p1.y);  pv++;
+        pv->set(float(_w),  0,          .0001f,.9999f, C, p1.x, p0.y);  pv++;
+        geom_Screen->Unlock         (4);
+
+        // Actual rendering
+        RCache.set_Shader(sh_Screen);
+        RCache.Draw (geom_Screen,4,2,Offset,Device.Streams_QuadIB);
+    }
+    */
+}
+#endif
+} // namespace xray::render::RENDER_NAMESPACE

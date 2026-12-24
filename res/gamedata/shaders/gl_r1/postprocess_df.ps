@@ -1,0 +1,23 @@
+#include "common.h"
+
+// Быстрый путь postprocess_d: шум, серость и двоение выключены, поэтому
+// кадр читается один раз, без шумовой текстуры. Результат тот же:
+// lerp(gray, image, 1) = image, lerp(noised, image, 1) = image, tc1 = tc0.
+
+uniform sampler2D 	s_base0;
+uniform sampler2D 	s_distort;
+uniform half4 		c_brightness;
+
+layout(location = COLOR0)	in vec4	r1_v_COLOR0;
+layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
+out vec4 SV_Target;
+void main()
+{
+	half2	tc	= r1_v_TEXCOORD0.xy;
+	half4 	distort	= texture	(s_distort, tc);
+	half2	offset	= (distort.xy-.5)*def_distort;
+		offset.y	= -offset.y;	// цели в соглашениях GL: строка 0 внизу (лупа меню растягивает, а не сжимает)
+	half3	image	= texture	(s_base0, tc + offset).rgb;
+		image	= (image * r1_v_COLOR0.rgb + c_brightness.rgb)*2.0;
+	SV_Target	= r1_ps_final(half4(image,1.0), 1.0);
+}

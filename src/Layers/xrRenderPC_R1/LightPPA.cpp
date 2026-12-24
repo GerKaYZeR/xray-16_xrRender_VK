@@ -1,0 +1,651 @@
+// LightPPA.cpp: implementation of the CLightPPA class.
+//
+//////////////////////////////////////////////////////////////////////
+
+#include "stdafx.h"
+#include "LightPPA.h"
+#include "xrEngine/IGame_Persistent.h"
+#include "xrEngine/Environment.h"
+#include "Layers/xrRender/FBasicVisual.h"
+#include "Layers/xrRender/blenders/blender_light.h"
+#include "xrEngine/CustomHUD.h"
+
+namespace xray::render::RENDER_NAMESPACE
+{
+
+const u32 MAX_POLYGONS = 1024 * 8;
+const float MAX_DISTANCE = 50.f;
+const float SSM_near_plane = .1f;
+const float SSM_tex_size = 32.f;
+
+//////////////////////////////////////////////////////////////////////////
+// binders for lighting
+//////////////////////////////////////////////////////////////////////////
+void cl_light_PR::setup(CBackend& cmd_list, R_constant* C)
+{
+    // NOTE: an actual context id is required here. However, we have only main context
+    // in R1 so it is safe to go with `eRDSG_MAIN`.
+    auto& dsgraph = RImplementation.get_imm_context();
+
+    Fvector& P = RImplementation.r1_dlight_light->position;
+    float R = RImplementation.r1_dlight_light->range;
+    if (dsgraph.o.phase == CRender::PHASE_POINT)
+        RCache.set_c(C, P.x, P.y, P.z, .5f / R);
+    else
+        RCache.set_c(C, P.x, P.y, P.z, 1.f / R);
+}
+void cl_light_C::setup(CBackend& cmd_list, R_constant* constant)
+{
+    Fcolor color = RImplementation.r1_dlight_light->color;
+    color.mul_rgb(RImplementation.r1_dlight_scale);
+    RCache.set_c(constant, color.r, color.g, color.b, 1.f);
+}
+void cl_light_XFORM::setup(CBackend& cmd_list, R_constant* C) { RCache.set_c(C, RImplementation.r1_dlight_tcgen); }
+//////////////////////////////////////////////////////////////////////////
+/*
+IC void mk_vertex                   (CLightR_Vertex& D, Fvector& P, Fvector& N, Fvector& C, float r2)
+{
+    D.P.set (P);
+    D.N.set (P);
+    D.u0    = (P.x-C.x)/r2+.5f;
+    D.v0    = (P.z-C.z)/r2+.5f;
+    D.u1    = (P.y-C.y)/r2+.5f;
+    D.v1    =.5f;
+}
+
+void CLightR_Manager::render_point  ()
+{
+    // Implementation banned / non-working ?
+    // return;
+
+    // World/View/Projection
+    float _43                    = Device.mProject._43;
+    Device.mProject._43         -= 0.001f;
+    RCache.set_xform_world      (Fidentity);
+    RCache.set_xform_project    (Device.mProject);
+
+    RImplementation.r1_dlight_light     = selected_point.front();
+    RCache.set_Shader                   (hShader);
+    for (xr_vector<light*>::iterator it=selected_point.begin(); it!=selected_point.end(); it++)
+    {
+        //      2. Set global light-params to be used by shading
+        RImplementation.r1_dlight_light     = *it;
+        light&  PPL                         = *(*it);
+
+        // Culling
+        if (PPL.range<0.05f)                                                        continue;
+        if (PPL.color.magnitude_sqr_rgb()<EPS)                                      continue;
+        float   alpha       = Device.vCameraPosition.distance_to(PPL.position)/MAX_DISTANCE;
+        if (alpha>=1)                                                               continue;
+        if (!RImplementation.ViewBase.testSphere_dirty (PPL.position,PPL.range))    continue;
+
+        // Calculations and rendering
+        Device.Statistic->RenderDUMP_Lights.Begin();
+        Fcolor              factor;
+        factor.mul_rgba     (PPL.color,(1-alpha));
+        RCache.set_c        (hPPAcolor,factor.r,factor.g,factor.b,1);
+        {
+            // Build bbox
+            float               size_f  = PPL.range+EPS_L;
+            Fvector             size;
+            size.set            (size_f,size_f,size_f);
+
+            // Query collision DB (Select polygons)
+            xrc.box_options     (0);
+            xrc.box_query       (g_pGameLevel->ObjectSpace.GetStaticModel(),PPL.position,size);
+            u32 triCount        = xrc.r_count   ();
+            if  (0==triCount)   return;
+            CDB::TRI* tris      = g_pGameLevel->ObjectSpace.GetStaticTris();
+            Fvector* verts      = g_pGameLevel->ObjectSpace.GetStaticVerts();
+
+            // Lock
+            RCache.set_Geometry     (hGeom);
+            u32 triLock             = _min(256u,triCount);
+            u32 vOffset;
+            CLightR_Vertex* VB      = (CLightR_Vertex*)RImplementation.Vertex.Lock(triLock*3,hGeom->vb_stride,vOffset);
+
+            // Cull and triangulate polygons
+            Fvector cam     = Device.vCameraPosition;
+            float   r2      = PPL.range*2;
+            u32     actual  = 0;
+            for (u32 t=0; t<triCount; t++)
+            {
+                CDB::TRI&   T   = tris  [xrc.r_begin()[t].id];
+
+                Fvector V1      = verts[T.verts[0]];
+                Fvector V2      = verts[T.verts[1]];
+                Fvector V3      = verts[T.verts[2]];
+                Fplane  Poly;   Poly.build(V1,V2,V3);
+
+                // Test for poly facing away from light or camera
+                if (Poly.classify(PPL.position)<0)  continue;
+                if (Poly.classify(cam)<0)           continue;
+
+                // Triangulation and UV0/UV1
+                mk_vertex(*VB,V1,Poly.n,PPL.position,r2);   VB++;
+                mk_vertex(*VB,V2,Poly.n,PPL.position,r2);   VB++;
+                mk_vertex(*VB,V3,Poly.n,PPL.position,r2);   VB++;
+                actual++;
+
+                if (actual>=triLock)
+                {
+                    RImplementation.Vertex.Unlock        (actual*3,hGeom->vb_stride);
+                    if (actual) RCache.Render   (D3DPT_TRIANGLELIST,vOffset,actual);
+                    actual                      = 0;
+                    triLock                     = _min(256u,triCount-t);
+                    VB                          =
+(CLightR_Vertex*)RImplementation.Vertex.Lock(triLock*3,hGeom->vb_stride,vOffset);
+                }
+            }
+
+            // Unlock and render
+            RImplementation.Vertex.Unlock        (actual*3,hGeom->vb_stride);
+            if (actual) RCache.Render   (D3DPT_TRIANGLELIST,vOffset,actual);
+        }
+        Device.Statistic->RenderDUMP_Lights.End ();
+    }
+
+    // Projection
+    Device.mProject._43 = _43;
+    RCache.set_xform_project    (Device.mProject);
+}
+*/
+
+#if defined(XR_PLATFORM_ANDROID)
+// Прямоугольник экрана, который может осветить источник: проекция куба вокруг
+// его сферы. Дополнительный проход света закрашивал каждый пиксель каждого
+// освещаемого объекта (крупные куски земли -- целиком), хотя свет доходит
+// лишь до этого прямоугольника. 1 -- прямоугольник в out, 0 -- ножницы не
+// нужны (камера рядом/внутри), -1 -- источник целиком вне экрана.
+static int r1_light_scissor(const Fsphere& S, Irect& out)
+{
+    const Fmatrix& M = Device.mFullTransform;
+    float x0 = flt_max, y0 = flt_max, x1 = -flt_max, y1 = -flt_max;
+    for (u32 i = 0; i < 8; ++i)
+    {
+        const Fvector p = { S.P.x + ((i & 1) ? S.R : -S.R), S.P.y + ((i & 2) ? S.R : -S.R),
+            S.P.z + ((i & 4) ? S.R : -S.R) };
+        const float w = p.x * M._14 + p.y * M._24 + p.z * M._34 + M._44;
+        if (w < 0.1f)
+            return 0;
+        const float x = (p.x * M._11 + p.y * M._21 + p.z * M._31 + M._41) / w;
+        const float y = (p.x * M._12 + p.y * M._22 + p.z * M._32 + M._42) / w;
+        x0 = std::min(x0, x); x1 = std::max(x1, x);
+        y0 = std::min(y0, y); y1 = std::max(y1, y);
+    }
+    if (x1 < -1.f || x0 > 1.f || y1 < -1.f || y0 > 1.f)
+        return -1;
+    x0 = std::max(x0, -1.f); x1 = std::min(x1, 1.f);
+    y0 = std::max(y0, -1.f); y1 = std::min(y1, 1.f);
+    if (ps_r1_dlight_scissor == 2)
+    {
+        const float t = y0;
+        y0 = -y1;
+        y1 = -t;
+    }
+    // В пикселях цели мира: при «Разрешении рендеринга» меньше 100% она меньше экрана (21.10).
+    const float W = float(RImplementation.Target->get_width(RCache)), H = float(RImplementation.Target->get_height(RCache));
+    out.left = iFloor((x0 * 0.5f + 0.5f) * W);
+    out.right = iCeil((x1 * 0.5f + 0.5f) * W);
+    out.top = iFloor((0.5f - y1 * 0.5f) * H);
+    out.bottom = iCeil((0.5f - y0 * 0.5f) * H);
+    // Ножницы слоя Vulkan отражают y по высоте экрана (SetScissor): для цели меньше экрана -- поправка.
+    const int dy = int(Device.dwHeight) - int(H);
+    out.top += dy;
+    out.bottom += dy;
+    return out.right > out.left && out.bottom > out.top ? 1 : -1;
+}
+#endif
+
+void CLightR_Manager::render_point(u32 _priority)
+{
+    auto &dsgraph = RImplementation.get_imm_context();
+
+    // for each light
+    Fvector lc_COP = Device.vCameraPosition;
+    float lc_limit = ps_r1_dlights_clip;
+    for (xr_vector<light*>::iterator it = selected_point.begin(); it != selected_point.end(); ++it)
+    {
+        light* L = *it;
+        VERIFY(L->spatial.sector_id != IRender_Sector::INVALID_SECTOR_ID && _valid(L->range));
+
+        // 0. Dimm & Clip
+        float lc_dist = lc_COP.distance_to(L->spatial.sphere.P) - L->spatial.sphere.R;
+        float lc_scale = 1 - lc_dist / lc_limit;
+        if (lc_scale < EPS)
+            continue;
+        if (L->range < 0.01f)
+            continue;
+
+#if defined(XR_PLATFORM_ANDROID)
+        Irect l_scissor{};
+        const int l_scissor_kind = ps_r1_dlight_scissor ? r1_light_scissor(L->spatial.sphere, l_scissor) : 0;
+        if (l_scissor_kind < 0)
+            continue; // свет не попадает на экран
+#endif
+        RImplementation.BasicStats.Lights.Begin();
+
+        // 1. Calculate light frustum
+        Fvector L_dir, L_up, L_right, L_pos;
+        Fmatrix L_view, L_project, L_combine;
+        L_dir.set(0, -1, 0);
+        L_up.set(0, 0, 1);
+        L_right.crossproduct(L_up, L_dir);
+        L_right.normalize();
+        L_up.crossproduct(L_dir, L_right);
+        L_up.normalize();
+        float _camrange = 300.f;
+        L_pos.set(L->position);
+        // L_pos.y  +=  _camrange;
+        L_view.build_camera_dir(L_pos, L_dir, L_up);
+        L_project.build_projection(deg2rad(2.f), 1.f, _camrange - L->range, _camrange + L->range);
+        L_combine.mul(L_project, L_view);
+
+        // 2. Calculate matrix for TC-gen
+        float fTexelOffs = (.5f / SSM_tex_size);
+        float fRange = 1.f / L->range;
+        float fBias = 0.f;
+        Fmatrix m_TexelAdjust = {0.5f, 0.0f, 0.0f, 0.0f, 0.0f, -0.5f, 0.0f, 0.0f, 0.0f, 0.0f, fRange, 0.0f,
+            0.5f + fTexelOffs, 0.5f + fTexelOffs, fBias, 1.0f};
+        Fmatrix L_texgen;
+        L_texgen.mul(m_TexelAdjust, L_combine);
+
+        // 2. Set global light-params to be used by shading
+        RImplementation.r1_dlight_light = L;
+        RImplementation.r1_dlight_scale = clampr(lc_scale, 0.f, 1.f);
+        RImplementation.r1_dlight_tcgen = L_texgen;
+
+        // 3. Calculate visibility for light + build soring tree
+        VERIFY(L->spatial.sector_id != IRender_Sector::INVALID_SECTOR_ID);
+        if (_priority == 1)
+            dsgraph.r_pmask(false, true);
+
+#if defined(XR_PLATFORM_ANDROID)
+        // См. build_subspace: сектор может сброситься потоком ИИ посреди кадра.
+        const auto l_sector = L->spatial.sector_id;
+        if (l_sector == IRender_Sector::INVALID_SECTOR_ID || l_sector >= dsgraph.Sectors.size())
+        {
+            if (_priority == 1)
+                dsgraph.r_pmask(true, true);
+            RImplementation.BasicStats.Lights.End();
+            continue;
+        }
+        dsgraph.o.sector_id = l_sector;
+#else
+        dsgraph.o.sector_id = L->spatial.sector_id;
+#endif
+        dsgraph.o.view_pos = L_pos;
+        dsgraph.o.xform = L_combine;
+        dsgraph.o.view_frustum.CreateFromMatrix(L_combine, FRUSTUM_P_ALL & (~FRUSTUM_P_NEAR));
+        dsgraph.o.precise_portals = true;
+
+        dsgraph.build_subspace();
+
+        if (_priority == 1)
+            dsgraph.r_pmask(true, true);
+
+        // 4. Analyze if HUD intersects light volume
+        BOOL bHUD = FALSE;
+        CFrustum F;
+        F.CreateFromMatrix(L_combine, FRUSTUM_P_ALL);
+        bHUD = F.testSphere_dirty(Device.vCameraPosition, 2.f);
+
+        // 5. Dump sorting tree
+        RCache.set_Constants((R_constant_table*)nullptr);
+        if (bHUD && _priority == 0)
+            g_pGameLevel->pHUD->Render_Last(dsgraph.context_id);
+#if defined(XR_PLATFORM_ANDROID)
+        const bool l_use_scissor = l_scissor_kind > 0 && !bHUD;
+        if (l_use_scissor)
+            RCache.set_Scissor(&l_scissor);
+#endif
+        dsgraph.render_graph(_priority);
+#if defined(XR_PLATFORM_ANDROID)
+        if (l_use_scissor)
+            RCache.set_Scissor(nullptr);
+#endif
+        if (bHUD && _priority == 0)
+            dsgraph.render_hud();
+
+        RImplementation.BasicStats.Lights.End();
+    }
+    // ??? grass ???
+}
+
+void CLightR_Manager::render_spot(u32 _priority)
+{
+    auto& dsgraph = RImplementation.get_imm_context();
+
+    // for each light
+    //  Msg ("l=%d",selected_spot.size());
+    Fvector lc_COP = Device.vCameraPosition;
+    float lc_limit = ps_r1_dlights_clip;
+
+    for (xr_vector<light*>::iterator it = selected_spot.begin(); it != selected_spot.end(); ++it)
+    {
+        light* L = *it;
+
+        // 0. Dimm & Clip
+        float lc_dist = lc_COP.distance_to(L->spatial.sphere.P) - L->spatial.sphere.R;
+        float lc_scale = 1 - lc_dist / lc_limit;
+        if (lc_scale < EPS)
+            continue;
+
+#if defined(XR_PLATFORM_ANDROID)
+        Irect l_scissor{};
+        const int l_scissor_kind = ps_r1_dlight_scissor ? r1_light_scissor(L->spatial.sphere, l_scissor) : 0;
+        if (l_scissor_kind < 0)
+            continue; // свет не попадает на экран
+#endif
+        RImplementation.BasicStats.Lights.Begin();
+
+        // 1. Calculate light frustum
+        Fvector L_dir, L_up, L_right, L_pos;
+        Fmatrix L_view, L_project, L_combine;
+        L_dir.set(L->direction);
+        L_dir.normalize();
+        L_up.set(0, 1, 0);
+        if (_abs(L_up.dotproduct(L_dir)) > .99f)
+            L_up.set(0, 0, 1);
+        L_right.crossproduct(L_up, L_dir);
+        L_right.normalize();
+        L_up.crossproduct(L_dir, L_right);
+        L_up.normalize();
+        L_pos.set(L->position);
+        L_view.build_camera_dir(L_pos, L_dir, L_up);
+        L_project.build_projection(L->cone, 1.f, SSM_near_plane, L->range + EPS_S);
+        L_combine.mul(L_project, L_view);
+
+        // 2. Calculate matrix for TC-gen
+        float fTexelOffs = (.5f / SSM_tex_size);
+        float fRange = 1.f / L->range;
+        float fBias = 0.f;
+        Fmatrix m_TexelAdjust = {0.5f, 0.0f, 0.0f, 0.0f, 0.0f, -0.5f, 0.0f, 0.0f, 0.0f, 0.0f, fRange, 0.0f,
+            0.5f + fTexelOffs, 0.5f + fTexelOffs, fBias, 1.0f};
+        Fmatrix L_texgen;
+        L_texgen.mul(m_TexelAdjust, L_combine);
+
+        // 2. Set global light-params to be used by shading
+        RImplementation.r1_dlight_light = L;
+        RImplementation.r1_dlight_scale = clampr(lc_scale, 0.f, 1.f);
+        RImplementation.r1_dlight_tcgen = L_texgen;
+
+        // 3. Calculate visibility for light + build soring tree
+        VERIFY(L->spatial.sector_id != IRender_Sector::INVALID_SECTOR_ID);
+        if (_priority == 1)
+            dsgraph.r_pmask(false, true);
+
+#if defined(XR_PLATFORM_ANDROID)
+        // См. build_subspace: сектор может сброситься потоком ИИ посреди кадра.
+        const auto l_sector = L->spatial.sector_id;
+        if (l_sector == IRender_Sector::INVALID_SECTOR_ID || l_sector >= dsgraph.Sectors.size())
+        {
+            if (_priority == 1)
+                dsgraph.r_pmask(true, true);
+            RImplementation.BasicStats.Lights.End();
+            continue;
+        }
+        dsgraph.o.sector_id = l_sector;
+#else
+        dsgraph.o.sector_id = L->spatial.sector_id;
+#endif
+        dsgraph.o.view_pos = L_pos;
+        dsgraph.o.xform = L_combine;
+        dsgraph.o.view_frustum.CreateFromMatrix(L_combine, FRUSTUM_P_ALL & (~FRUSTUM_P_NEAR));
+        dsgraph.o.precise_portals = true;
+
+        dsgraph.build_subspace();
+
+        if (_priority == 1)
+            dsgraph.r_pmask(true, true);
+
+        // 4. Analyze if HUD intersects light volume
+        BOOL bHUD = FALSE;
+        CFrustum F;
+        F.CreateFromMatrix(L_combine, FRUSTUM_P_ALL);
+        bHUD = F.testSphere_dirty(Device.vCameraPosition, 2.f);
+        // if (bHUD) Msg ("HUD");
+
+        // 4. Dump sorting tree
+        //RCache.set_ClipPlanes(true,  &L_combine);
+        RCache.set_Constants((R_constant_table*)nullptr);
+        if (bHUD && _priority == 0)
+            g_pGameLevel->pHUD->Render_Last(dsgraph.context_id);
+#if defined(XR_PLATFORM_ANDROID)
+        const bool l_use_scissor = l_scissor_kind > 0 && !bHUD;
+        if (l_use_scissor)
+            RCache.set_Scissor(&l_scissor);
+#endif
+        dsgraph.render_graph(_priority);
+#if defined(XR_PLATFORM_ANDROID)
+        if (l_use_scissor)
+            RCache.set_Scissor(nullptr);
+#endif
+        if (bHUD && _priority == 0)
+            dsgraph.render_hud();
+        //RCache.set_ClipPlanes(false, &L_combine);
+
+        RImplementation.BasicStats.Lights.End();
+    }
+    // ??? grass ???l
+}
+
+void CLightR_Manager::render_ffp()
+{
+    // Projection
+    const float _43 = Device.mProject._43;
+    Device.mProject._43 -= 0.001f;
+    RCache.set_xform_project(Device.mProject);
+
+    RCache.set_Shader(hShader);
+    for (light* light : selected_spot)
+        render_ffp_light(*light);
+    for (light* light : selected_point)
+        render_ffp_light(*light);
+
+    // Projection
+    Device.mProject._43 = _43;
+    RCache.set_xform_project(Device.mProject);
+}
+
+void CLightR_Manager::render_ffp_light(const light& L)
+{
+    // Culling
+    if (L.range < 0.05f)
+        return;
+    if (L.color.magnitude_sqr_rgb() < EPS)
+        return;
+
+    const float alpha = Device.vCameraPosition.distance_to(L.position) / MAX_DISTANCE;
+    if (alpha >= 1)
+        return;
+    if (!RImplementation.ViewBase.testSphere_dirty(L.position, L.range))
+        return;
+
+    // Calculations and rendering
+    Fcolor factor;
+    factor.mul_rgba(L.color, 1 - alpha);
+    RCache.SetTextureFactor(factor.get());
+
+    // Build bbox
+    Fvector size;
+    size.set(L.range + EPS_L, L.range + EPS_L, L.range + EPS_L);
+
+    // Query collision DB (Select polygons)
+    CDB::MODEL* DB = g_pGameLevel->ObjectSpace.GetStaticModel();
+
+    XRC.box_query(0, DB, L.position, size);
+    const u32 triCount = static_cast<u32>(XRC.r_count());
+    if (0 == triCount)
+        return;
+
+    RImplementation.BasicStats.Lights.Begin();
+
+    const CDB::TRI* tris = g_pGameLevel->ObjectSpace.GetStaticTris();
+    const Fvector* VERTS = DB->get_verts();
+
+    const auto mk_vertex = [](CLightR_Vertex& D, const Fvector& P, const Fvector& /*N*/, const Fvector& C, const float r2)
+    {
+        D.P.set(P);
+        D.N.set(P); // P use instead of N. Why?
+        D.u0 = (P.x - C.x) / r2 + .5f;
+        D.v0 = (P.z - C.z) / r2 + .5f;
+        D.u1 = (P.y - C.y) / r2 + .5f;
+        D.v1 = .5f;
+    };
+
+    // Lock
+    RCache.set_Geometry(hGeom);
+    u32 triLock = _min(256u, triCount);
+    u32 vOffset;
+    CLightR_Vertex* VB = (CLightR_Vertex*)RImplementation.Vertex.Lock(triLock * 3, hGeom->vb_stride, vOffset);
+
+    // Cull and triangulate polygons
+    const Fvector cam = Device.vCameraPosition;
+    const float r2 = L.range * 2;
+
+    u32 actual = 0;
+    for (u32 t = 0; t < triCount; t++)
+    {
+        const CDB::TRI& T = tris[XRC.r_begin()[t].id];
+
+        const auto& V1 = VERTS[T.verts[0]];
+        const auto& V2 = VERTS[T.verts[1]];
+        const auto& V3 = VERTS[T.verts[2]];
+        Fplane Poly;
+        Poly.build(V1, V2, V3);
+
+        // Test for poly facing away from light or camera
+        if (Poly.classify(L.position) < 0)
+            continue;
+        if (Poly.classify(cam) < 0)
+            continue;
+
+        // Triangulation and UV0/UV1
+        mk_vertex(*VB, V1, Poly.n, L.position, r2);
+        VB++;
+        mk_vertex(*VB, V2, Poly.n, L.position, r2);
+        VB++;
+        mk_vertex(*VB, V3, Poly.n, L.position, r2);
+        VB++;
+        actual++;
+
+        if (actual >= triLock)
+        {
+            RImplementation.Vertex.Unlock(actual * 3, hGeom->vb_stride);
+            if (actual)
+                RCache.Render(D3DPT_TRIANGLELIST, vOffset, actual);
+            actual = 0;
+            triLock = _min(256u, triCount - t);
+            VB = (CLightR_Vertex*)RImplementation.Vertex.Lock(triLock * 3, hGeom->vb_stride, vOffset);
+        }
+    }
+
+    // Unlock and render
+    RImplementation.Vertex.Unlock(actual * 3, hGeom->vb_stride);
+    if (actual)
+        RCache.Render(D3DPT_TRIANGLELIST, vOffset, actual);
+
+    RImplementation.BasicStats.Lights.End();
+}
+
+void CLightR_Manager::render(u32 _priority)
+{
+    if (RImplementation.o.ffp)
+    {
+        if (ps_r1_flags.test(R1FLAG_DLIGHTS))
+            render_ffp();
+
+        if (_priority == 1)
+        {
+            selected_spot.clear();
+            selected_point.clear();
+        }
+        return;
+    }
+
+    auto& dsgraph = RImplementation.get_imm_context();
+
+#if defined(XR_PLATFORM_ANDROID)
+    // «Для слабых устройств» (4.10): динамический свет -- самая дорогая часть кадра R1 (каждый свет заново
+    // рисует освещаемую геометрию): оставляем ближайшие три прожектора и два точечных источника.
+    if (ps_vk_lite)
+    {
+        const Fvector cam = Device.vCameraPosition;
+        const auto closer = [&](light* a, light* b) {
+            // По положению источника, а не центру шара: у спота (фонарь игрока) центр шара далеко впереди, и фонарь
+            // проигрывал любой лампе рядом, то есть пропадал.
+            return cam.distance_to_sqr(a->position) < cam.distance_to_sqr(b->position);
+        };
+        const size_t max_spot = ps_vk_lite > 1 ? 1 : 3, max_point = ps_vk_lite > 1 ? 1 : 2;
+        if (selected_spot.size() > max_spot)
+        {
+            std::sort(selected_spot.begin(), selected_spot.end(), closer);
+            selected_spot.resize(max_spot);
+        }
+        if (selected_point.size() > max_point)
+        {
+            std::sort(selected_point.begin(), selected_point.end(), closer);
+            selected_point.resize(max_point);
+        }
+    }
+#endif
+
+    if (selected_spot.size())
+    {
+        dsgraph.o.phase = CRender::PHASE_SPOT;
+        render_spot(_priority);
+
+        if (_priority == 1)
+            selected_spot.clear();
+    }
+    if (selected_point.size())
+    {
+        dsgraph.o.phase = CRender::PHASE_POINT;
+        render_point(_priority);
+
+        if (_priority == 1)
+            selected_point.clear();
+    }
+}
+
+void CLightR_Manager::add(light* L)
+{
+    if (L->range < 0.1f)
+        return;
+    if (L->spatial.sector_id == IRender_Sector::INVALID_SECTOR_ID)
+        return;
+    if (IRender_Light::POINT == L->flags.type)
+    {
+        // PPA
+        selected_point.push_back(L);
+    }
+    else
+    {
+        // spot/flash
+        selected_spot.push_back(L);
+    }
+    VERIFY(L->spatial.sector_id != IRender_Sector::INVALID_SECTOR_ID);
+}
+
+// XXX stats: add to statistics
+CLightR_Manager::CLightR_Manager() : xrc("LightR_Manager")
+{
+    if (RImplementation.o.ffp)
+    {
+        hGeom.create(D3DFVF_XYZ | D3DFVF_NORMAL | D3DFVF_TEX2, RImplementation.Vertex.Buffer(), 0);
+
+        static constexpr pcstr shader = "effects\\light";
+        static constexpr pcstr textures = "effects\\light,effects\\light";
+
+        hShader.create(shader, textures);
+        if (!hShader)
+        {
+            CBlender_LIGHT blender;
+            hShader.create(&blender, shader, textures);
+        }
+    }
+}
+
+CLightR_Manager::~CLightR_Manager() {}
+} // namespace xray::render::RENDER_NAMESPACE

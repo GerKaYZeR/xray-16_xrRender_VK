@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Игровой режим Android 13+: игра сама держит режим производительности, а системе запрещено вмешиваться:
+     понижать разрешение и ставить свой потолок частоты кадров (оба решения только за игроком). -->
+<game-mode-config xmlns:android="http://schemas.android.com/apk/res/android"
+    android:supportsBatteryGameMode="false"
+    android:supportsPerformanceGameMode="true"
+    android:allowGameDownscaling="false"
+    android:allowGameFpsOverride="false" />

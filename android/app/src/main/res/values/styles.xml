@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!--
+        The game owns the whole screen. Without a theme of its own the activity
+        gets the platform default, which draws an action bar with the app's
+        label across the top and leaves the status bar in place - both of them
+        sit over the rendered frame and take pixels the engine already laid out
+        for.
+
+        The bars are hidden at runtime as well (see MainActivity): a theme only
+        settles how the window starts out, while immersive mode is what keeps
+        them away after the user swipes.
+    -->
+    <style name="GameTheme" parent="@android:style/Theme.NoTitleBar.Fullscreen">
+        <!-- Black rather than the default light background: it is what shows
+             during the first frames, and a white flash before a dark game is
+             jarring. -->
+        <item name="android:windowBackground">@android:color/black</item>
+
+        <!-- Draw into the cutout area instead of letterboxing around it.
+             Landscape puts a notch on the short edge, where nothing important
+             is drawn. -->
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+
+</resources>

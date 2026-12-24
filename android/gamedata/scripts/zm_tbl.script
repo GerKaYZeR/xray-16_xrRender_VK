@@ -1,0 +1,1544 @@
+-- Оружие
+god_weapons_table = {
+"wpn_pm",
+"wpn_pb",
+"wpn_fort",
+"wpn_hpsa",
+"wpn_beretta",
+"wpn_walther",
+"wpn_sig220",
+"wpn_colt1911",
+"wpn_usp",
+"wpn_desert_eagle",
+"wpn_bm16",
+"wpn_toz34",
+"wpn_wincheaster1300",
+"wpn_spas12",
+"wpn_protecta",
+"wpn_ak74u",
+"wpn_mp5",
+"wpn_ak74",
+"wpn_abakan",
+"wpn_l85",
+"wpn_lr300",
+"wpn_sig550",
+"wpn_groza",
+"wpn_val",
+"wpn_vintorez",
+"wpn_svu",
+"wpn_svd",
+"wpn_rg-6",
+"wpn_rpg7",
+"wpn_g36",
+"wpn_fn2000",
+"wpn_pkm",
+"wpn_gauss",
+"wpn_pm_actor",
+"wpn_fort_snag",
+"wpn_sig220_nimble",
+"wpn_usp_nimble",
+"wpn_desert_eagle_nimble",
+"wpn_wincheaster1300_trapper",
+"wpn_spas12_nimble",
+"wpn_protecta_nimble",
+"wpn_ak74u_snag",
+"wpn_mp5_nimble",
+"wpn_sig550_luckygun",
+"wpn_groza_nimble",
+"wpn_vintorez_nimble",
+"wpn_svu_nimble",
+"wpn_svd_nimble",
+"wpn_g36_nimble",
+"wpn_fn2000_nimble",
+"wpn_pkm_zulus",
+"pri_a17_gauss_rifle",
+"wpn_binoc",
+"wpn_knife"
+}
+
+-- Аммунициция
+god_ammo_table = {
+"ammo_9x18_fmj",
+"ammo_9x18_pmm",
+"ammo_9x19_fmj",
+"ammo_9x19_pbp",
+"ammo_11.43x23_fmj",
+"ammo_11.43x23_hydro",
+"ammo_5.45x39_fmj",
+"ammo_5.45x39_ap",
+"ammo_5.56x45_ss190",
+"ammo_5.56x45_ap",
+"ammo_pkm_100",
+"ammo_7.62x54_7h1",
+"ammo_gauss",
+"ammo_gauss_cardan",
+"ammo_9x39_pab9",
+"ammo_9x39_ap",
+"ammo_12x70_buck",
+"ammo_12x76_zhekan",
+"ammo_og-7b",
+"ammo_vog-25",
+"ammo_m209",
+"grenade_f1",
+"grenade_rgd5",
+"grenade_gd-05"
+}
+
+-- Броня
+god_outfits_table = {
+"helm_respirator",
+"helm_hardhat",
+"helm_protective",
+"helm_tactic",
+"helm_battle",
+"helm_respirator_joker",
+"helm_hardhat_snag",
+"novice_outfit",
+"stalker_outfit",
+"svoboda_light_outfit",
+"dolg_outfit",
+"scientific_outfit",
+"cs_heavy_outfit",
+"svoboda_heavy_outfit",
+"specops_outfit",
+"military_outfit",
+"dolg_heavy_outfit",
+"exo_outfit",
+"stalker_outfit_barge"
+}
+
+-- Еда 
+god_food_table = {
+"bread",
+"kolbasa",
+"conserva",
+"vodka",
+"energy_drink",
+"drug_booster"
+}
+
+-- Медикаменты
+god_medicines_table = {
+"medkit",
+"medkit_army",
+"medkit_scientic",
+"bandage",
+"antirad",
+"drug_coagulant",
+"drug_psy_blockade",
+"drug_antidot",
+"drug_radioprotector",
+"drug_anabiotic"
+}
+
+-- Артефакты
+god_artefacts_table = {
+"af_medusa",
+"af_cristall_flower",
+"af_night_star",
+"af_vyvert",
+"af_gravi",
+"af_gold_fish",
+"af_cristall",
+"af_fireball",
+"af_dummy_glassbeads",
+"af_eye",
+"af_fire",
+"af_blood",
+"af_mincer_meat",
+"af_soul",
+"af_fuzz_kolobok",
+"af_baloon",
+"af_glass",
+"af_electra_sparkler",
+"af_electra_flash",
+"af_electra_moonlight",
+"af_dummy_battery",
+"af_dummy_dummy",
+"af_ice",
+"af_compass",
+"af_oasis_heart",
+"jup_b1_half_artifact",
+"af_quest_b14_twisted"
+}
+
+-- Персонажи
+god_npc_table = {
+{"pov_zone_stalker_0", "Сталкер (Новичок)"},
+{"pov_zone_stalker_1", "Сталкер (Опытный)"},
+{"pov_zone_stalker_2", "Сталкер (Профи)"},
+{"pov_zone_stalker_3", "Сталкер (Ветеран)"},
+{"pov_zone_stalker_4", "Сталкер (Мастер)"},
+
+{"pov_zone_duty_0", "Долг (Новичок)"},
+{"pov_zone_duty_1", "Долг (Опытный)"},
+{"pov_zone_duty_2", "Долг (Профи)"},
+{"pov_zone_duty_3", "Долг (Ветеран)"},
+{"pov_zone_duty_4", "Долг (Мастер)"},
+
+{"pov_zone_freedom_0", "Свобода (Новичок)"},
+{"pov_zone_freedom_1", "Свобода (Опытный)"},
+{"pov_zone_freedom_2", "Свобода (Профи)"},
+{"pov_zone_freedom_3", "Свобода (Ветеран)"},
+{"pov_zone_freedom_4", "Свобода (Мастер)"},
+
+{"pov_zone_monolith_0", "Монолит (Новичок)"},
+{"pov_zone_monolith_1", "Монолит (Опытный)"},
+{"pov_zone_monolith_2", "Монолит (Профи)"},
+{"pov_zone_monolith_3", "Монолит (Ветеран)"},
+{"pov_zone_monolith_4", "Монолит (Мастер)"},
+
+{"pov_zone_bandit_0", "Бандит (Новичок)"},
+{"pov_zone_bandit_1", "Бандит (Опытный)"},
+{"pov_zone_bandit_2", "Бандит (Профи)"},
+{"pov_zone_bandit_3", "Бандит (Ветеран)"},
+{"pov_zone_bandit_4", "Бандит (Мастер)"},
+
+{"pov_zone_military_0", "Военный (Новичок)"},
+{"pov_zone_military_1", "Военный (Опытный)"},
+{"pov_zone_military_2", "Военный (Профи)"},
+{"pov_zone_military_3", "Военный (Ветеран)"},
+{"pov_zone_military_4", "Военный (Мастер)"},
+{"pov_zone_military_snr", "Военный (Снайпер)"},
+
+{"pov_zone_killer_0", "Наёмник (Новичок)"},
+{"pov_zone_killer_1", "Наёмник (Опытный)"},
+{"pov_zone_killer_2", "Наёмник (Профи)"},
+{"pov_zone_killer_3", "Наёмник (Ветеран)"},
+{"pov_zone_killer_4", "Наёмник (Мастер)"},
+
+{"pov_zone_zombied_1", "Зомби (Опытный)"},
+{"pov_zone_zombied_2", "Зомби (Профи)"},
+{"pov_zone_zombied_3", "Зомби (Ветеран)"},
+{"pov_zone_zombied_4", "Зомби (Мастер)"},
+
+{"boroda_clone", "Борода Клон"},
+{"sich_clone",   "Сыч Клон"},
+{"gavaets_clone", "Гаваец Клон"},
+{"shulga_clone", "Шульга Клон"},
+{"loki_clone",   "Локи Клон"},
+{"brodyaga_clone",   "Бродяга Клон"},
+{"sultan_clone",   "Султан Клон"},
+{"kovalskiy_clone",   "Ковальский Клон"},
+{"novikov_clone",     "Новиков Клон"},
+{"ozerskiy_clone",    "Озёрский Клон"},
+{"german_clone",      "Герман Клон"},
+{"kardan_clone",      "Кардан Клон"},
+{"azot_clone",        "Азот Клон"},
+{"strelok_clone",     "Стрелок Клон"},
+{"dyadka_yar_clone",  "Дядька Яр Клон"},
+{"vano_clone",        "Вано Клон"},
+{"sokolov_clone",     "Соколов Клон"},
+{"sokolov_ecolog_clone",     "Соколов (Эколог) Клон"},
+{"zulus_clone",      "Зулус Клон"},
+{"gonta_clone",      "Гонта Клон"},
+{"gluhar_clone",     "Глухарь Клон"},
+{"tremor_clone",     "Тремор Клон"},
+{"lotsman_clone",    "Лоцман Клон"},
+{"garik_clone",      "Гарик Клон"},
+{"kostoprav_clone",  "Костоправ Клон"},
+{"zveroboy_clone",   "Зверобой Клон"},
+{"noy_clone",        "Ной Клон"},
+{"flint_clone",      "Флинт Клон"},
+{"degtyarev_clone",  "Дегтярёв Клон"},
+}
+
+-- Мутанты
+god_mob_table = {
+{"bloodsucker_weak",            "Кровосос (Слабый)"},
+{"bloodsucker_normal",          "Кровосос (Средний)"},
+{"bloodsucker_strong",          "Кровосос (Сильный)"},
+{"boar_normal",                 "Кабан (Средний)"},
+{"boar_strong",                 "Кабан (Сильный)"},
+{"m_controller_normal",         "Контролёр"},
+{"controller_tubeman",          "Контролёр (Тунельный)"},
+{"burer_normal",                "Бюрер "},
+{"chimera_normal",              "Химера"},
+{"m_crow",                      "Ворона"},
+{"dog_weak",                    "Пёс (Слабый)"},
+{"dog_normal",                  "Пёс (Средний)"},
+{"dog_strong",                  "Пёс (Сильный)"},
+{"flesh_normal",                "Плоть (Средний)"},
+{"flesh_strong",                "Плоть (Сильный)"},
+{"gigant_normal",               "Псевдогигант"},
+{"m_poltergeist_normal_flame",  "Полтергейст (Пламя)"},
+{"m_poltergeist_normal_tele",   "Полтергейст (Телекинетик)"},
+{"pseudodog_normal",            "Чернобыльский пёс"},
+{"psy_dog",                     "ПсиПёс"},
+{"psy_dog_phantom",             "ПсиПёс (Фантом)"},
+{"snork_indoor",                "Снорк (Комнатный)"},
+{"snork_outdoor",               "Снорк (Уличный)"},
+{"snork_jumper",                "Снорк (Прыгун)"},
+{"snork_indoor_weak",           "Снорк (Слабый)"},
+{"snork_indoor_normal",         "Снорк (Средний)"},
+{"snork_indoor_strong",         "Снорк (Сильный)"},
+{"tushkano_normal",             "Тушканчик"},
+}
+
+-- Локации
+god_level_table = {
+
+{
+level = "zaton",
+name  = "«Скадовск»",
+position = {143.353, -7.343, 184.101},
+level_vertex = 1211539,
+game_vertex = 186
+},
+
+{
+level = "zaton",
+name  = "«Скадовск» Бармен",
+position = {126.193, -7.321, 178.078},
+level_vertex = 1182877,
+game_vertex = 297
+},
+
+{
+level = "zaton",
+name  = "«Скадовск» Торговец",
+position = {111.529, -3.935, 188.412},
+level_vertex = 1157655,
+game_vertex = 316
+},
+
+{
+level = "zaton",
+name  = "«Скадовск» Техник",
+position = {103.001, -3.935, 182.347},
+level_vertex = 1143733,
+game_vertex = 316
+},
+
+{
+level = "zaton",
+name  = "«Скадовск» Медик",
+position = {117.298, -3.936, 190.307},
+level_vertex = 1168464,
+game_vertex = 316
+},
+
+{
+level = "zaton",
+name  = "«Шевченко»",
+position = {23.413, -4.827, 48.903},
+level_vertex = 990970,
+game_vertex = 19
+},
+
+{
+level = "zaton",
+name  = "«Изумрудное»",
+position = {-170.865, 7.263, 107.136},
+level_vertex = 599543,
+game_vertex = 247
+},
+
+{
+level = "zaton",
+name  = "Сгоревший Хутор",
+position = {-18.778, 24.592, 341.425},
+level_vertex = 907673,
+game_vertex = 237
+},
+
+{
+level = "zaton",
+name  = "Лесопилка",
+position = {-352.504, 9.191, 420.282},
+level_vertex = 251659,
+game_vertex = 116
+},
+
+{
+level = "zaton",
+name  = "Аномалия «Котёл»",
+position = {420.623, -3.236, 423.775},
+level_vertex = 1655912,
+game_vertex = 65
+},
+
+{
+level = "zaton",
+name  = "Земснаряд",
+position = {404.940, -5.736, 228.037},
+level_vertex = 1631559,
+game_vertex = 7
+},
+
+{
+level = "zaton",
+name  = "Земснаряд «Рулевая Рубка»",
+position = {413.046, -0.947, 231.528},
+level_vertex = 1643764,
+game_vertex = 7
+},
+
+{
+level = "zaton",
+name  = "Портовые Краны",
+position = {226.305, 7.628, 1.876},
+level_vertex = 1350464,
+game_vertex = 55
+},
+
+{
+level = "zaton",
+name  = "Лесничество",
+position = {373.731, 33.189, 36.399},
+level_vertex = 1584551,
+game_vertex = 71
+},
+
+{
+level = "zaton",
+name  = "Топь",
+position = {-452.116, -5.870, 178.486},
+level_vertex = 109917,
+game_vertex = 16
+},
+
+{
+level = "zaton",
+name  = "ВНЗ «Круг»",
+position = {-357.626, 10.629, -17.223},
+level_vertex = 243015,
+game_vertex = 282
+},
+
+{
+level = "zaton",
+name  = "Аномалия «Соснодуб»",
+position = {-292.786, 20.923, -139.460},
+level_vertex = 361060,
+game_vertex = 21
+},
+
+{
+level = "zaton",
+name  = "Аномалия «Железный Лес»",
+position = {-371.535, 39.815, -354.003},
+level_vertex = 220404,
+game_vertex = 29
+},
+
+{
+level = "zaton",
+name  = "Аномалия «Коготь»",
+position = {-84.519, 15.069, -173.463},
+level_vertex = 763425,
+game_vertex = 234
+},
+
+{
+level = "zaton",
+name  = "Заправка",
+position = {-152.741, 19.870, -213.338},
+level_vertex = 637038,
+game_vertex = 307
+},
+
+{
+level = "zaton",
+name  = "Цеха Подстанции",
+position = {-124.056, 21.440, -370.504},
+level_vertex = 692843,
+game_vertex = 88
+},
+
+{
+level = "zaton",
+name  = "Аномалия «Цирк»",
+position = {-18.927, 17.801, -348.345},
+level_vertex = 906943,
+game_vertex = 44
+},
+
+{
+level = "zaton",
+name  = "Южное Плато",
+position = {136.869, 37.863, -446.213},
+level_vertex = 1200953,
+game_vertex = 17
+},
+
+{
+level = "zaton",
+name  = "Аномалия «Рубец»",
+position = {274.790, 19.621, -260.608},
+level_vertex = 1435182,
+game_vertex = 308
+},
+
+{
+level = "zaton",
+name  = "Старая Баржа",
+position = {153.925, -6.772, -129.983},
+level_vertex = 1229491,
+game_vertex = 13
+},
+
+{
+level = "zaton",
+name  = "Станция Переработки Отходов",
+position = {228.473, 33.292, -340.742},
+level_vertex = 1353791,
+game_vertex = 40
+},
+
+{
+level = "zaton",
+name  = "Мост ИМ. Преображенского",
+position = {430.549, 33.220, -276.223},
+level_vertex = 1403998,
+game_vertex = 310
+},
+
+{
+level = "jupiter",
+name  = "«Янов»",
+position = {-35.799, 3.550, 198.526},
+level_vertex = 658657,
+game_vertex = 593
+},
+
+{
+level = "jupiter",
+name  = "«Янов» Торговец",
+position = {-56.334, 3.487, 202.869},
+level_vertex = 626107,
+game_vertex = 368
+},
+
+{
+level = "jupiter",
+name  = "«Янов» Техник",
+position = {-45.898, 3.487, 178.737},
+level_vertex = 642004,
+game_vertex = 348
+},
+
+{
+level = "jupiter",
+name  = "«Янов» Медик",
+position = {-58.738, 3.488, 218.821},
+level_vertex = 621676,
+game_vertex = 413
+},
+
+{
+level = "jupiter",
+name  = "«Янов» Лидер Долга",
+position = {-56.755, 3.504, 179.193},
+level_vertex = 624949,
+game_vertex = 348
+},
+
+{
+level = "jupiter",
+name  = "«Янов» Лидер Свободы",
+position = {-43.095, 3.502, 219.428},
+level_vertex = 646564,
+game_vertex = 339
+},
+
+{
+level = "jupiter",
+name  = "Бункер Учёных",
+position = {-203.790, -4.151, 74.196},
+level_vertex = 372267,
+game_vertex = 340
+},
+
+{
+level = "jupiter",
+name  = "Бункер Учёных Техник",
+position = {-217.490, -3.568, 74.262},
+level_vertex = 348407,
+game_vertex = 385
+},
+
+{
+level = "jupiter",
+name  = "Бункер Учёных Торговец",
+position = {-221.485, -3.571, 77.705},
+level_vertex = 342151,
+game_vertex = 385
+},
+
+{
+level = "jupiter",
+name  = "Полустанок",
+position = {77.316, 4.660, 324.553},
+level_vertex = 846439,
+game_vertex = 327
+},
+
+{
+level = "jupiter",
+name  = "Аномалия «Плавни»",
+position = {226.330, -5.272, 416.513},
+level_vertex = 1103683,
+game_vertex = 514
+},
+
+{
+level = "jupiter",
+name  = "Аномалия «Пепелище»",
+position = {-414.129, 12.911, 307.134},
+level_vertex = 25288,
+game_vertex = 422
+},
+
+{
+level = "jupiter",
+name  = "Цементный Завод",
+position = {405.902, 3.840, 307.905},
+level_vertex = 1356736,
+game_vertex = 520
+},
+
+{
+level = "jupiter",
+name  = "Градирня",
+position = {-187.999, -13.739, 333.984},
+level_vertex = 398018,
+game_vertex = 338
+},
+
+{
+level = "jupiter",
+name  = "Копачи",
+position = {-340.760, -2.662, 166.169},
+level_vertex = 139700,
+game_vertex = 381
+},
+
+{
+level = "jupiter",
+name  = "ЗРК «Волхов»",
+position = {-276.591, 7.836, -2.901},
+level_vertex = 247388,
+game_vertex = 375
+},
+
+{
+level = "jupiter",
+name  = "Склад Контейнеров",
+position = {-369.883, -0.176, -344.847},
+level_vertex = 90186,
+game_vertex = 322
+},
+
+{
+level = "jupiter",
+name  = "Вертолётные Площадки",
+position = {-125.245, 26.800, -471.023},
+level_vertex = 508145,
+game_vertex = 344
+},
+
+{
+level = "jupiter",
+name  = "Вентиляционный Комплекс",
+position = {-74.046, 23.895, -350.181},
+level_vertex = 596408,
+game_vertex = 481
+},
+
+{
+level = "jupiter",
+name  = "Стоянка",
+position = {-141.520, 2.127, -141.451},
+level_vertex = 480634,
+game_vertex = 455
+},
+
+{
+level = "jupiter",
+name  = "КПП",
+position = {44.639, 23.962, -218.956},
+level_vertex = 790784,
+game_vertex = 360
+},
+
+{
+level = "jupiter",
+name  = "Аномальная Роща",
+position = {62.292, 4.155, 52.669},
+level_vertex = 821731,
+game_vertex = 365
+},
+
+{
+level = "jupiter",
+name  = "Карьер",
+position = {181.447, -17.921, 95.007},
+level_vertex = 1025072,
+game_vertex = 505
+},
+
+{
+level = "jupiter",
+name  = "Восточный Тоннель",
+position = {405.938, 3.517, -53.523},
+level_vertex = 1356256,
+game_vertex = 527
+},
+
+{
+level = "jupiter",
+name  = "Аномалия «Битум»",
+position = {196.038, 21.580, -127.804},
+level_vertex = 1050793,
+game_vertex = 494
+},
+
+{
+level = "jupiter",
+name  = "Аномалия «Бетонная Ванна»",
+position = {222.261, 16.368, -317.187},
+level_vertex = 1096919,
+game_vertex = 561
+},
+
+{
+level = "jupiter",
+name  = "Завод «Юпитер»",
+position = {257.767, 27.641, -194.248},
+level_vertex = 1147914,
+game_vertex = 547
+},
+
+{
+level = "jupiter",
+name  = "Завод «Юпитер» АДМ. Корпус",
+position = {315.263, 34.593, -234.251},
+level_vertex = 1222903,
+game_vertex = 549
+},
+
+{
+level = "jupiter",
+name  = "Завод «Юпитер» АДМ. Цех",
+position = {358.262, 34.259, -276.873},
+level_vertex = 1285611,
+game_vertex = 549
+},
+
+{
+level = "jupiter",
+name  = "Завод «Юпитер» Отдел Доставки",
+position = {419.424, 27.977, -230.663},
+level_vertex = 1378175,
+game_vertex = 341
+},
+
+{
+level = "jupiter",
+name  = "Завод «Юпитер» Ремонтный Цех",
+position = {348.770, 27.704, -370.367},
+level_vertex = 1271508,
+game_vertex = 626
+},
+
+{
+level = "jupiter",
+name  = "Завод «Юпитер» Первый Отдел",
+position = {449.146, 31.102, -451.793},
+level_vertex = 1429117,
+game_vertex = 555
+},
+
+{
+level = "jupiter",
+name  = "Завод «Юпитер» Химический Цех",
+position = {419.066, 31.186, -360.530},
+level_vertex = 1378096,
+game_vertex = 628
+},
+
+{
+level = "jupiter",
+name  = "Завод «Юпитер» Транспортный Шлюз",
+position = {323.475, 31.384, -302.706},
+level_vertex = 1234541,
+game_vertex = 371
+},
+
+{
+level = "jupiter_underground",
+name  = "Вход",
+position = {-46.971, 8.005, 452.014},
+level_vertex = 1234,
+game_vertex = 883
+},
+
+{
+level = "jupiter_underground",
+name  = "Выход В Припять",
+position = {74.940, 4.233, -222.610},
+level_vertex = 40381,
+game_vertex = 933
+},
+
+{
+level = "pripyat",
+name  = "Прачечная",
+position = {124.978, -0.509, -180.389},
+level_vertex = 351631,
+game_vertex = 824
+},
+
+{
+level = "pripyat",
+name  = "Прачечная Лидер Военных",
+position = {136.305, 4.902, -187.825},
+level_vertex = 364581,
+game_vertex = 709
+},
+
+{
+level = "pripyat",
+name  = "Прачечная Техник Военных",
+position = {147.600, -0.097, -192.545},
+level_vertex = 377139,
+game_vertex = 708
+},
+
+{
+level = "pripyat",
+name  = "Прачечная Медик Военных",
+position = {146.343, -0.096, -186.304},
+level_vertex = 375721,
+game_vertex = 708
+},
+
+{
+level = "pripyat",
+name  = "Общежитие",
+position = {37.447, -0.511, -220.697},
+level_vertex = 247029,
+game_vertex = 699
+},
+
+{
+level = "pripyat",
+name  = "Универмаг",
+position = {-82.360, -0.507, -256.631},
+level_vertex = 106881,
+game_vertex = 671
+},
+
+{
+level = "pripyat",
+name  = "Магазин «Книги»",
+position = {-149.086, -0.465, -359.254},
+level_vertex = 54585,
+game_vertex = 800
+},
+
+{
+level = "pripyat",
+name  = "Гастроном",
+position = {-216.971, -0.471, -198.279},
+level_vertex = 13721,
+game_vertex = 733
+},
+
+{
+level = "pripyat",
+name  = "Детский Сад",
+position = {-25.939, -0.507, -49.680},
+level_vertex = 162981,
+game_vertex = 760
+},
+
+{
+level = "pripyat",
+name  = "Школа",
+position = {102.204, -0.509, 101.144},
+level_vertex = 326267,
+game_vertex = 817
+},
+
+{
+level = "pripyat",
+name  = "Госпиталь",
+position = {181.821, -0.429, -4.062},
+level_vertex = 412139,
+game_vertex = 666
+},
+
+{
+level = "pripyat",
+name  = "Речной Порт",
+position = {222.053, -0.507, 259.867},
+level_vertex = 445008,
+game_vertex = 839
+},
+
+{
+level = "pripyat",
+name  = "КБО «Юбилейный»",
+position = {-29.472, -0.492, 92.567},
+level_vertex = 158985,
+game_vertex = 717
+},
+
+{
+level = "pripyat",
+name  = "Старый КБО",
+position = {45.464, -0.423, 293.357},
+level_vertex = 259615,
+game_vertex = 693
+},
+
+{
+level = "pripyat",
+name  = "Кинотеатр «Прометей»",
+position = {130.461, -0.421, 361.837},
+level_vertex = 357757,
+game_vertex = 809
+},
+
+{
+level = "labx8",
+name  = "Выход В Припять",
+position = {-78.043, -7.895, 100.484},
+level_vertex = 3766,
+game_vertex = 868
+},
+
+}
+
+
+-- Погода
+god_weather_table = {
+{"[default]",      "Стандартная (Динамическая)"},
+{"default_clear",  "Стандартная (Ясная)"},
+{"default_cloudy", "Стандартная (Облачно)"},
+{"default_rain",   "Стандартная (Дождь)"},
+{"default_thunder","Стандартная (Гроза)"},
+{"indoor",         "В помещении (1)"},
+{"indoor_ambient", "В помещении (2)"},
+{"map",            "Для съёмки карты ПДА"},
+{"night",          "Ночь (Интро)"},
+{"stancia2",       "ЧАЭС"},
+{"sun_shafts",     "Лучи света"},
+{"old_version_weather", "Старая версия погоды"},
+{"full_fx_surge_day", "Полный эффект Выброса"},
+{"fx_surge_day_2", "Выброс (2)"},
+{"fx_surge_day_3", "Выброс (3)"},
+{"fx_surge_day_3_stancia",   "Выброс (ЧАЭС)"},
+{"fx_surge_day_stancia_demo_1", "Выброс (ЧАЭС) Демо 1"},
+{"fx_surge_day_stancia_demo_2", "Выброс (ЧАЭС) Демо 2"},
+{"marsh_fx_surge_day_1", "Выброс (Болота)"}
+
+
+}
+
+-- Аномалии
+god_anom_table = {
+{"campfire",                 "Костёр"},
+{"zone_buzz_weak",           "Холодец (Слабый)"},
+{"zone_buzz_average",        "Холодец (Средний)"},
+{"zone_buzz_strong",         "Холодец (Сильный)"},
+{"zone_field_acidic_weak",   "Кислотное облако (Слабый)"},
+{"zone_field_acidic_average","Кислотное облако (Средний)"},
+{"zone_field_acidic_strong", "Кислотное облако (Сильный)"},
+{"zone_field_psychic_weak",   "Пси-Разлом (Слабый)"},
+{"zone_field_psychic_average","Пси-Разлом (Средний)"},
+{"zone_field_psychic_strong", "Пси-Разлом (Сильный)"},
+{"zone_radioactive_weak",      "Радиация (Слабый)"},
+{"zone_radioactive_average",   "Радиация (Средний)"},
+{"zone_radioactive_strong",    "Радиация (Сильный)"},
+{"zone_field_thermal_weak",   "Жара (Слабый)"},
+{"zone_field_thermal_average","Жара (Средний)"},
+{"zone_field_thermal_strong", "Жара (Сильный)"},
+{"zone_zharka_static_weak",   "Жарка (Слабый)"},
+{"zone_zharka_static_average","Жарка (Средний)"},
+{"zone_zharka_static_strong", "Жарка (Сильный)"},
+{"zone_mine_electric_weak",           "Электра (Слабый)"},
+{"zone_mine_electric_average",        "Электра(Средний)"},
+{"zone_mine_electric_strong",         "Электра (Сильный)"},
+{"zone_mine_static_weak",           "Электра-Статическая(Слабый)"},
+{"zone_mine_static_average",        "Электра-Статическая (Средний)"},
+{"zone_mine_static_strong",         "Электра-Статическая (Сильный)"},
+{"zone_mine_gravitational_weak",           "Грави-зона (Слабый)"},
+{"zone_mine_gravitational_average",        "Грави-зона(Средний)"},
+{"zone_mine_gravitational_strong",         "Грави-зона(Сильный)"},
+{"zone_mine_field",                "Мина"},
+{"zone_mine_steam_weak",           "Пар(Слабый)"},
+{"zone_mine_steam_average",        "Пар (Средний)"},
+{"zone_mine_steam_strong",         "Пар (Сильный)"},
+{"zone_teleport",                 "Телепорт"}
+}
+
+-- Прочее
+god_other_table = {
+"detector_simple",
+"detector_advanced",
+"detector_elite",
+"detector_scientific",
+"device_torch",
+"guitar_a",
+"harmonica_a"
+}
+
+-- Группировки
+god_community_table = {
+{"actor", "Игрок"},
+{"bandit", "Бандит"},
+{"dolg", "Долг"},
+{"ecolog", "Эколог"},
+{"freedom", "Свобода"},
+{"killer", "Наёмник"},
+{"army", "Военный"},
+{"monolith", "Монолит"},
+{"monster", "Мутант"},
+{"stalker", "Сталкер"},
+{"zombied", "Зомбированый"}
+}
+
+-- Видеоролики
+god_vid_table = {
+{"god_intro_game", "Вступление"},
+{"god_talk_ssu",   "Разговор с СБУ"},
+{"god_outro_game", "Концовка (Все варианты)"}
+}
+
+-- Музыка
+god_music_table = {
+{"Забытие земли", [[music\wasteland2]]},
+{"Разработчики" , [[music\credits]]}, 
+{"Меню" ,         [[music\menu]]},
+{"Концовка" ,     [[music\outro]]},
+{"Дин. музыка №1_1",[[music\combat\theme1_part_1]]},
+{"Дин. музыка №1_2",[[music\combat\theme1_part_2]]},
+{"Дин. музыка №1_3",[[music\combat\theme1_part_3]]},
+{"Дин. музыка №2_1",[[music\combat\theme2_part_1]]},
+{"Дин. музыка №2_2",[[music\combat\theme2_part_2]]},
+{"Дин. музыка №2_3",[[music\combat\theme2_part_3]]},
+{"Дин. музыка №3_1",[[music\combat\theme3_part_1]]},
+{"Дин. музыка №3_2",[[music\combat\theme3_part_2]]},
+{"Дин. музыка №3_3",[[music\combat\theme3_part_3]]},
+{"Дин. музыка №4_1",[[music\combat\theme4_part_1]]},
+{"Дин. музыка №4_2",[[music\combat\theme4_part_2]]},
+{"Дин. музыка №4_3",[[music\combat\theme4_part_3]]},
+{"Гитара 1" , [[music\guitar_1]]},
+{"Гитара 2" , [[music\guitar_2]]},
+{"Гитара 3" , [[music\guitar_3]]},
+{"Гитара 4" , [[music\guitar_4]]},
+{"Гитара 5" , [[music\guitar_5]]},
+{"Гитара 6" , [[music\guitar_6]]},
+{"Гитара 7" , [[music\guitar_7]]},
+{"Гитара 8" , [[music\guitar_8]]},
+{"Гитара 9" , [[music\guitar_9]]},
+{"Гитара 10" , [[music\guitar_10]]},
+{"Гитара 11" , [[music\guitar_11]]}
+}
+
+-- Анекдоты
+god_jokes_table = {
+{"Анекдот 1 (Сталкеры)", [[god_jokes\stalker_jokes\joke_1]]},
+{"Анекдот 2 (Сталкеры)", [[god_jokes\stalker_jokes\joke_2]]},
+{"Анекдот 3 (Сталкеры)", [[god_jokes\stalker_jokes\joke_3]]},
+{"Анекдот 4 (Сталкеры)", [[god_jokes\stalker_jokes\joke_4]]},
+{"Анекдот 5 (Сталкеры)", [[god_jokes\stalker_jokes\joke_5]]},
+{"Анекдот 6 (Сталкеры)", [[god_jokes\stalker_jokes\joke_6]]},
+{"Анекдот 7 (Сталкеры)", [[god_jokes\stalker_jokes\joke_7]]},
+{"Анекдот 8 (Сталкеры)", [[god_jokes\stalker_jokes\joke_8]]},
+{"Анекдот 9 (Сталкеры)", [[god_jokes\stalker_jokes\joke_9]]},
+{"Анекдот 10 (Сталкеры)", [[god_jokes\stalker_jokes\joke_10]]},
+{"Анекдот 11 (Сталкеры)", [[god_jokes\stalker_jokes\joke_11]]},
+{"Анекдот 12 (Сталкеры)", [[god_jokes\stalker_jokes\joke_12]]},
+{"Анекдот 13 (Сталкеры)", [[god_jokes\stalker_jokes\joke_13]]},
+{"Анекдот 14 (Сталкеры)", [[god_jokes\stalker_jokes\joke_14]]},
+{"Анекдот 15 (Сталкеры)", [[god_jokes\stalker_jokes\joke_15]]},
+{"Анекдот 16 (Сталкеры)", [[god_jokes\stalker_jokes\joke_16]]},
+{"Анекдот 17 (Сталкеры)", [[god_jokes\stalker_jokes\joke_17]]},
+{"Анекдот 18 (Сталкеры)", [[god_jokes\stalker_jokes\joke_18]]},
+{"Анекдот 19 (Сталкеры)", [[god_jokes\stalker_jokes\joke_19]]},
+{"Анекдот 20 (Сталкеры)", [[god_jokes\stalker_jokes\joke_20]]},
+{"Анекдот 21 (Сталкеры)", [[god_jokes\stalker_jokes\joke_21]]},
+{"Анекдот 22 (Сталкеры)", [[god_jokes\stalker_jokes\joke_22]]},
+{"Анекдот 23 (Сталкеры)", [[god_jokes\stalker_jokes\joke_23]]},
+{"Анекдот 24 (Сталкеры)", [[god_jokes\stalker_jokes\joke_24]]},
+{"Анекдот 25 (Сталкеры)", [[god_jokes\stalker_jokes\joke_25]]},
+{"Анекдот 26 (Сталкеры)", [[god_jokes\stalker_jokes\joke_26]]},
+{"Анекдот 27 (Сталкеры)", [[god_jokes\stalker_jokes\joke_27]]},
+{"Анекдот 28 (Сталкеры)", [[god_jokes\stalker_jokes\joke_28]]},
+{"Анекдот 29 (Сталкеры)", [[god_jokes\stalker_jokes\joke_29]]},
+{"Анекдот 30 (Сталкеры)", [[god_jokes\stalker_jokes\joke_30]]},
+{"Анекдот 31 (Сталкеры)", [[god_jokes\stalker_jokes\joke_31]]},
+{"Анекдот 32 (Сталкеры)", [[god_jokes\stalker_jokes\joke_32]]},
+{"Анекдот 33 (Сталкеры)", [[god_jokes\stalker_jokes\joke_33]]},
+{"Анекдот 34 (Сталкеры)", [[god_jokes\stalker_jokes\joke_34]]},
+{"Анекдот 35 (Сталкеры)", [[god_jokes\stalker_jokes\joke_35]]},
+{"Анекдот 36 (Сталкеры)", [[god_jokes\stalker_jokes\joke_36]]},
+{"Анекдот 37 (Сталкеры)", [[god_jokes\stalker_jokes\joke_37]]},
+{"Анекдот 38 (Сталкеры)", [[god_jokes\stalker_jokes\joke_38]]},
+{"Анекдот 39 (Сталкеры)", [[god_jokes\stalker_jokes\joke_39]]},
+{"Анекдот 40 (Сталкеры)", [[god_jokes\stalker_jokes\joke_40]]},
+{"Анекдот 41 (Сталкеры)", [[god_jokes\stalker_jokes\joke_41]]},
+{"Анекдот 42 (Сталкеры)", [[god_jokes\stalker_jokes\joke_42]]},
+{"Анекдот 43 (Сталкеры)", [[god_jokes\stalker_jokes\joke_43]]},
+{"Анекдот 44 (Сталкеры)", [[god_jokes\stalker_jokes\joke_44]]},
+{"Анекдот 45 (Сталкеры)", [[god_jokes\stalker_jokes\joke_45]]},
+{"Анекдот 1 (Бандиты)", [[god_jokes\bandit_jokes\joke_1]]},
+{"Анекдот 2 (Бандиты)", [[god_jokes\bandit_jokes\joke_2]]},
+{"Анекдот 3 (Бандиты)", [[god_jokes\bandit_jokes\joke_3]]},
+{"Анекдот 4 (Бандиты)", [[god_jokes\bandit_jokes\joke_4]]},
+{"Анекдот 5 (Бандиты)", [[god_jokes\bandit_jokes\joke_5]]},
+{"Анекдот 6 (Бандиты)", [[god_jokes\bandit_jokes\joke_6]]},
+{"Анекдот 7 (Бандиты)", [[god_jokes\bandit_jokes\joke_7]]},
+{"Анекдот 8 (Бандиты)", [[god_jokes\bandit_jokes\joke_8]]},
+{"Анекдот 9 (Бандиты)", [[god_jokes\bandit_jokes\joke_9]]},
+{"Анекдот 10 (Бандиты)", [[god_jokes\bandit_jokes\joke_10]]},
+{"Анекдот 11 (Бандиты)", [[god_jokes\bandit_jokes\joke_11]]},
+{"Анекдот 1 (Военные)", [[god_jokes\military_jokes\joke_1]]},
+{"Анекдот 2 (Военные)", [[god_jokes\military_jokes\joke_2]]},
+{"Анекдот 3 (Военные)", [[god_jokes\military_jokes\joke_3]]},
+{"Анекдот 1 (Долг)", [[god_jokes\dolg_jokes\joke_1]]},
+{"Анекдот 2 (Долг)", [[god_jokes\dolg_jokes\joke_2]]},
+{"Анекдот 3 (Долг)", [[god_jokes\dolg_jokes\joke_3]]},
+{"Анекдот 4 (Долг)", [[god_jokes\dolg_jokes\joke_4]]},
+{"Анекдот 5 (Долг)", [[god_jokes\dolg_jokes\joke_5]]},
+{"Анекдот 6 (Долг)", [[god_jokes\dolg_jokes\joke_6]]},
+{"Анекдот 7 (Долг)", [[god_jokes\dolg_jokes\joke_7]]},
+{"Анекдот 8 (Долг)", [[god_jokes\dolg_jokes\joke_8]]},
+{"Анекдот 9 (Долг)", [[god_jokes\dolg_jokes\joke_9]]},
+{"Анекдот 10 (Долг)", [[god_jokes\dolg_jokes\joke_10]]},
+{"Анекдот 11 (Долг)", [[god_jokes\dolg_jokes\joke_11]]},
+{"Анекдот 12 (Долг)", [[god_jokes\dolg_jokes\joke_12]]},
+{"Анекдот 13 (Долг)", [[god_jokes\dolg_jokes\joke_13]]},
+{"Анекдот 14 (Долг)", [[god_jokes\dolg_jokes\joke_14]]},
+{"Анекдот 15 (Долг)", [[god_jokes\dolg_jokes\joke_15]]},
+{"Анекдот 1 (Свобода)", [[god_jokes\freedom_jokes\joke_1]]},
+{"Анекдот 2 (Свобода)", [[god_jokes\freedom_jokes\joke_2]]},
+{"Анекдот 3 (Свобода)", [[god_jokes\freedom_jokes\joke_3]]},
+{"Анекдот 4 (Свобода)", [[god_jokes\freedom_jokes\joke_4]]},
+{"Анекдот 5 (Свобода)", [[god_jokes\freedom_jokes\joke_5]]},
+{"Анекдот 6 (Свобода)", [[god_jokes\freedom_jokes\joke_6]]},
+{"Анекдот 7 (Свобода)", [[god_jokes\freedom_jokes\joke_7]]},
+{"Анекдот 8 (Свобода)", [[god_jokes\freedom_jokes\joke_8]]},
+{"Анекдот 9 (Свобода)", [[god_jokes\freedom_jokes\joke_9]]},
+{"Анекдот 10 (Свобода)", [[god_jokes\freedom_jokes\joke_10]]},
+{"Анекдот 11 (Свобода)", [[god_jokes\freedom_jokes\joke_11]]},
+{"Анекдот 12 (Свобода)", [[god_jokes\freedom_jokes\joke_12]]},
+{"Анекдот 13 (Свобода)", [[god_jokes\freedom_jokes\joke_13]]},
+{"Анекдот 1 (Наёмники)", [[god_jokes\killer_jokes\joke_1]]},
+{"Анекдот 2 (Наёмники)", [[god_jokes\killer_jokes\joke_2]]},
+{"Анекдот 3 (Наёмники)", [[god_jokes\killer_jokes\joke_3]]},
+{"Анекдот 4 (Наёмники)", [[god_jokes\killer_jokes\joke_4]]},
+{"Анекдот 5 (Наёмники)", [[god_jokes\killer_jokes\joke_5]]},
+{"Анекдот 6 (Наёмники)", [[god_jokes\killer_jokes\joke_6]]},
+{"Анекдот 7 (Наёмники)", [[god_jokes\killer_jokes\joke_7]]},
+}
+
+-- Квестовые предметы						}
+god_info_table ={
+"jup_a9_conservation_info",
+"jup_a9_power_info",
+"jup_a9_way_info",
+"jup_a9_evacuation_info",
+"jup_a9_meeting_info",
+"jup_a9_losses_info",
+"jup_a9_delivery_info",
+"jup_b10_ufo_memory",
+"jup_b10_ufo_memory_2",
+"jup_b10_notes_01",
+"jup_b10_notes_02",
+"jup_b10_notes_03",
+"jup_b205_sokolov_note",
+"jup_b206_plant",
+"jup_b209_monster_scanner",
+"jup_b200_tech_materials_wire",
+"jup_b200_tech_materials_acetone",
+"jup_b200_tech_materials_textolite",
+"jup_b200_tech_materials_transistor",
+"jup_b200_tech_materials_capacitor",
+"jup_b202_bandit_pda",
+"device_flash_snag",
+"jup_b9_blackbox",
+"jup_b32_scanner_device",
+"jup_b46_duty_founder_pda",
+"jup_b207_merc_pda_with_contract",
+"jup_b47_jupiter_products_info",
+"jup_b47_merc_pda",
+"toolkit_1",
+"toolkit_2",
+"toolkit_3",
+"zat_b33_safe_container",
+"zat_b57_gas",
+"zat_b12_key_1",
+"zat_b12_key_2",
+"zat_b12_documents_1",
+"zat_b12_documents_2",
+ "device_pda_port_bandit_leader",
+"zat_b40_notebook",
+"zat_b40_pda_1",
+"zat_b40_pda_2",
+"device_pda_zat_b5_dealer",
+"zat_b20_noah_pda",
+"zat_a23_access_card",
+"zat_a23_gauss_rifle_docs",
+"zat_b44_barge_pda",
+"zat_b39_joker_pda",
+"zat_b22_medic_pda",
+"pri_b35_lab_x8_key",
+"pri_b306_envoy_pda",
+"pri_b36_monolith_hiding_place_pda",
+"pri_a25_explosive_charge_item",
+"pri_a19_american_experiment_info",
+"pri_a19_lab_x16_info",
+"pri_a19_lab_x10_info",
+"pri_a19_lab_x7_info",
+"pri_a19_lab_x18_info",
+"zat_a23_labx8_key",
+"lx8_service_instruction"
+}
+
+-- Оружейные Аддоны
+god_wpn_addons_table = {
+"wpn_addon_scope",
+"wpn_addon_scope_x2.7",
+"wpn_addon_scope_detector",
+"wpn_addon_scope_night",
+"wpn_addon_scope_susat",
+"wpn_addon_scope_susat_x1.6",
+"wpn_addon_scope_susat_custom",
+"wpn_addon_scope_susat_dusk",
+"wpn_addon_scope_susat_night",
+"wpn_addon_silencer",
+"wpn_addon_grenade_launcher",
+"wpn_addon_grenade_launcher_m203",
+}
+
+-- Отряды
+god_squad_table = {
+{"simulation_stalker", "Сталкеры"},
+{"stalker_sim_squad_novice",  "Сталкеры (Новички)"},
+{"stalker_sim_squad_advanced", "Сталкеры (Продвинутые)"},
+{"stalker_sim_squad_veteran", "Сталкеры (Ветераны)"},
+{"simulation_bandit", "Бандиты"},
+{"bandit_sim_squad_novice",  "Бандиты (Новички)"},
+{"bandit_sim_squad_advanced", "Бандиты (Продвинутые)"},
+{"bandit_sim_squad_veteran", "Бандиты (Ветераны)"},
+{"simulation_killer", "Наёмники"},
+{"merc_sim_squad_novice",  "Наёмники (Новички)"},
+{"merc_sim_squad_advanced", "Наёмники (Продвинутые)"},
+{"merc_sim_squad_veteran", "Наёмники (Ветераны)"},
+{"pov_zone_military_squad_1", "Военные"},
+{"pov_zone_military_squad_2", "Военные (Новички)"},
+{"pov_zone_military_squad_3", "Военные (Продвинутые)"},
+{"pov_zone_military_squad_4", "Военные (Ветераны)"},
+{"simulation_duty", "Долг"},
+{"duty_sim_squad_novice",  "Долг (Новички)"},
+{"duty_sim_squad_advanced", "Долг (Продвинутые)"},
+{"duty_sim_squad_veteran", "Долг (Ветераны)"},
+{"simulation_freedom", "Свобода"},
+{"freedom_sim_squad_novice",  "Свобода (Новички)"},
+{"freedom_sim_squad_advanced", "Свобода  (Продвинутые)"},
+{"freedom_sim_squad_veteran", "Свобода (Ветераны)"},
+{"simulation_monolith_squad", "Монолит"},
+{"monolith_sim_squad_novice",  "Монолит (Новички)"},
+{"monolith_sim_squad_advanced", "Монолит (Продвинутые)"},
+{"monolith_sim_squad_veteran", "Монолит (Ветераны)"},
+{"simulation_zombied_1", "Зомби"},
+{"zombied_sim_squad_novice",  "Зомби (Новички)"},
+{"zombied_sim_squad_advanced", "Зомби (Продвинутые)"},
+{"zombied_sim_squad_veteran", "Зомби (Ветераны)"},
+
+{"simulation_bloodsucker", "Кровососы"},
+{"simulation_boar", "Кабаны"},
+{"simulation_burer", "Бюреры"},
+{"simulation_dog", "Собаки"},
+{"simulation_pseudodog", "Псевдопсы"},
+{"simulation_flesh", "Плоть"},
+{"simulation_snork", "Снорки"},
+{"simulation_mix_dogs", "Смешаные собаки"},
+{"simulation_mix_boar_flesh", "Кабаны и Плоти"},
+{"simulation_poltergeist_tele", "Теле-Полтергейст"},
+{"simulation_chimera", "Химера"},
+{"simulation_psy_dog", "Пси-Собака"},
+{"simulation_tushkano", "Тушканы"},
+{"simulation_gigant", "Гигант"}
+}
+
+-- Предметы Декора   
+god_decor_items_table = {
+{"inventory_box_1", "Металлическая Коробка (Тайник)"},
+{"inventory_box_2", "Небольшой Рюкзак (Тайник)"},
+{"inventory_box_3", "Деревянный ящик от динамита (Тайник)"},
+{"zm_explosive_barrel_low", "Бочка (Слабая)"},
+{"zm_explosive_barrel",     "Бочка"},
+{"zm_explosive_mobiltank",  "Канистра"},
+{"zm_explosive_fuelcan",    "Балон"},
+{"zm_heli",             "Вертолёт (Статичный)"},
+{"jup_b43_af_fuzz_kolobok", "Колобок (Статичный)"},
+{"jup_b43_af_mincer_meat" , "Ломоть мяса (Статичный)"},
+{"jup_b41_af_oasis_heart",  "Сердце Оазиса"},
+{"jup_b41_af_half_artifact","Полу-Артефакт"},
+{"jup_b32_ph_scanner",    "Сканер аномалных полей (1)"},
+{"jup_b209_ph_scanner",   "Сканер аномалных полей (2)"},
+{"pri_a28_actor_hideout", "Каменная арматура"},
+{"shooting_target_1",     "Цель на стрельбище"},
+{"balon_01",              "Балон (1)"},
+{"balon_02",              "Балон (2)"},
+{"balon_02link",          "Балон (2 - Фиксированый)"},
+{"balon_02a",             "Балон (2а)"},
+{"bidon",                 "Бидон"},
+{"bochka_close_1", "Закрытая бочка (1)"},
+{"bochka_close_2", "Закрытая бочка (2)"},
+{"bochka_close_3", "Закрытая бочка (3)"},
+{"bochka_close_4", "Закрытая бочка (4)"},
+{"gaz_balon",      "Газовый балон"},
+{"disel_generator","Дизельный генератор"},
+{"krisagenerator", "Крыса в колесе"},
+{"ventilator_01",  "Вентилятор (1)"},
+{"ventilator_02",  "Вентилятор (2)"},
+{"ventilator_03",  "Вентилятор (3)"},
+{"ventilator_04",  "Вентилятор (4)"},
+{"ventilator_05",  "Вентилятор (5)"},
+{"speakerphone",   "Домофон"},
+{"notebook",       "Ноутбук"},
+{"priemnik_gorizont", "Приёмник Горизонт"},
+{"rupor",          "Громокоговоритель"},
+{"tv_1",           "Телевизор"},
+{"table_lamp_01", "Настольная лампа (Статика)"},
+{"zm_table_lamp_01", "Настольная лампа (Динамика)"},
+{"komp_monitor", "Монитор"},
+{"komp_klava", "Клавиатура"},
+{"komp_block", "СисБлок"},
+{"debris_01", "Укрытие (1)"},
+{"wood_fence_1", "Деревянное укрытиe (1) Статика)"},
+{"wood_fence_2", "Деревянное укрытиe (2) Статика)"},
+{"wood_fence_3", "Деревянное укрытиe (3) Статика)"},
+{"wood_fence_4", "Деревянное укрытиe (4) Статика)"},
+{"zm_wood_fence_1", "Деревянное укрытиe (1)"},
+{"zm_wood_fence_2", "Деревянное укрытиe (2)"},
+{"zm_wood_fence_3", "Деревянное укрытиe (3)"},
+{"zm_wood_fence_4", "Деревянное укрытиe (4)"},
+{"banka_kraski_1", "Банка краски (1)"},
+{"tiski",          "Тиски"},
+{"vedro_01", "Ведро"},
+{"axe",      "Топор"},
+{"hammer",   "Молоток"},
+{"hatch_01", "Люк"},
+{"keyga",    "Гаечный ключ"},
+{"lopata",   "Лопата"},
+{"molot",    "Молот"},
+{"pick",     "Кирька"},
+{"riffler",  "Напильник"},
+{"saw",      "Пила"},
+{"freezer",      "Холодильник"},
+{"bludo",      "Блюдце"},
+{"kastrula",      "Кастрюля (1)"},
+{"kastrula_up",      "Кастрюля (2)"},
+{"krujka",      "Кружка"},
+{"lojka",      "Ложка"},
+{"miska",      "Миска"},
+{"tarelka1",      "Тарелка (1)"},
+{"tarelka2",      "Тарелка (2)"},
+{"teapot_1",      "Чайник"},
+{"gaz_plita",      "Газовая плита"},
+{"gaz_plita_small",      "Малая газовая плита"},
+{"box_1a",        "Ящик (1)"},
+{"box_1b",      "Ящик (2)"},
+{"box_1c",      "Ящик (3)"},
+{"box_bottle_1",      "Ящик с бутылками"},
+{"box_metall_01",      "Металический ящик"},
+{"box_wood_01",      "Деревянный ящик (1)"},
+{"box_wood_02",      "Деревянный ящик (2)"},
+{"box_paper",      "Картонная коробка"},
+{"kolyaska_01",    "Инвалидная коляска"},
+{"kolyaska_01_braked",      "Инвалидная коляска (Поломанная)"},
+{"kolyaska_wheel_01_braked",      "Инвалидная коляска (Колесо)"},
+{"med_stolik_01",      "МедСтол"},
+{"ognetushitel",      "Огнетушитель"},
+{"fire_vedro",      "Пожарное ведро"},
+{"stul_wood_01",      "Стул (Дерево)"},
+{"child_bench",       "Детская скамейка"},
+{"stul_child_01",      "Детский стул"},
+{"stul_school_01",      "Школьная парта (1)"},
+{"stul_school_01_br",   "Школьная парта (2)"},
+{"taburet_village",      "Табуретка (1)"},
+{"taburet_wood_01",      "Табуретка (2)"}
+}
+
+-- Иконки Персонажей  
+god_npc_icons_table = {
+pov_zone_stalker_0            = {615, 0,    123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_stalker_1            = {615, 87,   123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_stalker_2            = {615, 174,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_stalker_3            = {615, 435,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_stalker_4            = {615, 348,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+
+pov_zone_duty_0               = {369, 522,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_duty_1               = {369, 522,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_duty_2               = {369, 435,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_duty_3               = {369, 696,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_duty_4               = {369, 783,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+
+pov_zone_freedom_0            = {492, 0,    123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_freedom_1            = {492, 87,   123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_freedom_2            = {492, 174,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_freedom_3            = {492, 261,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_freedom_4            = {492, 348,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+
+pov_zone_monolith_0           = {492, 696,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_monolith_1           = {492, 696,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_monolith_2           = {492, 609,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_monolith_3           = {492, 783,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_monolith_4           = {492, 870,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+
+pov_zone_bandit_0             = {369, 0,    123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_bandit_1             = {369, 174,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_bandit_2             = {369, 87,   123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_bandit_3             = {369, 348,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_bandit_4             = {369, 261,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+
+pov_zone_military_0           = {615, 609,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_military_1           = {615, 609,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_military_2           = {615, 609,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_military_3           = {615, 696,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_military_4           = {615, 783,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_military_snr         = {615, 609,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+
+pov_zone_killer_0           = {492, 435,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_killer_1           = {492, 435,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_killer_2           = {492, 435,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_killer_3           = {492, 522,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_killer_4           = {492, 522,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+
+pov_zone_zombied_1          = {615, 870,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_zombied_2          = {738, 0,    123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_zombied_3          = {738, 87,   123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_zombied_4          = {738, 174,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+
+boroda_clone                = {246, 0,    123, 87,  "ui\\ui_actor_portrets", 1.2 },
+sich_clone                  = {0,   0,    123, 87,  "ui\\ui_actor_portrets", 1.2 },
+gavaets_clone               = {123, 522,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+shulga_clone                = {0,   435,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+loki_clone                  = {0,   783,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+brodyaga_clone              = {0,   870,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+sultan_clone                = {0,   174,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+kovalskiy_clone             = {246, 522,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+novikov_clone               = {123, 0,    123, 87,  "ui\\ui_actor_portrets", 1.2 },
+ozerskiy_clone              = {246, 783,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+german_clone                = {246, 696,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+kardan_clone                = {123, 348,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+azot_clone                  = {246, 261,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+strelok_clone               = {246, 174,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+dyadka_yar_clone            = {0,   696,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+vano_clone                  = {123, 87,   123, 87,  "ui\\ui_actor_portrets", 1.2 },
+sokolov_clone               = {246, 348,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+sokolov_ecolog_clone        = {246, 609,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+zulus_clone                 = {0,   261,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+gonta_clone                 = {123, 783,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+gluhar_clone                = {123, 435,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+tremor_clone                = {123, 261,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+lotsman_clone               = {123, 696,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+garik_clone                 = {123, 609,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+kostoprav_clone             = {123, 174,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+zveroboy_clone              = {123, 870,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+noy_clone                   = {0,   87,   123, 87,  "ui\\ui_actor_portrets", 1.2 },
+flint_clone                 = {0,   522,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+degtyarev_clone             = {246, 870,  123, 87,  "ui\\ui_actor_portrets", 1.2 }
+}
+
+-- Иконки Мутанты
+god_monster_icons_table = {
+bloodsucker_weak            = {660, 108, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+bloodsucker_normal          = {825, 108, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+bloodsucker_strong          = {165, 324, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+boar_normal                 = {330, 108, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+boar_strong                 = {165, 108, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+m_controller_normal         = {495, 216, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+controller_tubeman          = {330, 216, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+burer_normal                = {330, 324, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+chimera_normal              = {495, 324, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+m_crow                      = {660, 324, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+dog_weak                    = {330, 0, 165, 108,    "ui\\ui_npc_monster", 1.0 },
+dog_normal                  = {165, 0, 165, 108,    "ui\\ui_npc_monster", 1.0 },
+dog_strong                  = {0, 0, 165, 108,      "ui\\ui_npc_monster", 1.0 },
+flesh_normal                = {825, 0, 165, 108,    "ui\\ui_npc_monster", 1.0 },
+flesh_strong                = {0, 108, 165, 108,    "ui\\ui_npc_monster", 1.0 },
+gigant_normal               = {825, 216, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+m_poltergeist_normal_flame  = {0, 324, 165, 108,    "ui\\ui_npc_monster", 1.0 },
+m_poltergeist_normal_tele   = {0, 324, 165, 108,    "ui\\ui_npc_monster", 1.0 },
+pseudodog_normal            = {660, 0, 165, 108,    "ui\\ui_npc_monster", 1.0 },
+psy_dog                     = {660, 0, 165, 108,    "ui\\ui_npc_monster", 1.0 },
+psy_dog_phantom             = {660, 0, 165, 108,    "ui\\ui_npc_monster", 1.0 },
+snork_indoor                = {495, 108, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+snork_outdoor               = {495, 108, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+snork_jumper                = {495, 108, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+snork_indoor_weak           = {495, 108, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+snork_indoor_normal         = {495, 108, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+snork_indoor_strong         = {495, 108, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+tushkano_normal             = {0, 216, 165, 108,    "ui\\ui_npc_monster", 1.0 }
+}
+
+-- Иконки отряды Персонажей/Мутанты  
+god_squad_icons_table = {
+simulation_stalker            = {615, 174,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+stalker_sim_squad_novice      = {615, 0,    123, 87,  "ui\\ui_actor_portrets", 1.2 },
+stalker_sim_squad_advanced    = {615, 87,   123, 87,  "ui\\ui_actor_portrets", 1.2 },
+stalker_sim_squad_veteran     = {615, 348,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+simulation_bandit             = {369, 87,   123, 87,  "ui\\ui_actor_portrets", 1.2 },
+bandit_sim_squad_novice       = {369, 0,    123, 87,  "ui\\ui_actor_portrets", 1.2 },
+bandit_sim_squad_advanced     = {369, 174,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+bandit_sim_squad_veteran      = {369, 261,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+simulation_killer             = {492, 435,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+merc_sim_squad_novice         = {492, 435,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+merc_sim_squad_advanced       = {492, 435,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+merc_sim_squad_veteran        = {492, 522,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_military_squad_1     = {615, 609,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_military_squad_2     = {615, 609,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_military_squad_3     = {615, 696,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+pov_zone_military_squad_4     = {615, 783,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+simulation_duty               = {369, 522,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+duty_sim_squad_novice         = {369, 522,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+duty_sim_squad_advanced       = {369, 696,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+duty_sim_squad_veteran        = {369, 783,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+simulation_freedom            = {492, 87,   123, 87,  "ui\\ui_actor_portrets", 1.2 },
+freedom_sim_squad_novice      = {492, 0,    123, 87,  "ui\\ui_actor_portrets", 1.2 },
+freedom_sim_squad_advanced    = {492, 87,   123, 87,  "ui\\ui_actor_portrets", 1.2 },
+freedom_sim_squad_veteran     = {492, 348,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+simulation_monolith_squad     = {492, 696,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+monolith_sim_squad_novice     = {492, 696,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+monolith_sim_squad_advanced   = {492, 609,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+monolith_sim_squad_veteran    = {492, 870,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+simulation_zombied_1          = {615, 870,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+zombied_sim_squad_novice      = {738, 0,    123, 87,  "ui\\ui_actor_portrets", 1.2 },
+zombied_sim_squad_advanced    = {738, 87,   123, 87,  "ui\\ui_actor_portrets", 1.2 },
+zombied_sim_squad_veteran     = {738, 174,  123, 87,  "ui\\ui_actor_portrets", 1.2 },
+
+simulation_bloodsucker        = {660, 108, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+simulation_boar               = {165, 108, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+simulation_burer              = {330, 324, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+simulation_dog                = {165, 0, 165, 108,    "ui\\ui_npc_monster", 1.0 },
+simulation_pseudodog          = {660, 0, 165, 108,    "ui\\ui_npc_monster", 1.0 },
+simulation_flesh              = {825, 0, 165, 108,    "ui\\ui_npc_monster", 1.0 },
+simulation_snork              = {495, 108, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+simulation_mix_dogs           = {330, 0, 165, 108,    "ui\\ui_npc_monster", 1.0 },
+simulation_mix_boar_flesh     = {165, 108, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+simulation_poltergeist_tele   = {0, 324, 165, 108,    "ui\\ui_npc_monster", 1.0 },
+simulation_chimera            = {495, 324, 165, 108,  "ui\\ui_npc_monster", 1.0 },
+simulation_psy_dog            = {660, 0, 165, 108,    "ui\\ui_npc_monster", 1.0 },
+simulation_tushkano           = {0, 216, 165, 108,    "ui\\ui_npc_monster", 1.0 },
+simulation_gigant             = {825, 216, 165, 108,  "ui\\ui_npc_monster", 1.0 }
+}
+
+-- Автомобили (машины мода ЧН; машины из модов игрока добавляет mobile_adapt.zm_tbl)
+god_car_table = {
+{"zm_veh_niva_g", "Нива (Военная)"},
+{"zm_veh_niva_w", "Нива (Гражданская)"},
+{"zm_veh_zaz", "Запорожец"},
+{"zm_veh_uaz", "УАЗ"},
+{"zm_veh_kamaz", "КамАЗ"},
+{"zm_veh_tr13", "Трактор"},
+{"zm_veh_btr", "БТР"},
+}

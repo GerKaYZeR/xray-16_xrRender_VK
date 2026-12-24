@@ -1,0 +1,26 @@
+<w>
+    <!-- Недостающие части рамок КПК (для модов на базе OpenXRay: Gunslinger и др.). Вся рамка -- кусочки
+         общей текстуры ui_pda2; здесь им даны безобидные квадраты в полосе большой рамки, чтобы окно КПК
+         не ругалось на отсутствующие текстуры. -->
+    <file name="ui\ui_pda2">
+        <texture id="ui_pda2_fr_t"  x="0" y="816" width="8" height="8" />
+        <texture id="ui_pda2_fr_l"  x="0" y="816" width="8" height="8" />
+        <texture id="ui_pda2_fr_r"  x="0" y="816" width="8" height="8" />
+        <texture id="ui_pda2_fr_lt" x="0" y="816" width="8" height="8" />
+        <texture id="ui_pda2_fr_rt" x="0" y="816" width="8" height="8" />
+        <texture id="ui_pda2_fr_lb" x="0" y="816" width="8" height="8" />
+        <texture id="ui_pda2_fr_rb" x="0" y="816" width="8" height="8" />
+
+        <texture id="ui_pda2_fr_delimiter_fraction_t"    x="0" y="850" width="955" height="3" />
+        <texture id="ui_pda2_fr_delimiter_fraction_b"    x="0" y="947" width="955" height="3" />
+        <texture id="ui_pda2_fr_delimiter_fraction_l"    x="0" y="850" width="3" height="103" />
+        <texture id="ui_pda2_fr_delimiter_fraction_r"    x="952" y="850" width="3" height="103" />
+        <texture id="ui_pda2_fr_delimiter_fraction_lt"   x="0" y="850" width="3" height="3" />
+        <texture id="ui_pda2_fr_delimiter_fraction_rt"   x="952" y="850" width="3" height="3" />
+        <texture id="ui_pda2_fr_delimiter_fraction_lb"   x="0" y="950" width="3" height="3" />
+        <texture id="ui_pda2_fr_delimiter_fraction_rb"   x="952" y="950" width="3" height="3" />
+        <texture id="ui_pda2_fr_delimiter_fraction_back" x="3" y="853" width="949" height="97" />
+
+        <texture id="ui_ingame2_pda_buttons_background_e" x="0" y="825" width="8" height="21" />
+    </file>
+</w>

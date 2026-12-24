@@ -1,0 +1,266 @@
+-- Окна «Установить мод» и «Удалить моды» (вкладка «Игра», при включённых модах). Всё внутри игры, в её оформлении:
+--  «install» -- выбор «архив / папка / отмена»; затем окно следует за состоянием, которое присылает приложение
+--   (ModInstaller.kt, mods_inst_poll -> mods_inst_state): чтение архива, проверка конфликтов с уже лежащими файлами
+--   (если есть -- предупреждение с «Отмена» / «Заменить»), установка с полоской, процентами и именем файла, итог.
+--  «delete» -- предупреждение «моды будут удалены» с «Отмена» / «OK», затем удаление с полоской и итог.
+-- Системным остаётся только окно выбора файла Android. Разметка -- ui_mod_install.xml (рамка и кнопки как у ui_mobile_notice).
+
+local function split(s)
+	local r = {}
+	for part in string.gmatch((s or "") .. "|", "([^|]*)|") do
+		r[#r + 1] = part
+	end
+	return r
+end
+
+local function tr(id)
+	return game.translate_string(id)
+end
+
+class "mod_install" (CUIScriptWnd)
+
+function mod_install:__init(kind) super()
+	self.kind = kind
+	self:SetWndRect(Frect():set(0, 0, 1024, 768))
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_mod_install.xml")
+	xml:InitStatic("mi:background", self)
+	self.text = xml:InitStatic("mi:text", self)
+	self.file = xml:InitStatic("mi:file", self)
+	self.pct = xml:InitStatic("mi:pct", self)
+	xml:InitStatic("mi:track", self)
+	self.bar = xml:InitProgressBar("mi:progress", self)
+	self.btn = {}
+	for i = 1, 3 do
+		local b = xml:Init3tButton("mi:btn_" .. i, self)
+		self:Register(b, "btn_" .. i)
+		self.btn[i] = b
+	end
+	self:AddCallback("btn_1", ui_events.BUTTON_CLICKED, self.on_btn_1, self)
+	self:AddCallback("btn_2", ui_events.BUTTON_CLICKED, self.on_btn_2, self)
+	self:AddCallback("btn_3", ui_events.BUTTON_CLICKED, self.on_btn_3, self)
+	self.bw = self.btn[1]:GetWidth()
+	self.by = self.btn[1]:GetWndPos().y
+	self.actions = {}
+	self.shown = nil
+	if kind == "delete" then
+		self:show_state("confirm_delete")
+	else
+		self:show_state("choose")
+	end
+end
+
+-- Текст всегда должен умещаться в тёмный прямоугольник рамки: пока выше допустимого, берём шрифт мельче.
+function mod_install:set_text(str)
+	local text = self.text
+	local top, max_h = 303, 66
+	text:TextControl():SetText(str)
+	text:SetWndSize(vector2():set(text:GetWidth(), max_h))
+	text:AdjustHeightToText()
+	for _, f in ipairs({ GetFontLetterica16Russian, GetFontArial14 }) do
+		if text:GetHeight() <= max_h then
+			break
+		end
+		text:TextControl():SetFont(f())
+		text:AdjustHeightToText()
+	end
+	local pos = text:GetWndPos()
+	text:SetWndPos(vector2():set(pos.x, top + (max_h - math.min(text:GetHeight(), max_h)) / 2))
+end
+
+-- Кнопки по центру рамки: список {подпись, действие}.
+function mod_install:set_buttons(list)
+	self.actions = {}
+	local n = #list
+	local tp = self.text:GetWndPos()
+	local w = self.text:GetWidth()
+	local gap = 8
+	local total = n * self.bw + math.max(n - 1, 0) * gap
+	local x = tp.x + (w - total) / 2
+	for i = 1, 3 do
+		local b = self.btn[i]
+		if i <= n then
+			b:Show(true)
+			b:TextControl():SetText(tr(list[i][1]))
+			b:SetWndPos(vector2():set(x + (i - 1) * (self.bw + gap), self.by))
+			self.actions[i] = list[i][2]
+		else
+			b:Show(false)
+		end
+	end
+end
+
+function mod_install:set_progress(pct, file, count)
+	local show = pct ~= nil
+	self.bar:Show(show)
+	self.pct:Show(show)
+	self.file:Show(file ~= nil)
+	if show then
+		self.bar:SetProgressPos(tonumber(pct) or 0)
+		local line = tostring(tonumber(pct) or 0) .. "%"
+		if count ~= nil then
+			line = line .. "   (" .. count .. ")"
+		end
+		self.pct:TextControl():SetText(line)
+	end
+	if file ~= nil then
+		self.file:TextControl():SetText(file)
+	end
+end
+
+function mod_install:cmd(word)
+	get_console():execute("mods_inst_cmd " .. word)
+end
+
+function mod_install:close()
+	self:GetHolder():start_stop_menu(self, true)
+end
+
+-- Показать состояние: раскладка меняется только при смене состояния, полоска и имя файла -- каждый кадр.
+function mod_install:show_state(key, f)
+	f = f or {}
+	local changed = self.shown ~= key
+	self.shown = key
+	if key == "choose" then
+		self:set_text(tr("ui_modinst_choose"))
+		self:set_progress(nil, nil)
+		self:set_buttons({
+			{ "ui_modinst_btn_archive", function() self.waiting = true; self:cmd("pick_archive") end },
+			{ "ui_modinst_btn_folder", function() self.waiting = true; self:cmd("pick_folder") end },
+			{ "ui_modinst_btn_cancel", function() self:close() end },
+		})
+	elseif key == "confirm_delete" then
+		self:set_text(tr("ui_modinst_delete_warn"))
+		self:set_progress(nil, nil)
+		self:set_buttons({
+			{ "ui_modinst_btn_cancel", function() self:close() end },
+			{ "ui_modinst_btn_ok", function() self.waiting = true; self:cmd("delete") end },
+		})
+	elseif key == "pick" then
+		if changed then
+			self:set_text(tr("ui_modinst_pick"))
+			self:set_progress(nil, nil)
+			self:set_buttons({ { "ui_modinst_btn_cancel", function() self:cmd("cancel") end } })
+		end
+	elseif key == "copy" or key == "scan" then
+		if changed then
+			self:set_text(tr(key == "copy" and "ui_modinst_reading" or "ui_modinst_scanning"))
+			self:set_buttons({ { "ui_modinst_btn_cancel", function() self:cmd("cancel") end } })
+		end
+		self:set_progress(key == "copy" and f[2] or 0, f[3])
+	elseif key == "conflict" then
+		if changed then
+			local names = string.gsub(f[3] or "", ";", ", ")
+			self:set_text(tr("ui_modinst_conflict") .. " " .. (f[2] or "?") .. "\\n" .. names)
+			self:set_progress(nil, nil)
+			self:set_buttons({
+				{ "ui_modinst_btn_cancel", function() self:cmd("cancel") end },
+				{ "ui_modinst_btn_replace", function() self:cmd("replace") end },
+			})
+		end
+	elseif key == "install" then
+		if changed then
+			self:set_text(tr("ui_modinst_installing"))
+			self:set_buttons({ { "ui_modinst_btn_cancel", function() self:cmd("cancel") end } })
+		end
+		self:set_progress(f[2] or 0, f[3], (f[4] or "0") .. " / " .. (f[5] or "0"))
+	elseif key == "finish" then
+		if changed then
+			self:set_text(tr("ui_modinst_finishing"))
+			self:set_buttons({})
+		end
+		self:set_progress(f[2] or 0, f[3], (f[4] or "0") .. " / " .. (f[5] or "0"))
+	elseif key == "count" then
+		if changed then
+			self:set_text(tr("ui_modinst_counting"))
+			self:set_buttons({})
+		end
+		self:set_progress(0, nil, f[4] or "0")
+	elseif key == "delete" then
+		if changed then
+			self:set_text(tr("ui_modinst_deleting"))
+			self:set_buttons({ { "ui_modinst_btn_cancel", function() self:cmd("cancel") end } })
+		end
+		self:set_progress(f[2] or 0, f[3], (f[4] or "0") .. " / " .. (f[5] or "0"))
+	elseif key == "done" or key == "deleted" or key == "error" then
+		if changed then
+			local msg
+			if key == "done" then
+				msg = tr("ui_modinst_done") .. " " .. (f[2] or "0")
+				if tonumber(f[3] or "0") ~= nil and tonumber(f[3] or "0") > 0 then
+					msg = msg .. " (" .. tr("ui_modinst_archives") .. " " .. f[3] .. ")"
+				end
+				msg = msg .. "\\n"
+				if f[4] == "1" then
+					msg = msg .. tr("ui_modinst_note_bin") .. "\\n"
+				end
+				if tonumber(f[5] or "0") ~= nil and tonumber(f[5] or "0") > 1 then
+					msg = msg .. tr("ui_modinst_note_variants") .. "\\n"
+				end
+				msg = msg .. tr("ui_modinst_restart")
+			elseif key == "deleted" then
+				msg = tr("ui_modinst_deleted") .. " " .. (f[2] or "0") .. "\\n" .. tr("ui_modinst_restart_del")
+			else
+				msg = tr("ui_modinst_err_" .. (f[2] or "fail"))
+				if f[3] ~= nil and f[3] ~= "" then
+					msg = msg .. " " .. f[3]
+				end
+			end
+			self:set_text(msg)
+			self:set_progress(nil, nil)
+			self:set_buttons({ { "ui_modinst_btn_ok", function() self:cmd("ack"); self:close() end } })
+		end
+	end
+end
+
+function mod_install:Update(delta)
+	CUIScriptWnd.Update(self, delta)
+	if not self.waiting then
+		return
+	end
+	local t = time_global()
+	if self.poll_t ~= nil and t - self.poll_t < 80 then
+		return
+	end
+	self.poll_t = t
+	local c = get_console()
+	c:execute("mods_inst_poll")
+	local f = split(c:get_string("mods_inst_state"))
+	local s = f[1]
+	if s == "idle" or s == nil or s == "" then
+		-- отмена, закрытое окно выбора файла или всё убрано
+		self:close()
+	else
+		self:show_state(s, f)
+	end
+end
+
+function mod_install:on_btn_1()
+	if self.actions[1] then self.actions[1]() end
+end
+function mod_install:on_btn_2()
+	if self.actions[2] then self.actions[2]() end
+end
+function mod_install:on_btn_3()
+	if self.actions[3] then self.actions[3]() end
+end
+
+function mod_install:OnKeyboard(dik, keyboard_action)
+	CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
+	if keyboard_action == ui_events.WINDOW_KEY_PRESSED and dik == DIK_keys.DIK_ESCAPE then
+		if not self.waiting or self.shown == "pick" or self.shown == "conflict" then
+			if self.waiting then
+				self:cmd("cancel")
+			end
+			self:close()
+		end
+	end
+	return true
+end
+
+-- Показать окно поверх окна owner (опции): kind -- "install" или "delete".
+function show(owner, kind)
+	local dlg = mod_install(kind)
+	owner:GetHolder():start_stop_menu(dlg, true)
+	return dlg
+end

@@ -1,0 +1,41 @@
+#include "common.h"
+
+struct 	v2p
+{
+	half4	factor;	// COLOR0
+  	half3	tc0;	// TEXCOORD0
+  	half3	tc1;	// TEXCOORD1
+};
+
+uniform samplerCube 	s_sky0	;
+uniform samplerCube 	s_sky1	;
+uniform half3 		color;
+
+//////////////////////////////////////////////////////////////////////////////////////////
+// Pixel
+half4 	_main	( v2p I )
+{
+	half3 	s0	= texCUBE(s_sky0,I.tc0).rgb;
+	half3 	s1	= texCUBE(s_sky1,I.tc1).rgb;
+	half3	sky	= I.factor.rgb*lerp(s0,s1,I.factor.w);
+#ifdef R1_SOC
+	sky	*= 2.0;	// Тень Чернобыля: небо вдвое ярче (r1/sky2.ps её архивов)
+#endif
+
+	return  half4	(sky,1.0);
+}
+
+// ---- r1: входы пиксельного шейдера, туман и альфа-тест (обёртка gl_r1)
+layout(location = COLOR0)	in vec4	r1_v_COLOR0;
+layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
+layout(location = TEXCOORD1)	in vec4	r1_v_TEXCOORD1;
+layout(location = FOG)	in vec4	r1_v_FOG;
+out vec4 SV_Target;
+void main()
+{
+	v2p I;
+	I.factor = r1_v_COLOR0;
+	I.tc0 = r1_v_TEXCOORD0.xyz;
+	I.tc1 = r1_v_TEXCOORD1.xyz;
+	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);
+}

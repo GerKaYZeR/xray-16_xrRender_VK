@@ -1,0 +1,28 @@
+#include "common.h"
+
+struct 	v2p
+{
+ 	float2	tc0;	// TEXCOORD0	// base
+	half4	c;	// COLOR0		// diffuse
+};
+
+
+//////////////////////////////////////////////////////////////////////////////////////////
+// Pixel
+half4 	_main	( v2p I )
+{
+	return	half4(I.c.a * tex2D(s_base,I.tc0).a);
+}
+
+// ---- r1: входы пиксельного шейдера, туман и альфа-тест (обёртка gl_r1)
+layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
+layout(location = COLOR0)	in vec4	r1_v_COLOR0;
+layout(location = FOG)	in vec4	r1_v_FOG;
+out vec4 SV_Target;
+void main()
+{
+	v2p I;
+	I.tc0 = r1_v_TEXCOORD0.xy;
+	I.c = r1_v_COLOR0;
+	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);
+}

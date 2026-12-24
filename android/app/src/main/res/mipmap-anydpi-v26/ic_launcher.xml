@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Адаптивный значок (Android 8+, 21.10): оболочки вроде HiOS растягивали обычный PNG на свою форму.
+     Круглый знак в безопасной зоне (66 из 108 dp), подложка белая. Старым версиям: ic_launcher.png. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>

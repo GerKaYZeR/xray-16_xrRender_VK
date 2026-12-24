@@ -1,0 +1,70 @@
+#include "common.h"
+
+struct 	v2p
+{
+ 	half2	tc0;	// TEXCOORD0	// base
+ 	half2	tc1;	// TEXCOORD1	// lmap
+#ifdef T_DETAILS
+	half2	tcd;	// TEXCOORD2	// details
+#endif
+  	half3	c0;	// COLOR0		// sun
+	half4	c1;	// COLOR1		// xyz=lq-color,w=factor
+};
+
+//////////////////////////////////////////////////////////////////////////////////////////
+// Pixel
+half4 _main(v2p I)
+{
+	half4 t_base 	= tex2D(s_base,I.tc0);
+	// Проектор (освещение модели снизу, вид сверху на 7 м вниз) видит сквозь щели между досками пола воду и
+	// грунт под домом: тонкая тёмная линия в ячейке ложилась на персонажа полосой во весь рост (Лебедев на базе
+	// «Чистого неба», сваи над болотом). Максимум из соседних текселей убирает линии в 1-2 текселя; широкие тени
+	// и общий уровень освещения не меняются.
+	const float d	= 1.5 / 512.0;
+	half4 t_lmap 	= tex2D(s_lmap,I.tc1);
+	t_lmap			= max(t_lmap, tex2D(s_lmap, I.tc1 + float2( d, 0.0)));
+	t_lmap			= max(t_lmap, tex2D(s_lmap, I.tc1 + float2(-d, 0.0)));
+	t_lmap			= max(t_lmap, tex2D(s_lmap, I.tc1 + float2(0.0,  d)));
+	t_lmap			= max(t_lmap, tex2D(s_lmap, I.tc1 + float2(0.0, -d)));
+
+	// lighting
+	half3 l_base 	= t_lmap.rgb;				// base light-map (lmap color, ambient, hemi, etc - inside)
+	half3 l_sun 	= I.c0*t_lmap.a;			// sun color
+	half3 light		= lerp(l_base + l_sun, I.c1.rgb, I.c1.w);
+
+	// final-color
+	half3 final 	= light*t_base.rgb*2.0;
+
+#ifdef T_DETAILS
+	// calc D-texture
+	half3 detail 	= tex2D(s_detail,I.tcd).xyz;
+		  final    *= detail*2.0;
+#endif
+	
+	// out
+	return half4(final,t_base.a);
+}
+
+// ---- r1: входы пиксельного шейдера, туман и альфа-тест (обёртка gl_r1)
+layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
+layout(location = TEXCOORD1)	in vec4	r1_v_TEXCOORD1;
+#ifdef T_DETAILS
+layout(location = TEXCOORD2)	in vec4	r1_v_TEXCOORD2;
+#endif
+layout(location = COLOR0)	in vec4	r1_v_COLOR0;
+layout(location = COLOR1)	in vec4	r1_v_COLOR1;
+layout(location = FOG)	in vec4	r1_v_FOG;
+out vec4 SV_Target;
+void main()
+{
+	v2p I;
+	I.tc0 = r1_v_TEXCOORD0.xy;
+	// координаты проектора перспективные: в DX9 ps_1_1 их делил текстурный этап (D3DTTFF_PROJECTED)
+	I.tc1 = r1_v_TEXCOORD1.xy / r1_v_TEXCOORD1.w;
+#ifdef T_DETAILS
+	I.tcd = r1_v_TEXCOORD2.xy;
+#endif
+	I.c0 = r1_v_COLOR0.xyz;
+	I.c1 = r1_v_COLOR1;
+	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);
+}

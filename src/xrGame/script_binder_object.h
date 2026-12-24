@@ -1,0 +1,45 @@
+////////////////////////////////////////////////////////////////////////////
+//	Module 		: script_binder_object.h
+//	Created 	: 29.03.2004
+//  Modified 	: 29.03.2004
+//	Author		: Dmitriy Iassenev
+//	Description : Script object binder
+////////////////////////////////////////////////////////////////////////////
+
+#pragma once
+
+class CSE_ALifeObject;
+class CScriptGameObject;
+class NET_Packet;
+
+class CScriptBinderObject
+{
+public:
+    typedef CSE_ALifeObject* SpawnType;
+    CScriptGameObject* m_object;
+#if defined(XR_PLATFORM_ANDROID)
+    // Lua-объект для m_object, созданный один раз (ссылка в реестре главного состояния Lua) -- см.
+    // script_binder_object_script.cpp. LUA_NOREF (-2) -- ещё не создан.
+    int m_object_ref = -2;
+    struct lua_State* m_object_ref_state = nullptr;
+    void drop_object_ref();
+#endif
+
+public:
+    CScriptBinderObject(CScriptGameObject* object);
+    virtual ~CScriptBinderObject();
+    virtual void reinit();
+    virtual void reload(LPCSTR section);
+    virtual bool net_Spawn(SpawnType DC);
+    virtual void net_Destroy();
+    virtual void net_Import(NET_Packet* net_packet);
+    virtual void net_Export(NET_Packet* net_packet);
+    virtual void shedule_Update(u32 time_delta);
+    virtual void save(NET_Packet* output_packet);
+    virtual void load(IReader* input_packet);
+    virtual bool net_SaveRelevant();
+    virtual void net_Relcase(CScriptGameObject* object);
+
+private:
+    DECLARE_SCRIPT_REGISTER_FUNCTION();
+};

@@ -1,0 +1,44 @@
+#include "common.h"
+
+struct 	v2p
+{
+ 	half2	tc0;	// TEXCOORD0	// base
+ 	half2	tc1;	// TEXCOORD1	// base
+ 	half2	tc2;	// TEXCOORD2	// base
+ 	half2	tc3;	// TEXCOORD3	// base
+};
+
+uniform sampler2D 	s_base0;
+uniform sampler2D 	s_base1;
+uniform sampler2D 	s_base2;
+uniform sampler2D 	s_base3;
+
+//////////////////////////////////////////////////////////////////////////////////////////
+// Pixel
+half4 	_main	( v2p I )
+{
+	half4	t_0 	= tex2D		(s_base0,I.tc0);
+	half4	t_1 	= tex2D		(s_base1,I.tc1);
+	half4	t_2 	= tex2D		(s_base2,I.tc2);
+	half4	t_3 	= tex2D		(s_base3,I.tc3);
+	
+	// out
+	return  ((t_0+t_1)*.5 + (t_2+t_3)*.5)*.5;
+}
+
+// ---- r1: входы пиксельного шейдера, туман и альфа-тест (обёртка gl_r1)
+layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
+layout(location = TEXCOORD1)	in vec4	r1_v_TEXCOORD1;
+layout(location = TEXCOORD2)	in vec4	r1_v_TEXCOORD2;
+layout(location = TEXCOORD3)	in vec4	r1_v_TEXCOORD3;
+layout(location = FOG)	in vec4	r1_v_FOG;
+out vec4 SV_Target;
+void main()
+{
+	v2p I;
+	I.tc0 = r1_v_TEXCOORD0.xy;
+	I.tc1 = r1_v_TEXCOORD1.xy;
+	I.tc2 = r1_v_TEXCOORD2.xy;
+	I.tc3 = r1_v_TEXCOORD3.xy;
+	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);
+}

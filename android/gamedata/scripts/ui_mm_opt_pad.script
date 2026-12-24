@@ -1,0 +1,596 @@
+-- Опции > Управление > Геймпад: управление геймпадом по образцу S.T.A.L.K.E.R. Enhanced Edition.
+--
+-- Вкладка: значки кнопок (Xbox, PlayStation 4/5, Switch или как у подключённого геймпада), раскладка EE
+-- («классическая» и «как в CoD»), чувствительность правого стика (по осям, при прицеливании, в оптике, при
+-- стрельбе), инверсия, своя помощь в прицеливании (у пальца -- своя, они не связаны).
+-- Окно «Назначение кнопок»: у каждого действия две кнопки, кнопка может идти с модификатором -- LB или
+-- LT, которые держат (как в EE: «LT + LB» -- наклон влево). Назначения показываются значками кнопок.
+-- Окно «Схема управления»: картинка геймпада EE и подписи кнопок по текущим назначениям.
+--
+-- Назначения хранит движок (xr_pad_binds.cpp): pad_bind_get/set, pad_texture, pad_capture_*.
+-- Разметка: ui_mm_opt_pad.xml.
+
+local function console()
+	return get_console()
+end
+
+local function soc()
+	return is_shadow_of_chernobyl ~= nil and is_shadow_of_chernobyl()
+end
+
+local function tr(id)
+	return game.translate_string(id)
+end
+
+-- Подложка окон назначения и схемы. В Тени Чернобыля -- рамка самого окна опций (ui_mm_opt.xml, frame).
+local function add_panel(xml, wnd)
+	if soc() then
+		local ox = CScriptXmlInit()
+		ox:ParseFile("ui_mm_opt.xml")
+		local frame = ox:InitFrame("frame", wnd)
+		frame:SetWndRect(Frect():set(112, 40, 912, 728))
+	else
+		xml:InitStatic("pad_binds:panel", wnd)
+	end
+end
+
+-- Атласы значков кнопок EE (ui\textures_descr\*_controller.xml). ЧН и ЗП читают папку целиком при запуске,
+-- Тень Чернобыля -- нет: подгружаем сами, один раз.
+local atlases_loaded = false
+local function load_atlases()
+	if atlases_loaded then
+		return
+	end
+	atlases_loaded = true
+	if not soc() then
+		return
+	end
+	local xml = CScriptXmlInit()
+	for _, name in ipairs({ "xbox1_controller", "ps4_controller", "ps5_controller", "switch_controller" }) do
+		xml:ParseShTexInfo("pad_icons_" .. name .. ".xml")
+	end
+end
+
+-- Действия в окне назначения: имя действия и строка с его названием (kb_* -- строки самой игры).
+local GAME_ACTIONS = {
+	{ "jump", "kb_jump" },
+	{ "crouch_toggle", "kb_crouch" },
+	{ "sprint_toggle", "kb_sprint" },
+	{ "use", "kb_use" },
+	{ "wpn_fire", "kb_fire" },
+	{ "wpn_zoom", "kb_zoom" },
+	{ "wpn_reload", "kb_reload" },
+	{ "wheel_menu", "st_pad_act_wheel_menu" },
+	{ "wpn_next", "kb_wpn_next" },
+	{ "wpn_func", "kb_func" },
+	{ "wpn_firemode_next", "kb_firemode_next" },
+	{ "llookout", "kb_left_lookout" },
+	{ "rlookout", "kb_right_lookout" },
+	{ "inventory", "kb_inventory" },
+	{ "active_jobs", "kb_active_jobs" },
+	{ "torch", "kb_torch" },
+	{ "night_vision", "kb_night_vision" },
+	{ "show_detector", "kb_detector", "no_soc" },
+	{ "quick_use_1", "st_pad_act_quick_use_1" },
+	{ "quick_use_2", "st_pad_act_quick_use_2" },
+	{ "quick_use_3", "st_pad_act_quick_use_3" },
+	{ "quick_use_4", "st_pad_act_quick_use_4" },
+	{ "drop", "kb_drop" },
+	{ "quit", "st_pad_act_quit" },
+}
+
+local MENU_ACTIONS = {
+	{ "ui_accept", "st_pad_act_ui_accept" },
+	{ "ui_back", "st_pad_act_ui_back" },
+	{ "ui_action_1", "st_pad_act_ui_action_1" },
+	{ "ui_action_2", "st_pad_act_ui_action_2" },
+	{ "ui_tab_prev", "st_pad_act_ui_tab_prev" },
+	{ "ui_tab_next", "st_pad_act_ui_tab_next" },
+	{ "ui_move_up", "st_pad_act_ui_move_up" },
+	{ "ui_move_down", "st_pad_act_ui_move_down" },
+	{ "ui_move_left", "st_pad_act_ui_move_left" },
+	{ "ui_move_right", "st_pad_act_ui_move_right" },
+	{ "talk_switch_to_trade", "st_pad_act_talk_switch_to_trade" },
+	{ "pda_map_zoom_in", "st_pad_act_pda_map_zoom_in" },
+	{ "pda_map_zoom_out", "st_pad_act_pda_map_zoom_out" },
+	{ "pda_map_show_actor", "st_pad_act_pda_map_show_actor" },
+	{ "pda_filter_toggle", "st_pad_act_pda_filter_toggle" },
+}
+
+local function available(a)
+	return not (a[3] == "no_soc" and soc())
+end
+
+-- «aiming:cLBUMPER» -> "aiming", "cLBUMPER"; «cA» -> nil, "cA".
+local function split_bind(bind)
+	if bind == nil or bind == "" then
+		return nil, nil
+	end
+	local mod, button = string.match(bind, "^([%w_]+):(c[%w_]+)$")
+	if mod ~= nil then
+		return mod, button
+	end
+	return nil, bind
+end
+
+-- Модификаторы раскладок EE: кнопка, которую держат, и кнопки, которые при ней работают как обычно
+-- (controller_key_modifier_set в pad_layout_*.ltx).
+local MODIFIER_BUTTON = { wheel_menu = "cLBUMPER", aiming = "cLTRIGGER" }
+local PASSTHROUGH = {
+	wheel_menu = { cLMENU = true, cRMENU = true, cDPADL = true, cDPADR = true, cDPADU = true, cDPADD = true,
+		cRTRIGGER = true, cLSTICK = true },
+	aiming = { cLMENU = true, cRMENU = true, cX = true, cA = true, cB = true, cDPADL = true, cDPADR = true,
+		cDPADU = true, cDPADD = true, cRTRIGGER = true, cRSTICK = true, cLSTICK = true },
+}
+
+------------------------------------------------------------------------------------------------------------
+-- Вкладка «Геймпад»
+------------------------------------------------------------------------------------------------------------
+class "opt_controls_pad" (CUIWindow)
+
+function opt_controls_pad:__init() super()
+end
+
+function opt_controls_pad:__finalize()
+end
+
+local TAB_ROWS = {
+	{ "ui_mm_pad_icons", "pad_tab:list_icons", "combo" },
+	{ "ui_mm_pad_preset", "pad_tab:list_preset", "combo" },
+	{ "ui_mm_pad_sens_x", "pad_tab:track_sens_x", "track" },
+	{ "ui_mm_pad_sens_y", "pad_tab:track_sens_y", "track" },
+	{ "ui_mm_pad_ads", "pad_tab:track_ads", "track" },
+	{ "ui_mm_pad_scope", "pad_tab:track_scope", "track" },
+	{ "ui_mm_pad_shoot", "pad_tab:track_shoot", "track" },
+	{ "ui_mm_pad_invert", "pad_tab:check", "invert" },
+	{ "ui_mm_aim_assist", "pad_tab:list_aim_assist", "combo" },
+}
+
+function opt_controls_pad:InitControls(x, y, xml, handler)
+	self:SetWndPos(vector2():set(x, y))
+	self:SetWndSize(vector2():set(738, 416))
+	self:SetAutoDelete(true)
+	-- Рамка вкладки -- как у остальных; у Зова Припяти в разметке опций её нет (его окно опций узнаётся
+	-- по штатной вкладке геймпада OpenXRay, dlg_controls_gpad).
+	if handler.dlg_controls_gpad == nil then
+		self.bk = xml:InitFrame("frame", self)
+	end
+
+	local px = CScriptXmlInit()
+	px:ParseFile("ui_mm_opt_pad.xml")
+	px:InitFrameLine("pad_tab:cap_setup", self)
+	self.status = px:InitStatic("pad_tab:status", self)
+	self.scroll = px:InitScrollView("pad_tab:scroll_v", self)
+
+	for _, r in ipairs(TAB_ROWS) do
+		local row = px:InitStatic("pad_tab:templ_item", self.scroll)
+		local cap = px:InitStatic("pad_tab:cap", row)
+		cap:SetTextST(r[1])
+		if r[3] == "combo" then
+			px:InitComboBox(r[2], row)
+		elseif r[3] == "track" then
+			px:InitTrackBar(r[2], row)
+		elseif r[3] == "invert" then
+			-- Инверсия -- флаг gamepad_invert_y (CCC_Mask): к галочке не привязывается, ставим сами.
+			local check = px:InitCheck(r[2], row)
+			check:SetCheck(console():get_bool("gamepad_invert_y"))
+			handler:Register(check, "check_pad_invert")
+			handler:AddCallback("check_pad_invert", ui_events.CHECK_BUTTON_SET,
+				function() console():execute("gamepad_invert_y 1") end, handler)
+			handler:AddCallback("check_pad_invert", ui_events.CHECK_BUTTON_RESET,
+				function() console():execute("gamepad_invert_y 0") end, handler)
+		end
+	end
+
+	handler:Register(px:Init3tButton("pad_tab:btn_binds", self), "btn_pad_binds")
+	handler:Register(px:Init3tButton("pad_tab:btn_scheme", self), "btn_pad_scheme")
+	handler:Register(px:Init3tButton("pad_tab:btn_touch", self), "btn_pad_touch")
+	self:UpdateStatus()
+end
+
+function opt_controls_pad:UpdateStatus()
+	local connected = pad_connected ~= nil and pad_connected()
+	if self.connected ~= connected then
+		self.connected = connected
+		self.status:SetTextST(connected and "ui_mm_pad_connected" or "ui_mm_pad_none")
+	end
+end
+
+-- Кнопка «Опции геймпада» на вкладках клавиатуры и сенсорного управления.
+function add_pad_button(wnd, handler, node)
+	local px = CScriptXmlInit()
+	px:ParseFile("ui_mm_opt_pad.xml")
+	handler:Register(px:Init3tButton(node .. ":btn_pad_options", wnd), "btn_pad_options")
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Окно «Назначение кнопок»
+------------------------------------------------------------------------------------------------------------
+class "pad_binds" (CUIScriptWnd)
+
+function pad_binds:__init(owner) super()
+	self.owner = owner
+	self.slots = {}
+	self:InitControls()
+end
+
+function pad_binds:__finalize()
+end
+
+function pad_binds:InitControls()
+	load_atlases()
+	self:SetWndRect(Frect():set(0, 0, 1024, 768))
+	self:Enable(true)
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_mm_opt_pad.xml")
+	self.xml = xml
+
+	if not level.present() then
+		xml:InitStatic(soc() and "pad_binds:background_soc" or "pad_binds:background", self)
+	end
+	add_panel(xml, self)
+	xml:InitStatic("pad_binds:caption", self)
+	xml:InitStatic("pad_binds:cap_primary", self)
+	xml:InitStatic("pad_binds:cap_secondary", self)
+	self.scroll = xml:InitScrollView("pad_binds:scroll_v", self)
+	self.hint = xml:InitStatic("pad_binds:hint", self)
+
+	local function add_group(title_id, list)
+		local g = xml:InitStatic("pad_binds:group", self.scroll)
+		g:SetTextST(title_id)
+		for _, a in ipairs(list) do
+			if available(a) then
+				self:AddRow(a[1], a[2])
+			end
+		end
+	end
+	add_group("ui_mm_pad_group_game", GAME_ACTIONS)
+	add_group("ui_mm_pad_group_menu", MENU_ACTIONS)
+
+	self:Register(xml:Init3tButton("pad_binds:btn_clear", self), "btn_clear")
+	self:Register(xml:Init3tButton("pad_binds:btn_reset", self), "btn_reset")
+	self:Register(xml:Init3tButton("pad_binds:btn_back", self), "btn_back")
+	self:AddCallback("btn_clear", ui_events.BUTTON_CLICKED, self.OnClear, self)
+	self:AddCallback("btn_reset", ui_events.BUTTON_CLICKED, self.OnReset, self)
+	self:AddCallback("btn_back", ui_events.BUTTON_CLICKED, self.OnBack, self)
+	self:Refresh()
+end
+
+function pad_binds:AddRow(action, title_id)
+	local xml = self.xml
+	local row = xml:InitStatic("pad_binds:row", self.scroll)
+	local cap = xml:InitStatic("pad_binds:row_cap", row)
+	cap:SetTextST(title_id)
+	for slot = 0, 1 do
+		local btn = xml:Init3tButton(slot == 0 and "pad_binds:slot1" or "pad_binds:slot2", row)
+		local s = { action = action, slot = slot, btn = btn }
+		-- Значки: модификатор, «+», кнопка (позиции ставит Refresh).
+		s.mod = xml:InitStatic("pad_binds:icon", btn)
+		s.plus = xml:InitStatic("pad_binds:plus", btn)
+		s.icon = xml:InitStatic("pad_binds:icon", btn)
+		local name = "slot_" .. action .. "_" .. slot
+		self:Register(btn, name)
+		self:AddCallback(name, ui_events.BUTTON_CLICKED, function() self:OnSlot(s) end, self)
+		table.insert(self.slots, s)
+	end
+end
+
+local function place(wnd, x)
+	local pos = wnd:GetWndPos()
+	wnd:SetWndPos(vector2():set(x, pos.y))
+end
+
+function pad_binds:RefreshSlot(s)
+	local mod, button = split_bind(pad_bind_get(s.action, s.slot))
+	local w = s.btn:GetWidth()
+	local capturing = self.capture == s
+	s.btn:TextControl():SetText(capturing and "..." or (button == nil and "-" or ""))
+	s.mod:Show(false)
+	s.plus:Show(false)
+	s.icon:Show(false)
+	if capturing or button == nil then
+		return
+	end
+	s.icon:InitTexture(pad_texture(button))
+	s.icon:Show(true)
+	local mod_button = mod ~= nil and MODIFIER_BUTTON[mod] or nil
+	if mod_button ~= nil then
+		s.mod:InitTexture(pad_texture(mod_button))
+		s.mod:Show(true)
+		s.plus:Show(true)
+		local total = 30 + 16 + 30
+		local x0 = (w - total) / 2
+		place(s.mod, x0)
+		place(s.plus, x0 + 30)
+		place(s.icon, x0 + 46)
+	else
+		place(s.icon, (w - 30) / 2)
+	end
+end
+
+function pad_binds:Refresh()
+	for _, s in ipairs(self.slots) do
+		self:RefreshSlot(s)
+	end
+	if self.capture ~= nil then
+		self.hint:SetTextST("ui_mm_pad_press")
+	else
+		self.hint:SetText("")
+	end
+end
+
+function pad_binds:OnSlot(s)
+	self.capture = s
+	pad_capture_start()
+	self:Refresh()
+end
+
+function pad_binds:StopCapture()
+	if self.capture ~= nil then
+		pad_capture_cancel()
+		self.capture = nil
+	end
+end
+
+function pad_binds:Update()
+	CUIScriptWnd.Update(self)
+	if self.capture == nil then
+		return
+	end
+	local result = pad_capture_result()
+	if result ~= nil and result ~= "" then
+		pad_bind_set(self.capture.action, self.capture.slot, result)
+		self.capture = nil
+		self:Refresh()
+	end
+end
+
+-- «Очистить»: ячейка, ждущая кнопку, остаётся пустой.
+function pad_binds:OnClear()
+	if self.capture ~= nil then
+		pad_bind_set(self.capture.action, self.capture.slot, "")
+		self:StopCapture()
+		self:Refresh()
+	end
+end
+
+function pad_binds:OnReset()
+	self:StopCapture()
+	console():execute("pad_layout_reset")
+	self:Refresh()
+end
+
+function pad_binds:OnBack()
+	self:StopCapture()
+	console():execute("cfg_save")
+	self:GetHolder():start_stop_menu(self.owner, true)
+	self:GetHolder():start_stop_menu(self, true)
+	self.owner:Show(true)
+end
+
+function pad_binds:OnKeyboard(dik, keyboard_action)
+	local res = CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
+	if res == false and keyboard_action == ui_events.WINDOW_KEY_PRESSED and dik == DIK_keys.DIK_ESCAPE then
+		if self.capture ~= nil then
+			self:StopCapture()
+			self:Refresh()
+		else
+			self:OnBack()
+		end
+		return true
+	end
+	return res
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Окно «Схема управления»
+------------------------------------------------------------------------------------------------------------
+class "pad_scheme" (CUIScriptWnd)
+
+-- Подписи -- как у схемы EE: слева кнопки левой стороны геймпада, справа -- правой; высоты строк -- у линий
+-- картинки (65 + y из ui_mm_opt_controller_layout.xml EE).
+local LEFT = { { "cLMENU", 66 }, { "cLBUMPER", 112 }, { "cLTRIGGER", 158 }, { "@lsh", 231 }, { "@lsv", 277 },
+	{ "cLSTICK", 323 }, { "cDPADU", 396 }, { "cDPADL", 442 }, { "cDPADR", 488 }, { "cDPADD", 534 } }
+local RIGHT = { { "cRMENU", 66 }, { "cRBUMPER", 112 }, { "cRTRIGGER", 158 }, { "cY", 231 }, { "cB", 277 },
+	{ "cX", 323 }, { "cA", 369 }, { "@rsh", 437 }, { "@rsv", 483 }, { "cRSTICK", 529 } }
+local FIXED_TEXTURE = { ["@lsh"] = "lsh", ["@lsv"] = "lsv", ["@rsh"] = "rsh", ["@rsv"] = "rsv" }
+local FIXED_TEXT = { ["@lsh"] = "ui_mm_pad_strafe", ["@lsv"] = "ui_mm_pad_move", ["@rsh"] = "ui_mm_pad_look",
+	["@rsv"] = "ui_mm_pad_look" }
+
+-- Страницы: что делают кнопки обычно, при зажатом LT, при зажатом LB и в меню.
+local PAGES = {
+	{ title = "ui_mm_pad_page_normal", mod = nil, list = GAME_ACTIONS },
+	{ title = "ui_mm_pad_page_aiming", mod = "aiming", list = GAME_ACTIONS },
+	{ title = "ui_mm_pad_page_wheel", mod = "wheel_menu", list = GAME_ACTIONS },
+	{ title = "ui_mm_pad_page_menu", mod = nil, list = MENU_ACTIONS, menu = true },
+}
+
+local PICTURE = {
+	xbox1_controller = "ui\\ui_xbox_controller_button_layout",
+	ps4_controller = "ui\\ui_ps4_controller_button_layout",
+	ps5_controller = "ui\\ui_ps5_controller_button_layout",
+	switch_controller = "ui\\ui_switch_controller_button_layout_pro",
+}
+
+function pad_scheme:__init(owner) super()
+	self.owner = owner
+	self.page = 1
+	self:InitControls()
+end
+
+function pad_scheme:__finalize()
+end
+
+function pad_scheme:InitControls()
+	load_atlases()
+	self:SetWndRect(Frect():set(0, 0, 1024, 768))
+	self:Enable(true)
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_mm_opt_pad.xml")
+	if not level.present() then
+		xml:InitStatic(soc() and "pad_binds:background_soc" or "pad_binds:background", self)
+	end
+	add_panel(xml, self)
+	self.picture = xml:InitStatic("pad_scheme:picture", self)
+	self.page_title = xml:InitStatic("pad_scheme:page", self)
+	self.items = {}
+	local function column(list, side)
+		for _, it in ipairs(list) do
+			local item = xml:InitStatic("pad_scheme:item_" .. side, self)
+			item:SetWndPos(vector2():set(item:GetWndPos().x, 65 + it[2]))
+			local icon = xml:InitStatic("pad_scheme:icon_" .. side, item)
+			local text = xml:InitStatic("pad_scheme:text_" .. side, item)
+			table.insert(self.items, { button = it[1], icon = icon, text = text })
+		end
+	end
+	column(LEFT, "l")
+	column(RIGHT, "r")
+
+	self:Register(xml:Init3tButton("pad_scheme:btn_prev", self), "btn_prev")
+	self:Register(xml:Init3tButton("pad_scheme:btn_next", self), "btn_next")
+	self:Register(xml:Init3tButton("pad_scheme:btn_back", self), "btn_back")
+	self:AddCallback("btn_prev", ui_events.BUTTON_CLICKED, function() self:Turn(-1) end, self)
+	self:AddCallback("btn_next", ui_events.BUTTON_CLICKED, function() self:Turn(1) end, self)
+	self:AddCallback("btn_back", ui_events.BUTTON_CLICKED, self.OnBack, self)
+	self:Refresh()
+end
+
+function pad_scheme:Turn(d)
+	self.page = (self.page - 1 + d) % #PAGES + 1
+	self:Refresh()
+end
+
+-- Подпись кнопки на странице: названия действий, назначенных ей (с модификатором страницы).
+local function actions_for(page, button)
+	local names = {}
+	-- При модификаторе кнопка из его списка работает как обычно -- и подпись обычная.
+	local mod = page.mod
+	if mod ~= nil and PASSTHROUGH[mod] ~= nil and PASSTHROUGH[mod][button] then
+		mod = nil
+	end
+	for _, a in ipairs(page.list) do
+		if available(a) then
+			for slot = 0, 1 do
+				local m, b = split_bind(pad_bind_get(a[1], slot))
+				if b == button and m == mod then
+					table.insert(names, tr(a[2]))
+					break
+				end
+			end
+		end
+	end
+	-- Кнопка-модификатор страницы: её держат.
+	if page.mod ~= nil and MODIFIER_BUTTON[page.mod] == button then
+		table.insert(names, tr(page.title))
+	end
+	-- На обычной странице у модификатора без своего действия -- подсказка, что его держат.
+	if page.mod == nil and not page.menu and #names == 0 then
+		for _, b in pairs(MODIFIER_BUTTON) do
+			if b == button then
+				table.insert(names, tr("ui_mm_pad_hold_more"))
+			end
+		end
+	end
+	return table.concat(names, ", ")
+end
+
+function pad_scheme:Refresh()
+	local page = PAGES[self.page]
+	self.page_title:SetTextST(page.title)
+	local prefix = string.match(pad_texture("cA"), "^(.*)_a$") or "xbox1_controller"
+	self.picture:InitTexture(PICTURE[prefix] or PICTURE.xbox1_controller)
+	for _, it in ipairs(self.items) do
+		if FIXED_TEXTURE[it.button] ~= nil then
+			it.icon:InitTexture(prefix .. "_" .. FIXED_TEXTURE[it.button])
+			local menu_text = (it.button == "@lsh" or it.button == "@lsv") and "ui_mm_pad_ui_move" or "ui_mm_pad_ui_scroll"
+			it.text:SetText(tr(page.menu and menu_text or FIXED_TEXT[it.button]))
+		else
+			it.icon:InitTexture(pad_texture(it.button))
+			local text = actions_for(page, it.button)
+			it.text:SetText(text ~= "" and text or "-")
+		end
+	end
+end
+
+function pad_scheme:OnBack()
+	self:GetHolder():start_stop_menu(self.owner, true)
+	self:GetHolder():start_stop_menu(self, true)
+	self.owner:Show(true)
+end
+
+function pad_scheme:OnKeyboard(dik, keyboard_action)
+	local res = CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
+	if res == false and keyboard_action == ui_events.WINDOW_KEY_PRESSED and dik == DIK_keys.DIK_ESCAPE then
+		self:OnBack()
+		return true
+	end
+	return res
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Подключение к окну опций (зовётся из mobile_adapt.script)
+------------------------------------------------------------------------------------------------------------
+function attach(dlg, xml)
+	if dlg.dlg_controls_pad ~= nil or dlg.dialog == nil or pad_bind_get == nil then
+		return
+	end
+	dlg.dlg_controls_pad = opt_controls_pad()
+	if soc() then
+		dlg.dlg_controls_pad:InitControls(55, 74, xml, dlg)
+	else
+		dlg.dlg_controls_pad:InitControls(0, 0, xml, dlg)
+	end
+	dlg.dlg_controls_pad:Show(false)
+	dlg.dialog:AttachChild(dlg.dlg_controls_pad)
+	if not soc() then
+		xml:InitWindow("tab_size", 0, dlg.dlg_controls_pad)
+	end
+end
+
+function callbacks(dlg)
+	dlg:AddCallback("btn_pad_options", ui_events.BUTTON_CLICKED, function() show_tab(dlg, "pad") end, dlg)
+	dlg:AddCallback("btn_pad_touch", ui_events.BUTTON_CLICKED, function() show_tab(dlg, "touch") end, dlg)
+	dlg:AddCallback("btn_pad_binds", ui_events.BUTTON_CLICKED, function()
+		dlg.pad_binds_wnd = pad_binds(dlg)
+		dlg:GetHolder():start_stop_menu(dlg.pad_binds_wnd, true)
+		dlg:GetHolder():start_stop_menu(dlg, true)
+	end, dlg)
+	dlg:AddCallback("btn_pad_scheme", ui_events.BUTTON_CLICKED, function()
+		dlg.pad_scheme_wnd = pad_scheme(dlg)
+		dlg:GetHolder():start_stop_menu(dlg.pad_scheme_wnd, true)
+		dlg:GetHolder():start_stop_menu(dlg, true)
+	end, dlg)
+end
+
+-- Какая из вкладок управления видна: keyboard, touch, pad.
+function show_tab(dlg, which)
+	if dlg.dlg_controls ~= nil then
+		dlg.dlg_controls:Show(which == "keyboard")
+	end
+	if dlg.dlg_controls_touch ~= nil then
+		dlg.dlg_controls_touch:Show(which == "touch")
+	end
+	if dlg.dlg_controls_pad ~= nil then
+		dlg.dlg_controls_pad:Show(which == "pad")
+	end
+end
+
+-- Вкладка «Управление» открыта: играют с геймпада -- сразу его раздел.
+function on_tab_change(dlg)
+	if dlg.dlg_controls_pad == nil then
+		return false
+	end
+	dlg.dlg_controls_pad:Show(false)
+	if dlg.dlg_controls ~= nil and (dlg.dlg_controls:IsShown() or
+			(dlg.dlg_controls_touch ~= nil and dlg.dlg_controls_touch:IsShown())) and pad_is_current() then
+		show_tab(dlg, "pad")
+		return true
+	end
+	return false
+end
+
+function update(dlg)
+	if dlg.dlg_controls_pad ~= nil and dlg.dlg_controls_pad:IsShown() then
+		dlg.dlg_controls_pad:UpdateStatus()
+	end
+end

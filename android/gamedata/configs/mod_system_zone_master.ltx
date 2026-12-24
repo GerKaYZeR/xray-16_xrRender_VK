@@ -1,0 +1,31 @@
+#include "misc\zm_decor_items.ltx"
+#include "misc\zm_cars.ltx"
+
+; Вертолёт
+[zm_heli]:physic_object
+$spawn                        = "dynamic_objects\scene_objects\pri_a28_earth_helli_1"
+visual                        = dynamics\vehicles\mi24\veh_mi24_u_02.ogf
+startup_animation					= idle
+fixed_bones							= korpus1
+custom_data 		      = models\objects\ignore_static.ltx
+
+; Лампа
+[zm_table_lamp_01]:physic_destroyable_object
+$spawn                        = "dynamic_objects\el_tehnika\table_lamp_01"
+visual                        = dynamics\el_tehnika\table_lamp_01.ogf
+
+[zm_wood_fence_1]:physic_destroyable_object
+$spawn                        = "dynamic_objects\fence\wood_fence_1"
+visual                        = dynamics\fence\wood_fence_1.ogf 
+
+[zm_wood_fence_2]:physic_destroyable_object
+$spawn                        = "dynamic_objects\fence\wood_fence_2"
+visual                        = dynamics\fence\wood_fence_2.ogf 
+
+[zm_wood_fence_3]:physic_destroyable_object
+$spawn                        = "dynamic_objects\fence\wood_fence_3"
+visual                        = dynamics\fence\wood_fence_3.ogf 
+
+[zm_wood_fence_4]:physic_destroyable_object
+$spawn                        = "dynamic_objects\fence\wood_fence_4"
+visual                        = dynamics\fence\wood_fence_4.ogf 

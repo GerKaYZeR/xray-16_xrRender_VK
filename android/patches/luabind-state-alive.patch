@@ -1,0 +1,59 @@
+diff --git a/luabind/detail/ref.hpp b/luabind/detail/ref.hpp
+index 73d7b63..d05149e 100644
+--- a/luabind/detail/ref.hpp
++++ b/luabind/detail/ref.hpp
+@@ -36,6 +36,16 @@ namespace luabind
+ 	namespace detail
+ 	{
+ 
++		// Вылет (3.10, 15:37, выход из сетевой игры): ссылка живёт в состоянии Lua, которого
++		// к моменту её освобождения уже нет (виртуальную машину пересоздали или поток
++		// закончился), и luaL_unref обращался к освобождённой памяти. Движок вешает сюда
++		// проверку «состояние ещё живо»; без проверки поведение прежнее.
++		inline bool (*&lua_state_alive_hook())(lua_State*)
++		{
++			static bool (*hook)(lua_State*) = nullptr;
++			return hook;
++		}
++
+ 		struct lua_reference
+ 		{
+ 			lua_reference(lua_State* L_ = 0)
+@@ -93,7 +103,12 @@ namespace luabind
+ 
+ 			void reset()
+ 			{
+-				if(L && m_ref != LUA_NOREF) luaL_unref(L, LUA_REGISTRYINDEX, m_ref);
++				if(L && m_ref != LUA_NOREF)
++				{
++					auto alive = lua_state_alive_hook();
++					if(!alive || alive(L))
++						luaL_unref(L, LUA_REGISTRYINDEX, m_ref);
++				}
+ 				m_ref = LUA_NOREF;
+ 			}
+ 
+diff --git a/src/weak_ref.cpp b/src/weak_ref.cpp
+index cd57456..920aa81 100644
+--- a/src/weak_ref.cpp
++++ b/src/weak_ref.cpp
+@@ -28,6 +28,7 @@
+ 
+ #include <luabind/config.hpp>
+ #include <luabind/weak_ref.hpp>
++#include <luabind/detail/ref.hpp>
+ #include <cassert>
+ 
+ namespace luabind {
+@@ -111,6 +112,11 @@ namespace luabind
+ 
+ 		~impl()
+ 		{
++			// Состояния Lua уже нет (машину пересоздали) -- освобождать нечего, а обращение
++			// к нему роняло игру при выходе из сетевой игры (3.10).
++			if(auto alive = detail::lua_state_alive_hook())
++				if(!alive(state))
++					return;
+ 			get_impl_table(state);
+ 			luaL_unref(state, -1, ref);
+ 			lua_pop(state, 1);
