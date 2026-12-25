@@ -22,8 +22,8 @@ If your work is being used in our project and you are not mentioned here or in t
 
 Готовые сборки лежат в [Releases](https://github.com/GerKaYZeR/xray-16_xrRender_VK/releases/latest):
 
-- **Android (arm64):** `xray-16-xrRender_VK-1.6.02.002.25-OBT-39-android-arm64.apk`
-  - Единый APK `app.stalker.launch` с выбором игры: «Тень Чернобыля» (1.0006), «Чистое небо» (1.5.10), «Зов Припяти» (1.6.02). Требования: Android 9+ (arm64) и лицензионные архивы выбранной игры.
+- **Android (arm64):** `OpenXrayMobile-1.6.02.002.25CBT-40-android-arm64.apk`
+  - Единый APK **OpenXrayMobile** (`app.stalker.launch`) с выбором игры: «Тень Чернобыля» (1.0006), «Чистое небо» (1.5.10), «Зов Припяти» (1.6.02). Требования: Android 9+ (arm64) и лицензионные архивы выбранной игры.
   - В APK входят движок, интерфейс и `gamedata` порта (общая основа + оверлеи игр: шейдеры, скрипты, конфиги, UI). Лицензионные архивы игры (`.db`) в APK не входят: при первом запуске лаунчер найдёт установленную игру в памяти/на карте или попросит выбрать папку и скопирует архивы в `Android/data/app.stalker.launch/files/<soc|cs|cop>/`.
   - Сохранения, моды и логи каждой игры лежат в `/storage/emulated/0/STALKER/<игра>` (`Shadow of Chernobyl`, `Clear Sky`, `Call of Pripyat`), общий пул Vulkan-драйверов — в `/storage/emulated/0/STALKER/drivers`. Драйвер загружается zip-архивом в приложении; при его отсутствии или отключении используется системный Vulkan.
 - **PC (Linux x86_64):** `xray-16-xrRender_VK-1.6.02.002.25-linux-x86_64.tar.gz`

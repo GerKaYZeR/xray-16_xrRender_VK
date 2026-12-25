@@ -211,7 +211,7 @@ class LauncherActivity : Activity() {
             setPadding(dp(18), dp(18), dp(18), dp(18))
         }
         root.addView(TextView(this).apply {
-            text = "S.T.A.L.K.E.R."
+            text = "OpenXrayMobile"
             textSize = 25f
             setTextColor(Color.rgb(240, 217, 182))
             typeface = Typeface.DEFAULT_BOLD
