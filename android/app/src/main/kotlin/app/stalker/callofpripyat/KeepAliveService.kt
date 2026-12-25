@@ -15,7 +15,7 @@ import android.os.IBinder
  * пользователя 18.10). Когда игрок закрывает игру сам (смахивает из списка задач или выходит из меню),
  * служба останавливается вместе с задачей -- ничего не держит.
  */
-class KeepAliveService : Service() {
+open class KeepAliveService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -53,3 +53,12 @@ class KeepAliveService : Service() {
         const val ID = 1
     }
 }
+
+/** Служба процесса :soc. Отдельный класс нужен, чтобы служба жила в том же процессе, что и игра. */
+class KeepAliveSocService : KeepAliveService()
+
+/** Служба процесса :cs. */
+class KeepAliveCsService : KeepAliveService()
+
+/** Служба процесса :cop. */
+class KeepAliveCopService : KeepAliveService()

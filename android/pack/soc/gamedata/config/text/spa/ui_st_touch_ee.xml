@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="windows-1252"?>
+<!-- Item and task strings from S.T.A.L.K.E.R. Shadow of Chornobyl Enhanced Edition. -->
+<string_table>
+	<string id="st_guitar_name">
+		<text>Guitarra</text>
+	</string>
+	<string id="st_guitar_descr">
+		<text>Una guitarra fiable.</text>
+	</string>
+	<string id="st_hand_radio_name">
+		<text>Radio</text>
+	</string>
+	<string id="st_hand_radio_descr">
+		<text>Transceptor de radio portátil.</text>
+	</string>
+	<string id="st_harmonica_name">
+		<text>Harmónica</text>
+	</string>
+	<string id="st_harmonica_descr">
+		<text>Para los amantes del blues y los románticos de la cárcel.</text>
+	</string>
+	<string id="st_dynamite">
+		<text>Dinamita</text>
+	</string>
+	<string id="af-dummy-dummy">
+		<text>Concha</text>
+	</string>
+	<string id="ecolog_find_item_1_descr">
+		<text>Trae el inusual traje del laboratorio subterráneo X16.</text>
+	</string>
+	<string id="energy_drink_name">
+		<text>Bebida energizante NON STOP</text>
+	</string>
+	<string id="energy_drink_short_name">
+		<text>Bebida energizante NON STOP</text>
+	</string>
+	<string id="freedom_defend_lager_1_descr">
+		<text>Repele el ataque de los mercenarios en el campamento de stalkers en almacenes militares.</text>
+	</string>
+	<string id="bar_resque_scientific_information_2">
+		<text>Profesor Kruglov</text>
+	</string>
+	<string id="bar_bring_pda_lucky">
+		<text>Entregar el PDA al camarero</text>
+	</string>
+	<string id="bar_kill_crazy_veterans_pda">
+		<text>Tomar el PDA del líder de los veteranos</text>
+	</string>
+	<string id="bar_dolg_win_on_arena">
+		<text>Ganar en la Arena</text>
+	</string>
+	<string id="bar_dolg_return_to_ivancov">
+		<text>Volver con el capitán Ivantsov</text>
+	</string>
+	<string id="bar_dolg_tiran_pda">
+		<text>Tomar el PDA del Tirano</text>
+	</string>
+	<string id="bar_dolg_svoboda_leader_kill_return">
+		<text>Volver con el general Voronin</text>
+	</string>
+	<string id="mil_svoboda_leader_kill">
+		<text>Matar al líder de Libertad</text>
+	</string>
+	<string id="mil_svoboda_leader_stripe">
+		<text>Tomar el parche del líder de Libertad</text>
+	</string>
+	<string id="bar_dolg_test_quest">
+		<text>Prueba del Deber</text>
+	</string>
+	<string id="bar_dolg_svoboda_leader_kill_quest">
+		<text>Matar al líder de Libertad</text>
+	</string>
+	<string id="escape_dinamit">
+		<text>Bandidos en la fábrica</text>
+	</string>
+	<string id="mil_dolg_task_report">
+		<text>Informar a Calavera</text>
+	</string>
+	<string id="sar_monolith_hint">
+		<text>El Concededeseos</text>
+	</string>
+	<string id="sar_secret_door_hint">
+		<text>Puerta secreta</text>
+	</string>
+	<string id="sar_warlab_hint">
+		<text>Los que están detrás del Monolito</text>
+	</string>
+</string_table>

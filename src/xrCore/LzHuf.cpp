@@ -619,7 +619,14 @@ bool Decode(int total_size) /* recover */
     textsize |= (fs._getb() << 24);
     if (textsize == 0)
         return false;
-    if (total_size != -1 && static_cast<int>(textsize) > total_size)
+    // textsize is read from the first 4 bytes of the (possibly still
+    // wrongly-decrypted) stream -- comparing it as a signed int let a
+    // high bit (set whenever decryption guessed the wrong key, e.g. the
+    // WW/RU retry for headerless ShoC archives in CLocatorAPI::LoadArchive)
+    // turn it negative, which is never ">" total_size, so corrupt data
+    // slipped past this guard into Init_Output() with a bogus size and
+    // crashed on a null output pointer instead of being rejected here.
+    if (total_size != -1 && textsize > static_cast<unsigned int>(total_size))
         return false;
 
     fs.Init_Output(textsize);

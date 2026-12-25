@@ -54,6 +54,7 @@ object SiteLink {
 
     private val main = Handler(Looper.getMainLooper())
     private var pingContext: Context? = null
+    @Volatile private var pingGame: Game = Game.COP
 
     private fun prefs(c: Context) = c.getSharedPreferences("sitelink", Context.MODE_PRIVATE)
 
@@ -153,7 +154,7 @@ object SiteLink {
             if (phase != "check")
                 Thread({
                     try { if (notice == null) fetchNotices(c, 3000, 4000) } catch (_: Exception) {}
-                    try { if (System.currentTimeMillis() - lastDonors > 240_000L) fetchDonors(c, 3000, 4000) } catch (_: Exception) {}
+                    try { if (System.currentTimeMillis() - lastDonors > 240_000L) fetchDonors(c, 3000, 4000, pingGame) } catch (_: Exception) {}
                 }, "sitelink-notices").start()
             main.postDelayed(this, NOTICE_MS)
         }
@@ -168,9 +169,10 @@ object SiteLink {
     }
 
     /** Игра на экране: раз в несколько минут сообщаем сайту, что она запущена. */
-    fun resume(c: Context) {
+    fun resume(c: Context, game: Game = Game.COP) {
         if (!prefs(c).getBoolean("sitelink_ping", true)) return
         pingContext = c.applicationContext
+        pingGame = game
         main.removeCallbacks(pingTask)
         main.post(pingTask)
         main.removeCallbacks(noticeTask)
@@ -216,7 +218,7 @@ object SiteLink {
     }
 
     // Узнать версию и окна один раз за запуск процесса. Блокирующая: вызывать из фонового потока.
-    private fun doCheck(app: Context, connectMs: Int, readMs: Int) {
+    private fun doCheck(app: Context, connectMs: Int, readMs: Int, game: Game) {
         var next = "none"
         try {
             val info = getSigned("/api/version.php?g=$GAME&s=1", connectMs, readMs)
@@ -241,27 +243,27 @@ object SiteLink {
         }
         // Окна с сайта -- до смены состояния: игра ждёт «check», а потом сразу спрашивает и об окнах.
         try { fetchNotices(app, connectMs, readMs) } catch (_: Exception) {}
-        try { fetchDonors(app, connectMs, readMs) } catch (_: Exception) {}
+        try { fetchDonors(app, connectMs, readMs, game) } catch (_: Exception) {}
         phase = next
     }
 
     /** Один раз за запуск процесса: спросить сайт о новой версии и окнах. Работает в фоне (окно в главном меню). */
     @Synchronized
-    fun check(c: Context) {
+    fun check(c: Context, game: Game = Game.COP) {
         if (checked) return
         checked = true
         val app = c.applicationContext
         cleanupPart(app)
         if (!hasNetwork(app)) return
         phase = "check"
-        Thread({ doCheck(app, 3000, 4000) }, "sitelink-version").start()
+        Thread({ doCheck(app, 3000, 4000, game) }, "sitelink-version").start()
     }
 
     /**
      * То же, но ждёт ответа (до [ms] миллисекунд суммарно): перед запуском игры. Возвращает true, если нашлась новая
      * версия, которую ещё не откладывали (имя и размер -- [updateName], [updateSizeMb]).
      */
-    fun checkNow(c: Context, ms: Int): Boolean {
+    fun checkNow(c: Context, ms: Int, game: Game = Game.COP): Boolean {
         synchronized(this) {
             if (checked) return phase == "avail"
             checked = true
@@ -270,7 +272,7 @@ object SiteLink {
         cleanupPart(app)
         if (!hasNetwork(app)) return false
         phase = "check"
-        val t = Thread({ doCheck(app, ms / 2, ms / 2) }, "sitelink-version")
+        val t = Thread({ doCheck(app, ms / 2, ms / 2, game) }, "sitelink-version")
         t.start()
         t.join(ms.toLong() * 2)
         return phase == "avail"
@@ -701,7 +703,7 @@ object SiteLink {
 
     @Volatile private var lastDonors = 0L
 
-    private fun fetchDonors(app: Context, connectMs: Int, readMs: Int) {
+    private fun fetchDonors(app: Context, connectMs: Int, readMs: Int, game: Game = Game.COP) {
         val o = getSigned("/api/credits.php", connectMs, readMs) ?: return
         val arr = o.optJSONArray("list") ?: return
         val list = ArrayList<Pair<String, Int>>()
@@ -710,7 +712,7 @@ object SiteLink {
             list.add(Pair(a.optString(0), a.optInt(1)))
         }
         lastDonors = System.currentTimeMillis()
-        Donors.apply(app, list)
+        Donors.apply(app, list, game)
     }
 
     // Текст для движка: windows-1251 для ru/uk/be, иначе windows-1252; всё, кроме букв и цифр ASCII, -- %XX.

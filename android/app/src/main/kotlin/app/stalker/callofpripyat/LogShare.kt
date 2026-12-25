@@ -20,7 +20,7 @@ import java.util.zip.ZipOutputStream
 
 /**
  * «Отправить логи» (вкладка «Игра», 24.10): журналы игры -- последний openxray_*.log, launcher.log и
- * xr_events.log из папки «STALKER <игра>/logs» -- одним zip-архивом в Telegram разработчика (t.me/nxvvision).
+ * xr_events.log из папки `/storage/emulated/0/STALKER/<игра>/logs` -- одним zip-архивом в Telegram разработчика (t.me/nxvvision).
  *
  * Прямо в чат отправить нельзя: Telegram принимает файлы только через «Поделиться», чат игрок выбирает сам. Если
  * Telegram установлен, окно «Поделиться» открывается сразу в нём; иначе -- системный выбор приложения.
@@ -32,13 +32,14 @@ object LogShare {
         "org.forkgram.messenger", "nekox.messenger", "tw.nekomimi.nekogram", "org.telegram.messenger.beta")
 
     /** «Отправить логи»: форма отчёта (ReportActivity) -- описание, фото и видео, журналы игры уходят на сайт. */
-    fun send(activity: Activity) {
+    fun send(activity: Activity, game: Game = Game.COP) {
         activity.runOnUiThread {
             try {
-                activity.startActivity(Intent(activity, ReportActivity::class.java))
+                activity.startActivity(Intent(activity, ReportActivity::class.java)
+                    .putExtra(ReportActivity.EXTRA_GAME, game.id))
             } catch (e: Exception) {
                 Log.w(TAG, "report form failed: $e")
-                Thread { shareTelegram(activity) }.start()
+                Thread { shareTelegram(activity, game) }.start()
             }
         }
     }
@@ -48,7 +49,7 @@ object LogShare {
      * отчёта: если игру убили без записи о вылете (нехватка памяти, kill -9, «не отвечает»), журнал просто обрывается, и
      * причину знает только система (18.11). Кладётся в архив отдельным файлом, не дожидаясь следующего запуска игры.
      */
-    private fun exitSummary(activity: Activity, lastLog: File?): String {
+    private fun exitSummary(activity: Activity, lastLog: File?, game: Game): String {
         val sb = StringBuilder()
         val fmt = SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.ROOT)
         if (lastLog != null)
@@ -60,9 +61,11 @@ object LogShare {
         }
         try {
             val am = activity.getSystemService(Activity.ACTIVITY_SERVICE) as android.app.ActivityManager
-            val exits = am.getHistoricalProcessExitReasons(activity.packageName, 0, 8)
+            val process = game.processName(activity)
+            val exits = am.getHistoricalProcessExitReasons(activity.packageName, 0, 24)
+                .filter { it.processName == process }
             if (exits.isEmpty()) sb.append("Система не хранит записей о завершении процесса игры\n")
-            for (e in exits) {
+            for (e in exits.take(8)) {
                 val reason = when (e.reason) {
                     android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "нехватка памяти (система закрыла игру)"
                     android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "падение в нативном коде"
@@ -124,11 +127,12 @@ object LogShare {
     }
 
     /** Полный след двух последних падений в нативном коде или зависаний от системы (tombstone -- protobuf, ANR -- текст). */
-    private fun addExitTraces(activity: Activity, out: ZipOutputStream) {
+    private fun addExitTraces(activity: Activity, out: ZipOutputStream, game: Game) {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return
         val am = activity.getSystemService(Activity.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val process = game.processName(activity)
         var n = 0
-        for (e in am.getHistoricalProcessExitReasons(activity.packageName, 0, 8)) {
+        for (e in am.getHistoricalProcessExitReasons(activity.packageName, 0, 24).filter { it.processName == process }) {
             val native = e.reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE
             if (!native && e.reason != android.app.ApplicationExitInfo.REASON_ANR) continue
             val bytes = e.traceInputStream?.use { it.readBytes() } ?: continue
@@ -142,8 +146,8 @@ object LogShare {
     }
 
     /** Архив журналов игры (последний openxray_*.log, launcher.log, xr_events.log); null, если журналов нет. */
-    fun buildZip(activity: Activity): File? {
-        val logs = File(StartupAccess.publicRoot(), "logs")
+    fun buildZip(activity: Activity, game: Game = Game.COP): File? {
+        val logs = File(StartupAccess.publicRoot(game), "logs")
         val all = logs.listFiles()?.filter { it.isFile } ?: emptyList()
         val picked = ArrayList<File>()
         all.filter { it.name.startsWith("openxray") && it.name.endsWith(".log") }.maxByOrNull { it.lastModified() }
@@ -154,7 +158,7 @@ object LogShare {
         val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.ROOT).format(Date())
         val dir = File(activity.cacheDir, "logs_report").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
-        val zip = File(dir, "logs_${activity.packageName.substringAfterLast('.')}_$stamp.zip")
+        val zip = File(dir, "logs_${game.id}_${activity.packageName.substringAfterLast('.')}_$stamp.zip")
         ZipOutputStream(zip.outputStream().buffered(1 shl 16)).use { out ->
             for (f in picked) {
                 out.putNextEntry(ZipEntry(f.name))
@@ -162,10 +166,10 @@ object LogShare {
                 out.closeEntry()
             }
             runCatching { addLogcat(out) }.onFailure { Log.w(TAG, "logcat failed: $it") }
-            runCatching { addExitTraces(activity, out) }.onFailure { Log.w(TAG, "traces failed: $it") }
+            runCatching { addExitTraces(activity, out, game) }.onFailure { Log.w(TAG, "traces failed: $it") }
             try {
                 out.putNextEntry(ZipEntry("exit_reasons.txt"))
-                out.write(exitSummary(activity, picked.firstOrNull { it.name.startsWith("openxray") }).toByteArray(Charsets.UTF_8))
+                out.write(exitSummary(activity, picked.firstOrNull { it.name.startsWith("openxray") }, game).toByteArray(Charsets.UTF_8))
                 out.closeEntry()
             } catch (e: Exception) {
                 Log.w(TAG, "exit_reasons failed: $e")
@@ -175,9 +179,9 @@ object LogShare {
     }
 
     /** Прежний способ: архив журналов -- в Telegram разработчика через «Поделиться» (запасной, если сайт недоступен). */
-    fun shareTelegram(activity: Activity) {
+    fun shareTelegram(activity: Activity, game: Game = Game.COP) {
         try {
-            val logs = File(StartupAccess.publicRoot(), "logs")
+            val logs = File(StartupAccess.publicRoot(game), "logs")
             val all = logs.listFiles()?.filter { it.isFile } ?: emptyList()
             val picked = ArrayList<File>()
             all.filter { it.name.startsWith("openxray") && it.name.endsWith(".log") }.maxByOrNull { it.lastModified() }
@@ -191,7 +195,7 @@ object LogShare {
             val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.ROOT).format(Date())
             val dir = File(activity.cacheDir, "logs_share").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() }
-            val zip = File(dir, "logs_${activity.packageName.substringAfterLast('.')}_$stamp.zip")
+            val zip = File(dir, "logs_${game.id}_${activity.packageName.substringAfterLast('.')}_$stamp.zip")
             ZipOutputStream(zip.outputStream().buffered(1 shl 16)).use { out ->
                 for (f in picked) {
                     out.putNextEntry(ZipEntry(f.name))

@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="windows-1252"?>
+<!-- Item and task strings from S.T.A.L.K.E.R. Shadow of Chornobyl Enhanced Edition. -->
+<string_table>
+	<string id="st_guitar_name">
+		<text>Chitarra</text>
+	</string>
+	<string id="st_guitar_descr">
+		<text>Una semplice chitarra.</text>
+	</string>
+	<string id="st_hand_radio_name">
+		<text>Radio</text>
+	</string>
+	<string id="st_hand_radio_descr">
+		<text>Ricetrasmettitore radio portatile.</text>
+	</string>
+	<string id="st_harmonica_name">
+		<text>Armonica</text>
+	</string>
+	<string id="st_harmonica_descr">
+		<text>Per gli amanti del blues.</text>
+	</string>
+	<string id="st_dynamite">
+		<text>Dinamite</text>
+	</string>
+	<string id="af-dummy-dummy">
+		<text>Conchiglia</text>
+	</string>
+	<string id="ecolog_find_item_1_descr">
+		<text>Recupera l'insolita tuta intera dal laboratorio sotterraneo X16.</text>
+	</string>
+	<string id="energy_drink_name">
+		<text>Reintegratore NON STOP</text>
+	</string>
+	<string id="energy_drink_short_name">
+		<text>Reintegratore NON STOP</text>
+	</string>
+	<string id="freedom_defend_lager_1_descr">
+		<text>Respingi l'attacco dei mercenari al campo degli stalker presso i depositi dell'esercito.</text>
+	</string>
+	<string id="bar_resque_scientific_information_2">
+		<text>Professor Kruglov</text>
+	</string>
+	<string id="bar_bring_pda_lucky">
+		<text>Consegnare il PDA al barista</text>
+	</string>
+	<string id="bar_kill_crazy_veterans_pda">
+		<text>Prendere il PDA del capo dei veterani</text>
+	</string>
+	<string id="bar_dolg_win_on_arena">
+		<text>Vincere nell'Arena</text>
+	</string>
+	<string id="bar_dolg_return_to_ivancov">
+		<text>Tornare dal capitano Ivantsov</text>
+	</string>
+	<string id="bar_dolg_tiran_pda">
+		<text>Prendere il PDA del Tiranno</text>
+	</string>
+	<string id="bar_dolg_svoboda_leader_kill_return">
+		<text>Tornare dal generale Voronin</text>
+	</string>
+	<string id="mil_svoboda_leader_kill">
+		<text>Uccidere il capo di Libertà</text>
+	</string>
+	<string id="mil_svoboda_leader_stripe">
+		<text>Prendere la mostrina del capo di Libertà</text>
+	</string>
+	<string id="bar_dolg_test_quest">
+		<text>La prova del Dovere</text>
+	</string>
+	<string id="bar_dolg_svoboda_leader_kill_quest">
+		<text>Uccidere il capo di Libertà</text>
+	</string>
+	<string id="escape_dinamit">
+		<text>Banditi alla fabbrica</text>
+	</string>
+	<string id="mil_dolg_task_report">
+		<text>Riferire a Teschio</text>
+	</string>
+	<string id="sar_monolith_hint">
+		<text>Il Esaudisci-desideri</text>
+	</string>
+	<string id="sar_secret_door_hint">
+		<text>Porta segreta</text>
+	</string>
+	<string id="sar_warlab_hint">
+		<text>Chi stava dietro il Monolito</text>
+	</string>
+</string_table>

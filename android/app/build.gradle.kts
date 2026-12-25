@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val appVersionCode = 38
+val appVersionCode = 39
 val appVersionName = "1.6.02.002.25 OBT"
 val repoRoot = rootProject.projectDir.parentFile
 val packAssetsDir = layout.buildDirectory.dir("generated/packAssets")
@@ -14,7 +14,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "app.stalker.callofpripyat"
+        applicationId = "app.stalker.launch"
 
         // 28 is the floor for the whole port: glob()/globfree(), which xrCore's
         // LocatorAPI needs to enumerate the game's archives, are
@@ -86,7 +86,7 @@ dependencies {
 // попадают в assets/pack и распаковываются PackInstaller при первом запуске/обновлении.
 val generatePackAssets = tasks.register<Exec>("generatePackAssets") {
     group = "build"
-    description = "Packs fsgame.ltx and gamedata (including res/gamedata shaders) into assets/pack"
+    description = "Packs base fsgame/gamedata and per-game overlays into assets/pack"
     commandLine(
         "python3",
         rootProject.file("tools/make_pack_assets.py").absolutePath,
@@ -97,6 +97,7 @@ val generatePackAssets = tasks.register<Exec>("generatePackAssets") {
     inputs.file(repoRoot.resolve("res/fsgame.ltx"))
     inputs.dir(repoRoot.resolve("res/gamedata"))
     inputs.dir(repoRoot.resolve("android/gamedata"))
+    inputs.dir(rootProject.file("pack"))
     outputs.dir(packAssetsDir)
 }
 

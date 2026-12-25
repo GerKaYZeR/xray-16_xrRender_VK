@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<zm_tutorials>
+<god_intro_logo>
+     <global_wnd x="0" y="0" width="1024" height="768">
+       <auto_static x="0" y="0" width="1024" height="768" stretch="1">
+         <texture>intro\intro_back</texture>
+       </auto_static>
+     </global_wnd>
+     
+     <item type="video">
+       <sound>characters_voice\scenario\video\intro_gsc</sound>
+       <delay>1</delay>
+       <pause_state>on</pause_state>
+       <video_wnd x="0" y="0" width="1024" height="768" stretch="1" alignment="c">
+         <texture x="1" y="1" width="795" height="355">intro\intro_gsc</texture>
+       </video_wnd>
+     </item>
+     <item type="video">
+       <sound>characters_voice\scenario\video\ds_black</sound>
+       <delay>1</delay>
+       <pause_state>on</pause_state>
+       <video_wnd x="0" y="0" width="1024" height="768" stretch="1">
+         <texture x="0" y="1" width="1280" height="954">intro\ds_logo</texture>
+       </video_wnd>
+     </item>
+     <item type="video">
+       <sound>characters_voice\scenario\video\ati</sound>
+       <delay>1</delay>
+       <pause_state>on</pause_state>
+       <video_wnd x="0" y="0" width="1024" height="768" stretch="1">
+         <texture x="1" y="1" width="638" height="357">intro\ati</texture>
+       </video_wnd>
+     </item>
+   </god_intro_logo>
+<god_intro_logo_retro>
+   		<global_wnd x="0" y="0" width="1024" height="768">
+   			<auto_static x="0" y="0" width="1024" height="768" stretch="1">
+   				<texture>intro\intro_back</texture>
+   			</auto_static>
+   		</global_wnd>
+   		<item type="video">
+   			<delay>1</delay>
+   			<pause_state>on</pause_state>
+   			<sound>characters_voice\scenario\video\intro_gsc_wp</sound>
+   			<video_wnd x="0" y="0" width="1024" height="768" stretch="1">
+   				<texture x="0" y="1" width="800" height="358">intro\intro_gsc-wp</texture>
+   			</video_wnd>
+   		</item>
+   </god_intro_logo_retro>
+<god_start_game>
+       <play_each_item>1</play_each_item>
+       <global_wnd x="0" y="0" width="1024" height="768">
+         <_auto_static x="0" y="0" width="1024" height="768" stretch="1">
+           <window_name>back</window_name>       
+           <texture>intro\intro_back</texture>       
+         </_auto_static>
+       </global_wnd>   
+       <item type="video">
+             <sound>characters_voice\scenario\video\intro</sound>
+             <pause_state>on</pause_state>
+             <function_on_stop>xr_effects.start_marsh_intro</function_on_stop>
+             <video_wnd x="0" y="0" width="1024" height="768" stretch="1">
+               <texture x="1" y="1" width="628" height="358">intro\intro_half</texture>
+             </video_wnd>
+             
+             <background x="0" y="0" width="1024" height="768" stretch="1">
+               <texture>intro\intro_back</texture>
+             </background>
+           </item>
+       <item type="image">
+         <pause_state>on</pause_state>
+         <main_wnd>
+           <auto_static x="0" y="0" width="1230" height="768" light_anim="intro_1" light_anim_cyclic="0" la_alpha="1" la_texture="1" stretch="1">
+             <window_name>w1</window_name>
+             <texture>intro\intro_back</texture>
+           </auto_static>
+         </main_wnd>
+       </item>
+   </god_start_game>
+<god_end_game>
+      <play_each_item>1</play_each_item>
+      <global_wnd x="0" y="0" width="1024" height="768">        
+      </global_wnd>
+      <item type="image">
+          <pause_state>on</pause_state>
+        <main_wnd>
+        <auto_static x="0" y="0" width="1230" height="768" light_anim="outro_la" light_anim_cyclic="0" la_alpha="1" la_texture="1" stretch="1">
+          <window_name>w1</window_name>
+          <texture>intro\intro_back</texture>
+        </auto_static>
+      </main_wnd>
+      </item>
+      <item type="video">
+        <sound>characters_voice\scenario\video\outro</sound>
+        <pause_state>on</pause_state>
+        <video_wnd x="0" y="0" width="1024" height="768" stretch="1">
+          <texture x="0" y="1" width="512" height="286">intro\outro_half</texture>
+        </video_wnd>
+        <background x="0" y="0" width="1024" height="768" stretch="1">
+                <texture>intro\intro_back</texture>
+         </background>
+      </item>
+   </god_end_game>
+</zm_tutorials>

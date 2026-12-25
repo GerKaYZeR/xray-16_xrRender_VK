@@ -117,7 +117,7 @@
 		<text>Mod</text>
 	</string>
 	<string id="ui_mm_mods_access">
-		<text>Le mod si installano come su PC: una cartella "STALKER Clear Sky" nella memoria del dispositivo, con gamedata e le altre cartelle del gioco. Per questo il gioco ha bisogno dell'accesso a tutti i file -- consentilo nella schermata successiva. Le mod si attiveranno dopo il riavvio del gioco.</text>
+		<text>Le mod si installano come su PC: una cartella "STALKER/Call of Pripyat" nella memoria del dispositivo, con gamedata e le altre cartelle del gioco. Per questo il gioco ha bisogno dell'accesso a tutti i file -- consentilo nella schermata successiva. Le mod si attiveranno dopo il riavvio del gioco.</text>
 	</string>
 	<string id="ui_mm_mods_restart">
 		<text>Mod attivate. Riavvia il gioco per applicare.</text>

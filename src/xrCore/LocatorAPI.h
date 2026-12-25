@@ -81,7 +81,7 @@ extern XRCORE_API string64 g_android_languages;  // найденные, чере
 extern XRCORE_API string32 g_android_text_lang;  // выбранный язык текста
 extern XRCORE_API string32 g_android_voice_lang; // выбранный язык озвучки
 XRCORE_API void android_save_language();
-// Папка «STALKER Clear Sky» и прежняя _appdata_: синхронизация сохранений и user.ltx.
+// Папка игры в «STALKER/<игра>» и прежняя _appdata_: синхронизация сохранений и user.ltx.
 // wait -- выполнить сейчас и дождаться (выход из игры), иначе в фоне.
 XRCORE_API void android_appdata_sync(bool wait);
 // Опрос завершённой фоновой работы со снимком сохранения: ставит рендер, зовёт GamePersistent каждый кадр.

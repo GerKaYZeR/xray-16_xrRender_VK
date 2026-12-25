@@ -392,8 +392,20 @@ IReader* open_chunk(int fd, u32 ID, pcstr archiveName, size_t archiveSize, bool 
 
                 if (!result && shouldDecrypt)
                 {
-                    // Let's try to decode with RU key
+                    // Let's try to decode with RU key. Roll back the WW decode
+                    // first, as the Windows open_chunk() above does: src_data
+                    // holds WW-decoded garbage here, and RU-decoding garbage
+                    // never succeeds.
+                    g_trivial_encryptor.encode(src_data, dwSize, src_data); // rollback
                     g_trivial_encryptor.decode(src_data, dwSize, src_data, trivial_encryptor::key_flag::russian);
+                    result = _decompressLZ(&dest, &dest_sz, src_data, dwSize, archiveSize);
+                }
+
+                if (!result && shouldDecrypt)
+                {
+                    // Unencrypted archive without an ini header (made by xrCompress
+                    // without a key): roll back the RU decode and decompress as is.
+                    g_trivial_encryptor.encode(src_data, dwSize, src_data, trivial_encryptor::key_flag::russian); // rollback
                     result = _decompressLZ(&dest, &dest_sz, src_data, dwSize, archiveSize);
                 }
                 R_ASSERT3(result, "Can't decompress archive", archiveName);
@@ -477,6 +489,15 @@ void CLocatorAPI::LoadArchive(archive& A, pcstr entrypoint)
     A.open();
     IReader* hdr = open_chunk(A.hSrcFile, 1, A.path.c_str(), A.size, shouldDecrypt);
 
+#if defined(XR_PLATFORM_ANDROID)
+    // В папке модов попадаются .db, которые не архивы игры (Thumbs.db -- кэш эскизов Windows в
+    // распакованных модах): без оглавления файл пропускаем, а не роняем запуск.
+    if (!hdr)
+    {
+        Msg("! Не архив игры (нет оглавления), пропущен: %s", A.path.c_str());
+        return;
+    }
+#endif
     R_ASSERT(hdr);
 
     while (!hdr->eof())
@@ -1419,9 +1440,9 @@ void CLocatorAPI::android_mount_language(pcstr code, u8 part, bool late)
 }
 
 // Where mods and player data live: the game's folder in shared storage
-// ("STALKER Clear Sky", "STALKER Call of Pripyat"), like the game folder on a PC.
-// MainActivity passes the path in XR_USER_ROOT, so the same code serves both
-// games. mods_path.txt next to fsgame.ltx can point somewhere else.
+// ("STALKER/Clear Sky", "STALKER/Call of Pripyat"), like the game folder on a PC.
+// BaseGameActivity passes the path in XR_USER_ROOT, so the same code serves all
+// three games. mods_path.txt next to fsgame.ltx can point somewhere else.
 static xr_string android_mods_root(pcstr fs_root)
 {
     xr_string root = "/storage/emulated/0/STALKER/";
@@ -1458,9 +1479,9 @@ static xr_string android_mods_root(pcstr fs_root)
 // ---------------------------------------------------------------------------
 // Данные игрока: сохранения, user.ltx, раскладка кнопок.
 //
-// Рабочее место -- «STALKER Clear Sky» (общая память, игрок видит и правит),
-// если моды включены и доступ к общей памяти есть; иначе прежняя _appdata_
-// в папке приложения. Если папка «STALKER Clear Sky» доступна, вторая копия
+// Рабочее место -- папка игры в «STALKER/<игра>» (общая память, игрок видит и правит),
+// если доступ к общей памяти есть; иначе прежняя _appdata_
+// в папке приложения. Если общая папка игры доступна, вторая копия
 // держится синхронной (решение пользователя 3.10):
 //  * при запуске -- двусторонне: новее побеждает, удалённое в одной папке
 //    удаляется и в другой (что удалено -- видно по списку sync_manifest.txt:

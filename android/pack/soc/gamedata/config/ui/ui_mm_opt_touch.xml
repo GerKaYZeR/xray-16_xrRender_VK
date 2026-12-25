@@ -1,0 +1,609 @@
+<w>
+	<touch_tab>
+		<cap_touch_setup x="6" y="20" width="456" height="23">
+			<texture>ui_brokenline</texture>
+			<auto_static x="8" y="0" width="448" height="23">
+				<text font="letterica16" r="216" g="186" b="140">ui_mm_touch_setup</text>
+			</auto_static>
+		</cap_touch_setup>
+		<!-- Тень Чернобыля: полоса и прокрутка -- до правого края окна опций (22.10). -->
+		<cap_touch_setup_soc x="6" y="20" width="547" height="23">
+			<texture>ui_brokenline</texture>
+			<auto_static x="8" y="0" width="539" height="23">
+				<text font="letterica16" r="216" g="186" b="140">ui_mm_touch_setup</text>
+			</auto_static>
+		</cap_touch_setup_soc>
+		<!-- Для Тени Чернобыля: надпись заголовка отдельной статикой (auto_static там не читается). -->
+
+		<!-- Всё между заголовком и нижними кнопками листается свайпом (21.10). -->
+		<scroll_v x="0" y="48" width="468" height="270" right_ident="0" left_ident="0" top_indent="0"
+			bottom_indent="0" vert_interval="0" always_show_scroll="0"/>
+		<scroll_v_soc x="0" y="48" width="553" height="270" right_ident="0" left_ident="0" top_indent="0"
+			bottom_indent="0" vert_interval="0" always_show_scroll="0"/>
+		<page x="0" y="0" width="462" height="300"/>
+
+		<btn_touch_layout x="17" y="60" width="220" height="29" stretch="1">
+			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_touch_layout</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_touch_layout>
+
+		<!-- Чувствительность обзора пальцем (touch_sens): своя, не «Чувствительность
+		     мыши». -->
+		<cap_sens x="20" y="104" width="170" height="24">
+			<text r="170" g="170" b="170" font="letterica16" align="l" vert_align="c">ui_mm_touch_sens</text>
+		</cap_sens>
+		<!-- ТЧ: подписи -- цветом «Тип рендера» из ui_mm_opt.xml ТЧ (решение пользователя 22.10). -->
+		<cap_sens_soc x="20" y="104" width="170" height="24">
+			<text r="215" g="195" b="170" font="letterica16" align="l" vert_align="c">ui_mm_touch_sens</text>
+		</cap_sens_soc>
+		<track_sens x="194" y="108" width="170" height="16" step="0.01">
+			<options_item entry="touch_sens" group="mm_opt_controls" depend="runtime"/>
+		</track_sens>
+		<edit_sens x="372" y="105" width="60" height="23">
+			<texture>ui_linetext_e</texture>
+			<text x="3" font="letterica16" r="240" g="217" b="182"/>
+		</edit_sens>
+
+		<cap_aim_assist x="20" y="138" width="170" height="24">
+			<text r="170" g="170" b="170" font="letterica16" align="l" vert_align="c">ui_mm_aim_assist</text>
+		</cap_aim_assist>
+		<cap_aim_assist_soc x="20" y="138" width="170" height="24">
+			<text r="215" g="195" b="170" font="letterica16" align="l" vert_align="c">ui_mm_aim_assist</text>
+		</cap_aim_assist_soc>
+		<list_aim_assist x="194" y="139" width="261" height="21">
+			<options_item entry="aim_assist" group="mm_opt_controls" depend="runtime"/>
+			<!-- Цвета -- как у списка сложности во вкладке «Игра»: без них
+			     выпадающий список брал голубоватые цвета по умолчанию. -->
+			<text_color>
+				<e r="216" g="186" b="140"/>
+			</text_color>
+			<list_font_s r="240" g="217" b="182"/>
+			<list_font r="216" g="186" b="140" font="letterica16"/>
+		</list_aim_assist>
+
+		<!-- Фиксация прицела и замаха броска (touch_aim_latch, touch_throw_latch):
+		     значения ставит и применяет ui_mm_opt_touch.script. -->
+		<check_msg_at_map x="20" y="174" width="30" height="21" stretch="1">
+			<text font="letterica16" r="216" g="186" b="140">ui_mm_touch_msg_at_map</text>
+		</check_msg_at_map>
+
+		<check_text_dialog_big x="20" y="258" width="30" height="21" stretch="1">
+			<text font="letterica16" r="216" g="186" b="140">ui_mm_text_dialog_big</text>
+		</check_text_dialog_big>
+		<check_text_big x="20" y="286" width="30" height="21" stretch="1">
+			<text font="letterica16" r="216" g="186" b="140">ui_mm_text_big</text>
+		</check_text_big>
+		<check_hud_up x="20" y="202" width="30" height="21" stretch="1">
+			<text font="letterica16" r="216" g="186" b="140">ui_mm_hud_up</text>
+		</check_hud_up>
+		<check_hide_motion x="20" y="230" width="30" height="21" stretch="1">
+			<text font="letterica16" r="216" g="186" b="140">ui_mm_hide_motion</text>
+		</check_hide_motion>
+		<check_show_cursor x="20" y="318" width="30" height="21" stretch="1">
+		</check_show_cursor>
+		<!-- Подпись -- отдельно, в две строки: справа от неё -- режим курсора (21.10). -->
+		<cap_show_cursor x="54" y="312" width="194" height="34">
+			<text r="255" g="255" b="255" font="letterica16" align="l" vert_align="c" complex_mode="1">ui_mm_show_cursor</text>
+		</cap_show_cursor>
+		<!-- «Гироскоп» (touch_gyro, 24.10). -->
+		<check_gyro x="20" y="350" width="30" height="21" stretch="1">
+			<text font="letterica16" r="216" g="186" b="140">ui_mm_touch_gyro</text>
+		</check_gyro>
+		<!-- Под гироскопом, пока он включён (25.10); у ЧН/ЗП скрипт сдвигает строки на ROW_H вверх. -->
+		<check_gyro_inv_x x="20" y="378" width="30" height="21" stretch="1">
+			<text font="letterica16" r="216" g="186" b="140">ui_mm_touch_gyro_inv_x</text>
+		</check_gyro_inv_x>
+		<check_gyro_inv_y x="20" y="406" width="30" height="21" stretch="1">
+			<text font="letterica16" r="216" g="186" b="140">ui_mm_touch_gyro_inv_y</text>
+		</check_gyro_inv_y>
+		<!-- Чувствительность гироскопа (touch_gyro_sens), последней строкой под гироскопом. -->
+		<cap_gyro_sens x="20" y="434" width="170" height="24">
+			<text r="216" g="186" b="140" font="letterica16" align="l" vert_align="c">ui_mm_touch_gyro_sens</text>
+		</cap_gyro_sens>
+		<track_gyro_sens x="194" y="438" width="170" height="16" step="0.01">
+			<options_item entry="touch_gyro_sens" group="mm_opt_controls" depend="runtime"/>
+		</track_gyro_sens>
+		<edit_gyro_sens x="372" y="435" width="60" height="23">
+			<texture>ui_linetext_e</texture>
+			<text x="3" font="letterica16" r="240" g="217" b="182"/>
+		</edit_gyro_sens>
+		<check_hide_cutout x="20" y="378" width="30" height="21" stretch="1">
+			<text font="letterica16" r="216" g="186" b="140">ui_mm_touch_hide_cutout</text>
+		</check_hide_cutout>
+		<list_cursor_mode x="250" y="319" width="208" height="21">
+			<text_color>
+				<e r="216" g="186" b="140"/>
+			</text_color>
+			<list_font_s r="240" g="217" b="182"/>
+			<list_font r="216" g="186" b="140" font="letterica16"/>
+		</list_cursor_mode>
+		<list_cursor_mode_soc x="250" y="319" width="208" height="21">
+			<text_color>
+				<e r="216" g="186" b="140"/>
+			</text_color>
+			<list_font_s r="240" g="217" b="182"/>
+			<list_font r="216" g="186" b="140" font="letterica16"/>
+		</list_cursor_mode_soc>
+
+		<!-- Под «Помощью в прицеливании», пока она включена (строки ниже скрипт сдвигает на их высоту). -->
+		<check_aim_autofire x="20" y="174" width="30" height="21" stretch="1">
+			<text font="letterica16" r="216" g="186" b="140">ui_mm_aim_autofire</text>
+		</check_aim_autofire>
+		<check_aim_no_recoil x="20" y="202" width="30" height="21" stretch="1">
+			<text font="letterica16" r="216" g="186" b="140">ui_mm_aim_no_recoil</text>
+		</check_aim_no_recoil>
+		<check_aim_crows x="20" y="230" width="30" height="21" stretch="1">
+			<text font="letterica16" r="216" g="186" b="140">ui_mm_aim_crows</text>
+		</check_aim_crows>
+
+		<btn_keyboard_options x="8" y="325" width="200" height="29" stretch="1">
+			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_keyboard_options</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_keyboard_options>
+	</touch_tab>
+
+	<keyboard_tab>
+		<btn_touch_options x="8" y="325" width="165" height="29" stretch="1">
+			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_touch_setup</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_touch_options>
+	</keyboard_tab>
+
+	<touch_editor>
+		<!-- Фон -- как у «Повелителя Зоны»: разрушенная комната, в окне --
+		     небо роликом. Прежний (ui_inGame2_back_01) -- трактор из опций. -->
+		<background x="0" y="0" width="1024" height="768">
+			<auto_static x="0" y="0" width="602" height="570" stretch="1">
+				<texture>ui\ui_vid_back_03</texture>
+			</auto_static>
+			<auto_static x="0" y="0" width="1024" height="768">
+				<texture a="255">ui_inGame2_back_02</texture>
+			</auto_static>
+		</background>
+		<!-- Тень Чернобыля: фон -- как у главного меню и опций (там нет текстур ui_vid_back_03 и ui_inGame2_back_02). -->
+		<panel_soc x="252" y="4" width="520" height="296" stretch="1">
+			<texture>ui_frame_error</texture>
+		</panel_soc>
+		<background_soc x="0" y="0" width="1024" height="768">
+			<texture>ui\ui_static_mm_back_03</texture>
+		</background_soc>
+		<!-- Панель -- сверху посередине: в игре там кнопок нет, и она не
+		     мешает перетаскивать их. -->
+		<panel x="252" y="4" width="520" height="296" stretch="1">
+			<texture>ui_tablist_textbox</texture>
+		</panel>
+		<caption x="252" y="10" width="520" height="30">
+			<text font="graffiti22" align="c" r="216" g="186" b="140">ui_touch_editor_caption</text>
+		</caption>
+		<hint x="262" y="42" width="500" height="22">
+			<text font="letterica16" align="c" r="216" g="186" b="140">ui_touch_editor_hint</text>
+		</hint>
+
+		<cap_size x="423" y="62" width="95" height="24">
+			<text r="170" g="170" b="170" font="letterica16" align="r" vert_align="c">ui_touch_editor_size</text>
+		</cap_size>
+		<track_size x="522" y="66" width="168" height="16" step="0.05">
+			<options_item entry="touch_sel_size" group="mm_touch_editor" depend="runtime"/>
+		</track_size>
+		<edit_size x="696" y="63" width="52" height="23">
+			<texture>ui_linetext_e</texture>
+			<text x="3" font="letterica16" r="240" g="217" b="182"/>
+		</edit_size>
+
+		<cap_alpha x="423" y="92" width="95" height="24">
+			<text r="170" g="170" b="170" font="letterica16" align="r" vert_align="c">ui_touch_editor_alpha</text>
+		</cap_alpha>
+		<track_alpha x="522" y="96" width="168" height="16" step="0.05">
+			<options_item entry="touch_sel_alpha" group="mm_touch_editor" depend="runtime"/>
+		</track_alpha>
+		<edit_alpha x="696" y="93" width="52" height="23">
+			<texture>ui_linetext_e</texture>
+			<text x="3" font="letterica16" r="240" g="217" b="182"/>
+		</edit_alpha>
+
+		<cap_alpha_all x="423" y="122" width="95" height="24">
+			<text r="170" g="170" b="170" font="letterica16" align="r" vert_align="c">ui_touch_editor_alpha_all</text>
+		</cap_alpha_all>
+		<track_alpha_all x="522" y="126" width="168" height="16" step="0.05">
+			<options_item entry="touch_alpha" group="mm_touch_editor" depend="runtime"/>
+		</track_alpha_all>
+		<edit_alpha_all x="696" y="123" width="52" height="23">
+			<texture>ui_linetext_e</texture>
+			<text x="3" font="letterica16" r="240" g="217" b="182"/>
+		</edit_alpha_all>
+
+		<check_stick x="382" y="154" width="30" height="21">
+		</check_stick>
+		<cap_stick x="416" y="152" width="300" height="24">
+			<text r="170" g="170" b="170" font="letterica16" align="l" vert_align="c">ui_touch_editor_stick</text>
+		</cap_stick>
+		<!-- «Своя клавиша»: подпись на месте подписи джойстика, список -- справа
+		     от неё; список ниже панели не выходит (касания под панелью -- у
+		     движка), поэтому пять строк. -->
+		<cap_key x="262" y="152" width="120" height="24">
+			<text r="170" g="170" b="170" font="letterica16" align="r" vert_align="c">ui_touch_editor_key</text>
+		</cap_key>
+		<list_key x="388" y="163" width="110" height="21" list_length="7">
+			<text_color>
+				<e r="216" g="186" b="140"/>
+			</text_color>
+			<list_font_s r="240" g="217" b="182"/>
+			<list_font r="216" g="186" b="140" font="letterica16"/>
+		</list_key>
+		<!-- «Показывать в главном меню» -- справа от списка клавиши (решение пользователя 4.10). -->
+		<check_key_menu x="506" y="154" width="30" height="21">
+		</check_key_menu>
+		<cap_key_menu x="540" y="152" width="226" height="24">
+			<text r="170" g="170" b="170" font="letterica16" align="l" vert_align="c">ui_touch_editor_show_menu</text>
+		</cap_key_menu>
+		<!-- «Пауза» и «Выход»: «Показывать в интерфейсе» -- по центру (ряд собирает скрипт). -->
+		<check_show_ui x="262" y="154" width="30" height="21">
+		</check_show_ui>
+		<cap_show_ui x="296" y="152" width="300" height="24">
+			<text r="170" g="170" b="170" font="letterica16" align="l" vert_align="c">ui_touch_editor_show_ui</text>
+		</cap_show_ui>
+		<check_aim_latch x="262" y="154" width="30" height="21">
+		</check_aim_latch>
+		<cap_aim_latch x="296" y="152" width="210" height="24">
+			<text r="170" g="170" b="170" font="letterica16" align="l" vert_align="c">ui_mm_touch_aim_latch</text>
+		</cap_aim_latch>
+		<check_throw_latch x="520" y="154" width="30" height="21">
+		</check_throw_latch>
+		<cap_throw_latch x="554" y="152" width="208" height="24">
+			<text r="170" g="170" b="170" font="letterica16" align="l" vert_align="c">ui_mm_touch_throw_latch</text>
+		</cap_throw_latch>
+		<!-- Настройки кнопок (14.10): автобег у стика, «Отображать всегда» у «Использовать», фиксация наклона. -->
+		<check_stick_autorun x="262" y="154" width="30" height="21">
+		</check_stick_autorun>
+		<cap_stick_autorun x="296" y="152" width="200" height="24">
+			<text r="170" g="170" b="170" font="letterica16" align="l" vert_align="c">ui_touch_editor_stick_autorun</text>
+		</cap_stick_autorun>
+		<check_use_always x="262" y="154" width="30" height="21">
+		</check_use_always>
+		<cap_use_always x="296" y="152" width="300" height="24">
+			<text r="170" g="170" b="170" font="letterica16" align="l" vert_align="c">ui_touch_editor_use_always</text>
+		</cap_use_always>
+		<check_crouch_hold x="262" y="154" width="30" height="21">
+		</check_crouch_hold>
+		<cap_crouch_hold x="296" y="152" width="300" height="24">
+			<text r="170" g="170" b="170" font="letterica16" align="l" vert_align="c">ui_touch_editor_crouch_hold</text>
+		</cap_crouch_hold>
+		<check_lean_latch x="262" y="154" width="30" height="21">
+		</check_lean_latch>
+		<cap_lean_latch x="296" y="152" width="300" height="24">
+			<text r="170" g="170" b="170" font="letterica16" align="l" vert_align="c">ui_touch_editor_lean_latch</text>
+		</cap_lean_latch>
+		<check_fire_auto x="262" y="154" width="30" height="21">
+		</check_fire_auto>
+		<cap_fire_auto x="296" y="152" width="466" height="24">
+			<text r="170" g="170" b="170" font="letterica16" align="l" vert_align="c">ui_touch_editor_fire_auto</text>
+		</cap_fire_auto>
+		<check_fire_nolook x="262" y="176" width="30" height="21">
+		</check_fire_nolook>
+		<cap_fire_nolook x="296" y="174" width="466" height="24">
+			<text r="170" g="170" b="170" font="letterica16" align="l" vert_align="c">ui_touch_editor_fire_nolook</text>
+		</cap_fire_nolook>
+		<check_aim_nolook x="262" y="176" width="30" height="21">
+		</check_aim_nolook>
+		<cap_aim_nolook x="296" y="174" width="466" height="24">
+			<text r="170" g="170" b="170" font="letterica16" align="l" vert_align="c">ui_touch_editor_aim_nolook</text>
+		</cap_aim_nolook>
+		<!-- «Скрыть» (22.10): стрелка под панелью уводит панель вверх, наверху остаётся стрелка «вернуть». -->
+		<btn_hide x="482" y="302" width="60" height="28" stretch="1">
+			<text font="letterica18" align="c">^</text>
+			<texture>ui_button_main02</texture>
+			<text_color>
+				<e r="227" g="199" b="178"/> <t r="180" g="153" b="155"/> <d r="106" g="95" b="91"/> <h r="0" g="0" b="0"/>
+			</text_color>
+		</btn_hide>
+		<btn_reset x="262" y="198" width="160" height="40" stretch="1">
+			<text font="graffiti19" align="c">ui_touch_editor_reset</text>
+			<texture>ui_button_main02</texture>
+			<text_color>
+				<e r="227" g="199" b="178"/> <t r="180" g="153" b="155"/> <d r="106" g="95" b="91"/> <h r="0" g="0" b="0"/>
+			</text_color>
+		</btn_reset>
+		<btn_save x="432" y="198" width="160" height="40" stretch="1">
+			<text font="graffiti19" align="c">ui_touch_editor_save</text>
+			<texture>ui_button_main02</texture>
+			<text_color>
+				<e r="227" g="199" b="178"/> <t r="180" g="153" b="155"/> <d r="106" g="95" b="91"/> <h r="0" g="0" b="0"/>
+			</text_color>
+		</btn_save>
+		<btn_done x="602" y="198" width="160" height="40" stretch="1">
+			<text font="graffiti19" align="c">ui_touch_editor_done</text>
+			<texture>ui_button_main02</texture>
+			<text_color>
+				<e r="227" g="199" b="178"/> <t r="180" g="153" b="155"/> <d r="106" g="95" b="91"/> <h r="0" g="0" b="0"/>
+			</text_color>
+		</btn_done>
+		<btn_add x="262" y="246" width="245" height="40" stretch="1">
+			<text font="graffiti19" align="c">ui_touch_editor_add</text>
+			<texture>ui_button_main02</texture>
+			<text_color>
+				<e r="227" g="199" b="178"/> <t r="180" g="153" b="155"/> <d r="106" g="95" b="91"/> <h r="0" g="0" b="0"/>
+			</text_color>
+		</btn_add>
+		<btn_delete x="517" y="246" width="245" height="40" stretch="1">
+			<text font="graffiti19" align="c">ui_touch_editor_delete</text>
+			<texture>ui_button_main02</texture>
+			<text_color>
+				<e r="227" g="199" b="178"/> <t r="180" g="153" b="155"/> <d r="106" g="95" b="91"/> <h r="0" g="0" b="0"/>
+			</text_color>
+		</btn_delete>
+		<!-- Файл раскладки (23.10): слева от ползунков; выбор места -- системой. -->
+		<btn_file_save x="262" y="64" width="156" height="26" stretch="1">
+			<text font="letterica16" align="c">ui_touch_editor_file_save</text>
+			<texture>ui_button_main02</texture>
+			<text_color>
+				<e r="227" g="199" b="178"/> <t r="180" g="153" b="155"/> <d r="106" g="95" b="91"/> <h r="0" g="0" b="0"/>
+			</text_color>
+		</btn_file_save>
+		<btn_file_load x="262" y="100" width="156" height="26" stretch="1">
+			<text font="letterica16" align="c">ui_touch_editor_file_load</text>
+			<texture>ui_button_main02</texture>
+			<text_color>
+				<e r="227" g="199" b="178"/> <t r="180" g="153" b="155"/> <d r="106" g="95" b="91"/> <h r="0" g="0" b="0"/>
+			</text_color>
+		</btn_file_load>
+	</touch_editor>
+	<!-- Опции > Игра: счётчик кадров (rs_fps) и моды -- правой колонкой: слева
+	     под флажками игры моды ставят своё (у «Повелителя Зоны» -- поле зрения). -->
+	<opt_gameplay_mobile>
+		<!-- Скроллбар вкладки «Игра» (ui_mm_opt_mobile.make_scrollable): строки вкладки переезжают на страницу. -->
+		<gp_scroll x="0" y="0" width="445" height="292" right_ident="0" left_ident="0" top_indent="0"
+			bottom_indent="0" vert_interval="0" always_show_scroll="1"/>
+		<gp_page x="0" y="0" width="429" height="293"/>
+		<check_fps x="380" y="80" width="30" height="21">
+			<options_item entry="rs_fps" group="mm_opt_gameplay"/>
+			<text font="letterica16" r="216" g="186" b="140">ui_mm_show_fps</text>
+		</check_fps>
+		<!-- Автосохранение раз в 5 минут (autosave_timer): состояние ставит ui_mm_opt_mobile.script. -->
+		<check_autosave x="168" y="80" width="27" height="21" stretch="1">
+			<text font="letterica16" r="216" g="186" b="140">ui_mm_autosave</text>
+		</check_autosave>
+		<!-- Автосохранение: поле «через сколько минут» и подпись «мин.»; место -- от флажка (ui_mm_opt_mobile.script). -->
+		<edit_autosave x="0" y="0" width="36" height="23">
+			<texture>ui_linetext_e</texture>
+			<text x="3" font="letterica16" r="240" g="217" b="182"/>
+		</edit_autosave>
+		<cap_autosave_min x="0" y="0" width="40" height="23">
+			<text font="letterica16" vert_align="c" r="216" g="186" b="140">ui_mm_autosave_min</text>
+		</cap_autosave_min>
+		<!-- Переключатель модов: состояние и запрос доступа -- в ui_mm_opt_mobile.script. -->
+		<check_mods x="380" y="105" width="30" height="21">
+			<text font="letterica16" r="216" g="186" b="140">ui_mm_mods</text>
+		</check_mods>
+		<check_zm x="380" y="130" width="30" height="21">
+			<text font="letterica16" r="216" g="186" b="140">ui_mm_zone_master</text>
+		</check_zm>
+		<!-- «Заставка при запуске» (intro_enabled): состояние ставит ui_mm_opt_mobile.script (24.10). -->
+		<check_intro x="168" y="105" width="27" height="21" stretch="1">
+			<text font="letterica16" r="216" g="186" b="140">ui_mm_intro</text>
+		</check_intro>
+		<!-- Языки -- под «Сложностью»: всё, что ниже, скрипт сдвигает вниз
+		     (ui_mm_opt_mobile.script). Выбор действует после перезапуска. -->
+		<cap_text_lang x="20" y="47" width="170" height="21">
+			<text font="letterica16" r="216" g="186" b="140">ui_mm_text_lang</text>
+		</cap_text_lang>
+		<list_text_lang x="194" y="47" width="261" height="21">
+			<options_item entry="android_text_lang" group="mm_opt_gameplay"/>
+			<text_color>
+				<e r="216" g="186" b="140"/>
+			</text_color>
+			<list_font_s r="240" g="217" b="182"/>
+			<list_font r="216" g="186" b="140" font="letterica16"/>
+		</list_text_lang>
+		<cap_voice_lang x="20" y="72" width="170" height="21">
+			<text font="letterica16" r="216" g="186" b="140">ui_mm_voice_lang</text>
+		</cap_voice_lang>
+		<list_voice_lang x="194" y="72" width="261" height="21">
+			<options_item entry="android_voice_lang" group="mm_opt_gameplay"/>
+			<text_color>
+				<e r="216" g="186" b="140"/>
+			</text_color>
+			<list_font_s r="240" g="217" b="182"/>
+			<list_font r="216" g="186" b="140" font="letterica16"/>
+		</list_voice_lang>
+		<!-- «Обновления» -- Telegram-канал порта. Если во вкладке есть кнопки
+		     поля зрения («Повелитель Зоны»), встаёт на место крайней из них. -->
+		<btn_updates x="342" y="298" width="111" height="29">
+			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_updates</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_updates>
+		<btn_send_logs x="342" y="298" width="125" height="29">
+			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_send_logs</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_send_logs>
+		<!-- «Установить мод» -- под «Моды», видна при включённых модах (ui_mm_opt_mobile.script). -->
+		<btn_install_mod x="270" y="130" width="105" height="29">
+			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_install_mod</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_install_mod>
+		<btn_delete_mods x="381" y="130" width="105" height="29">
+			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_delete_mods</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_delete_mods>
+		<!-- Поле зрения (fov) -- ползунком под всеми флажками вкладки; посередине -- поле зрения игры по умолчанию
+		     (67.5), края 45 и 90 (решение пользователя 24.10). Место ставит ui_mm_opt_mobile.add_fov. -->
+		<cap_fov x="17" y="0" width="140" height="24">
+			<text font="letterica16" color="ui_6" align="l" vert_align="c">ui_mm_fov</text>
+		</cap_fov>
+		<track_fov x="162" y="4" width="130" height="16" step="0.5" min="45" max="90">
+			<options_item entry="fov" group="mm_opt_gameplay"/>
+		</track_fov>
+		<edit_fov x="298" y="1" width="56" height="23">
+			<texture>ui_linetext_e</texture>
+			<text x="3" font="letterica16" r="240" g="217" b="182"/>
+		</edit_fov>
+	</opt_gameplay_mobile>
+	<!-- То же для Тени Чернобыля: правой колонкой от штатных флажков вкладки «Игра». -->
+	<opt_gameplay_mobile_soc>
+		<!-- Скроллбар вкладки «Игра» (ui_mm_opt_mobile.make_scrollable): строки вкладки переезжают на страницу. -->
+		<gp_scroll x="0" y="0" width="466" height="285" right_ident="0" left_ident="0" top_indent="0"
+			bottom_indent="0" vert_interval="0" always_show_scroll="1"/>
+		<gp_page x="0" y="0" width="450" height="286"/>
+		<check_autosave x="262" y="80" width="200" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_autosave</text>
+		</check_autosave>
+		<!-- Автосохранение: поле «через сколько минут» и подпись «мин.»; место -- от флажка (ui_mm_opt_mobile.script). -->
+		<edit_autosave x="0" y="0" width="36" height="23">
+			<texture>ui_linetext_e</texture>
+			<text x="3" font="letterica16" r="240" g="217" b="182"/>
+		</edit_autosave>
+		<cap_autosave_min x="0" y="0" width="40" height="23">
+			<text font="letterica16" vert_align="c" r="215" g="195" b="170">ui_mm_autosave_min</text>
+		</cap_autosave_min>
+		<check_fps x="262" y="105" width="200" height="21">
+			<options_item entry="rs_fps" group="mm_opt_gameplay"/>
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_show_fps</text>
+		</check_fps>
+		<check_mods x="262" y="130" width="200" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_mods</text>
+		</check_mods>
+		<!-- Данные версии 1.0004 для модов под неё (soc_version_1004, со следующего запуска; 22.10). -->
+		<check_version_1004 x="262" y="185" width="200" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_version_1004</text>
+		</check_version_1004>
+		<check_intro x="262" y="210" width="200" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_intro</text>
+		</check_intro>
+		<check_zm x="20" y="205" width="200" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_zone_master</text>
+		</check_zm>
+		<!-- «НПС кидают гранаты» (g_npc_grenades; в ТЧ по умолчанию выключено, как в оригинале). -->
+		<check_npc_grenades x="262" y="235" width="200" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_npc_grenades</text>
+		</check_npc_grenades>
+
+		<!-- Языки -- как в ЧН: подпись слева, список справа, строки под «Сложностью» (28.10); со сдвигом остальной вкладки на 25, как в ЧН. -->
+		<cap_text_lang x="20" y="47" width="143" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_text_lang</text>
+		</cap_text_lang>
+		<list_text_lang x="194" y="47" width="261" height="21">
+			<options_item entry="android_text_lang" group="mm_opt_gameplay"/>
+			<text_color>
+				<e r="216" g="186" b="140"/>
+			</text_color>
+			<list_font_s r="240" g="217" b="182"/>
+			<list_font r="216" g="186" b="140" font="letterica16"/>
+		</list_text_lang>
+		<cap_voice_lang x="20" y="72" width="143" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_voice_lang</text>
+		</cap_voice_lang>
+		<list_voice_lang x="194" y="72" width="261" height="21">
+			<options_item entry="android_voice_lang" group="mm_opt_gameplay"/>
+			<text_color>
+				<e r="216" g="186" b="140"/>
+			</text_color>
+			<list_font_s r="240" g="217" b="182"/>
+			<list_font r="216" g="186" b="140" font="letterica16"/>
+		</list_voice_lang>
+		<btn_updates x="342" y="290" width="111" height="29">
+			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_updates</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_updates>
+		<btn_send_logs x="342" y="290" width="125" height="29">
+			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_send_logs</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_send_logs>
+		<!-- «Установить мод» -- под «Моды», видна при включённых модах (ui_mm_opt_mobile.script). -->
+		<btn_install_mod x="262" y="155" width="80" height="29">
+			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_install_mod</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_install_mod>
+		<btn_delete_mods x="348" y="155" width="80" height="29">
+			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_delete_mods</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_delete_mods>
+		<!-- Поле зрения (fov) -- ползунком под всеми флажками вкладки; посередине -- поле зрения игры по умолчанию
+		     (67.5), края 45 и 90 (решение пользователя 24.10). Место ставит ui_mm_opt_mobile.add_fov. -->
+		<cap_fov x="20" y="0" width="170" height="24">
+			<text font="letterica16" r="215" g="195" b="170" align="l" vert_align="c">ui_mm_fov</text>
+		</cap_fov>
+		<track_fov x="194" y="4" width="200" height="16" step="0.5" min="45" max="90">
+			<options_item entry="fov" group="mm_opt_gameplay"/>
+		</track_fov>
+		<edit_fov x="400" y="1" width="56" height="23">
+			<texture>ui_linetext_e</texture>
+			<text x="3" font="letterica16" r="240" g="217" b="182"/>
+		</edit_fov>
+	</opt_gameplay_mobile_soc>
+	<!-- Главное меню и пауза: «Повелитель Зоны» справа снизу (если мод установлен). -->
+	<main_menu_mobile>
+		<btn_god x="830" y="700" width="170" height="40">
+			<text font="graffiti19" align="c">ui_mm_god</text>
+			<texture>ui_button_main02</texture>
+			<text_color>
+				<e r="227" g="199" b="178"/> <t r="180" g="153" b="155"/> <d r="106" g="95" b="91"/> <h r="0" g="0" b="0"/>
+			</text_color>
+		</btn_god>
+		<!-- Тень Чернобыля: та же кнопка, по центру под пунктами меню (shniaga_wnd x=590 + buttons_region
+		     110, ширина 164 -- центр 782), ниже рамки; белый текст шрифтом пунктов (graffiti22). -->
+		<btn_god_soc x="842" y="702" width="170" height="40">
+			<text font="graffiti22" align="c" y="3">ui_mm_god</text>
+			<texture>ui_button_main02</texture>
+			<text_color>
+				<e r="255" g="255" b="255"/> <t r="200" g="200" b="200"/> <d r="106" g="95" b="91"/> <h r="255" g="255" b="255"/>
+			</text_color>
+		</btn_god_soc>
+		<!-- Faction Commander -- слева от «Повелителя Зоны»; без него -- на
+		     месте его кнопки (mobile_adapt.script). -->
+		<btn_fc x="650" y="700" width="170" height="40">
+			<text font="graffiti19" align="c">ui_mm_fc</text>
+			<texture>ui_button_main02</texture>
+			<text_color>
+				<e r="227" g="199" b="178"/> <t r="180" g="153" b="155"/> <d r="106" g="95" b="91"/> <h r="0" g="0" b="0"/>
+			</text_color>
+		</btn_fc>
+	</main_menu_mobile>
+	<!-- Опции > Видео: строки под ползунками, ставит ui_mm_opt_mobile.add_video_rows (21.10). -->
+	<video_mobile>
+		<cap_render_scale x="20" y="-4" width="170" height="32" complex_mode="1">
+			<text r="216" g="186" b="140" font="letterica16" align="l" vert_align="c">ui_mm_render_scale</text>
+		</cap_render_scale>
+		<track_render_scale x="194" y="0" width="200" height="16" step="1" is_integer="1">
+			<options_item entry="vid_render_scale" group="mm_opt_video" depend="vid"/>
+		</track_render_scale>
+		<edit_render_scale x="400" y="0" width="56" height="23">
+			<texture>ui_linetext_e</texture>
+			<text x="3" font="letterica16" r="240" g="217" b="182"/>
+		</edit_render_scale>
+		<cap_fps_cap x="20" y="0" width="170" height="24">
+			<text r="216" g="186" b="140" font="letterica16" align="l" vert_align="c">ui_mm_fps_cap</text>
+		</cap_fps_cap>
+		<check_fps_cap x="194" y="0" width="30" height="21" stretch="1">
+		</check_fps_cap>
+		<edit_fps_cap x="234" y="0" width="60" height="23">
+			<texture>ui_linetext_e</texture>
+			<text x="3" font="letterica16" r="240" g="217" b="182"/>
+		</edit_fps_cap>
+		<cap_custom_res x="15" y="0" width="112" height="24">
+			<text r="170" g="170" b="170" font="letterica16" align="r" vert_align="c" complex_mode="1">ui_mm_vid_custom_wh</text>
+		</cap_custom_res>
+		<edit_custom_w x="175" y="0" width="84" height="22">
+			<texture>ui_inGame2_edit_box_1</texture>
+			<text x="3" r="170" g="170" b="170" font="letterica16" vert_align="c"/>
+		</edit_custom_w>
+		<edit_custom_h x="300" y="0" width="84" height="22">
+			<texture>ui_inGame2_edit_box_1</texture>
+			<text x="3" r="170" g="170" b="170" font="letterica16" vert_align="c"/>
+		</edit_custom_h>
+	</video_mobile>
+	<!-- Опции > Видео > Расширенные: строки в конце прокрутки, ставит ui_mm_opt_mobile.add_video_adv_rows (24.10).
+	     Внутри строки вкладки (templ_item), места -- как у «Тени солнца»; цвет подписи -- от подписей вкладки. -->
+	<video_adv_mobile>
+		<cap_grass x="20" y="0" width="143" height="21">
+			<text font="letterica16" r="216" g="186" b="140">ui_mm_grass_shadow</text>
+		</cap_grass>
+		<check_grass x="194" y="0" width="30" height="21">
+			<options_item entry="r__grass_shadow" group="mm_opt_video_adv"/>
+		</check_grass>
+		<cap_fog x="20" y="0" width="143" height="21">
+			<text font="letterica16" r="216" g="186" b="140">ui_mm_fog</text>
+		</cap_fog>
+		<check_fog x="194" y="0" width="30" height="21">
+			<options_item entry="r__fog" group="mm_opt_video_adv"/>
+		</check_fog>
+	</video_adv_mobile>
+</w>

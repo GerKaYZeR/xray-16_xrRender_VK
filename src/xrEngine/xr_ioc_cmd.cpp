@@ -1695,7 +1695,7 @@ void CCC_Register()
         //   а не в user.ltx, потому что файлы модов подключаются раньше, чем
         //   читается user.ltx. Действует со следующего запуска.
         // mods_access -- есть ли у приложения доступ к общей памяти (папка
-        //   «STALKER Call of Pripyat»); mods_access_update его перепроверяет.
+        //   STALKER/<игра>); mods_access_update его перепроверяет.
         // mods_request_access -- открыть запрос доступа (Android сам решает,
         //   окно это или экран настроек).
         class CCC_ModsEnabled final : public CCC_Integer

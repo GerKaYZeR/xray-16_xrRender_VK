@@ -1,0 +1,625 @@
+-- Редактор раскладки экранных кнопок.
+-- Открывается из Опции > Управление > Мобильное управление > Сенсорное управление.
+--
+-- Кнопки рисует и двигает сам движок (xr_input_touch.cpp), пока стоит
+-- touch_edit 1: касание кнопки выбирает её, перетаскивание двигает; касание
+-- джойстика выбирает его (размер и прозрачность). Здесь -- только панель
+-- сверху: ползунки, «джойстик только при нажатии», сброс (с вопросом),
+-- сохранение, выход, «Добавить кнопки» (меню рисует движок) и «Удалить»
+-- (только добавленные игроком). Ползунки связаны с консольными переменными
+-- touch_sel_size, touch_sel_alpha и touch_alpha и применяются сразу.
+-- В файл (touch_layout.ltx) раскладка попадает только по «Сохранить»; выход
+-- с несохранёнными изменениями спрашивает подтверждение и возвращает
+-- сохранённую раскладку.
+
+class "touch_editor" (CUIScriptWnd)
+
+function touch_editor:__init() super()
+	self.selected = -2
+	self:InitControls()
+	self:InitCallBacks()
+	get_console():execute("touch_edit 1")
+end
+
+function touch_editor:__finalize()
+end
+
+function touch_editor:InitControls()
+	self:SetWndRect(Frect():set(0, 0, 1024, 768))
+	self:Enable(true)
+
+	local real_xml = CScriptXmlInit()
+	real_xml:ParseFile("ui_mm_opt_touch.xml")
+	-- «Скрыть» (22.10): всё, что создано на окне редактора, кроме фона, едет вместе с панелью.
+	self.slide = {}
+	local xml = {}
+	for _, m in ipairs({ "InitStatic", "InitTrackBar", "InitCheck", "InitComboBox", "Init3tButton", "InitEditBox" }) do
+		xml[m] = function(_, path, parent)
+			local w = real_xml[m](real_xml, path, parent)
+			if parent == self and path ~= "touch_editor:background" and path ~= "touch_editor:background_soc" then
+				table.insert(self.slide, w)
+			end
+			return w
+		end
+	end
+
+	-- Поверх загруженной игры фоном служит сам кадр игры (его рисует движок,
+	-- пока открыт редактор); картинка -- только в главном меню без уровня.
+	self.background = xml:InitStatic((is_shadow_of_chernobyl ~= nil and is_shadow_of_chernobyl()) and "touch_editor:background_soc" or "touch_editor:background", self)
+	if is_shadow_of_chernobyl ~= nil and is_shadow_of_chernobyl() then
+		self.panel = xml:InitStatic("touch_editor:panel_soc", self) -- окно сообщения из меню (ui_frame_error)
+	else
+		self.panel = xml:InitStatic("touch_editor:panel", self)
+	end
+	xml:InitStatic("touch_editor:caption", self)
+	self.hint = xml:InitStatic("touch_editor:hint", self)
+
+	xml:InitStatic("touch_editor:cap_size", self)
+	self.track_size = xml:InitTrackBar("touch_editor:track_size", self)
+	xml:InitStatic("touch_editor:cap_alpha", self)
+	self.track_alpha = xml:InitTrackBar("touch_editor:track_alpha", self)
+	xml:InitStatic("touch_editor:cap_alpha_all", self)
+	self.track_alpha_all = xml:InitTrackBar("touch_editor:track_alpha_all", self)
+	-- Числа справа от ползунков (ui_touch_numbox.script).
+	self.numboxes = {
+		ui_touch_numbox.add(self, xml, "touch_editor:edit_size", self.track_size, "touch_sel_size", 0.5, 5.0, 2),
+		ui_touch_numbox.add(self, xml, "touch_editor:edit_alpha", self.track_alpha, "touch_sel_alpha", 0.0, 1.0, 2),
+		ui_touch_numbox.add(self, xml, "touch_editor:edit_alpha_all", self.track_alpha_all, "touch_alpha", 0.0, 1.0, 2),
+	}
+
+	-- Галочка «джойстик только при нажатии» видна, только пока выбран джойстик.
+	-- Значение читаем и пишем сами: CCC_Integer к галочке через options_item
+	-- не привязывается (она ждёт булеву переменную).
+	-- Настройки выбранной кнопки (показывается нужная): «Прицеливание» -- две
+	-- фиксации, «Огонь» -- автоогонь, джойстик -- «только при нажатии».
+	self.check_aim = xml:InitCheck("touch_editor:check_aim_latch", self)
+	self.cap_aim = xml:InitStatic("touch_editor:cap_aim_latch", self)
+	self.check_throw = xml:InitCheck("touch_editor:check_throw_latch", self)
+	self.cap_throw = xml:InitStatic("touch_editor:cap_throw_latch", self)
+	self.check_fire = xml:InitCheck("touch_editor:check_fire_auto", self)
+	self.cap_fire = xml:InitStatic("touch_editor:cap_fire_auto", self)
+	self.check_stick = xml:InitCheck("touch_editor:check_stick", self)
+	self:Register(self.check_aim, "check_aim_latch")
+	self:Register(self.check_throw, "check_throw_latch")
+	self:Register(self.check_fire, "check_fire_auto")
+	self:Register(self.check_stick, "check_stick")
+	self.cap_stick = xml:InitStatic("touch_editor:cap_stick", self)
+	-- Настройки кнопок (14.10): автобег у джойстика, «Отображать всегда» у «Использовать», фиксация наклона.
+	self.check_stick_autorun = xml:InitCheck("touch_editor:check_stick_autorun", self)
+	self.cap_stick_autorun = xml:InitStatic("touch_editor:cap_stick_autorun", self)
+	self.check_use_always = xml:InitCheck("touch_editor:check_use_always", self)
+	self.cap_use_always = xml:InitStatic("touch_editor:cap_use_always", self)
+	self.check_lean_latch = xml:InitCheck("touch_editor:check_lean_latch", self)
+	self.cap_lean_latch = xml:InitStatic("touch_editor:cap_lean_latch", self)
+	self.check_crouch_hold = xml:InitCheck("touch_editor:check_crouch_hold", self)
+	self.cap_crouch_hold = xml:InitStatic("touch_editor:cap_crouch_hold", self)
+	self.check_aim_nolook = xml:InitCheck("touch_editor:check_aim_nolook", self)
+	self.cap_aim_nolook = xml:InitStatic("touch_editor:cap_aim_nolook", self)
+	self:Register(self.check_aim_nolook, "check_aim_nolook")
+	self.check_fire_nolook = xml:InitCheck("touch_editor:check_fire_nolook", self)
+	self.cap_fire_nolook = xml:InitStatic("touch_editor:cap_fire_nolook", self)
+	self:Register(self.check_fire_nolook, "check_fire_nolook")
+	self:Register(self.check_crouch_hold, "check_crouch_hold")
+	self:Register(self.check_stick_autorun, "check_stick_autorun")
+	self:Register(self.check_use_always, "check_use_always")
+	self:Register(self.check_lean_latch, "check_lean_latch")
+
+	-- «Своя клавиша»: список всех клавиш клавиатуры, виден, пока выбрана такая
+	-- кнопка. Клавиша уходит движку в touch_sel_key (скан-код).
+	self.cap_key = xml:InitStatic("touch_editor:cap_key", self)
+	self.list_key = xml:InitComboBox("touch_editor:list_key", self)
+	self:Register(self.list_key, "list_key")
+	self.key_index = {}
+	for i = 0, key_pick_count() - 1 do
+		local dik = key_pick_dik(i)
+		self.list_key:AddItem(key_pick_name(i), dik)
+		self.key_index[dik] = i
+	end
+	self.cap_key:Show(false)
+	self.list_key:Show(false)
+	-- «Показывать в главном меню» -- у «своей клавиши»; «Показывать в интерфейсе» -- у «Паузы» и «Выхода».
+	self.check_key_menu = xml:InitCheck("touch_editor:check_key_menu", self)
+	self.cap_key_menu = xml:InitStatic("touch_editor:cap_key_menu", self)
+	self.check_show_ui = xml:InitCheck("touch_editor:check_show_ui", self)
+	self.cap_show_ui = xml:InitStatic("touch_editor:cap_show_ui", self)
+	self:Register(self.check_key_menu, "check_key_menu")
+	self:Register(self.check_show_ui, "check_show_ui")
+	self.check_key_menu:Show(false)
+	self.cap_key_menu:Show(false)
+	self.check_show_ui:Show(false)
+	self.cap_show_ui:Show(false)
+
+	self.btn_reset = xml:Init3tButton("touch_editor:btn_reset", self)
+	self:Register(self.btn_reset, "btn_reset")
+	self.btn_save = xml:Init3tButton("touch_editor:btn_save", self)
+	self:Register(self.btn_save, "btn_save")
+	self.btn_done = xml:Init3tButton("touch_editor:btn_done", self)
+	self:Register(self.btn_done, "btn_done")
+	self.btn_add = xml:Init3tButton("touch_editor:btn_add", self)
+	self:Register(self.btn_add, "btn_add")
+	self.btn_delete = xml:Init3tButton("touch_editor:btn_delete", self)
+	self:Register(self.btn_delete, "btn_delete")
+
+	-- Файл раскладки: сохранить в любое место / загрузить (в том числе из другой части игры).
+	self.btn_file_save = xml:Init3tButton("touch_editor:btn_file_save", self)
+	self:Register(self.btn_file_save, "btn_file_save")
+	self.btn_file_load = xml:Init3tButton("touch_editor:btn_file_load", self)
+	self:Register(self.btn_file_load, "btn_file_load")
+	self.btn_hide = xml:Init3tButton("touch_editor:btn_hide", self)
+	self:Register(self.btn_hide, "btn_hide")
+	self.slide_off = 0 -- на сколько панель сейчас поднята (0 -- на месте)
+	self.slide_target = 0
+	-- Не ниже 154: второй ряд (через 22) не должен заходить на кнопки «Сбросить» (у ЗП они на 206).
+	self.key_row_y = math.min(self.cap_key:GetWndPos().y, 154)
+
+	self.message_box = CUIMessageBoxEx()
+	self:Register(self.message_box, "message_box")
+
+	self.background:Show(not level.present())
+	self:SendPanelRect()
+	self:LayoutToggles()
+	self:RefreshSelection(true)
+end
+
+-- Касание пустого места снимает выделение (это решает движок), а касание
+-- панели -- нет: движку нужно знать, где она.
+function touch_editor:SendPanelRect()
+	local pos = self.panel:GetWndPos()
+	local bottom = pos.y + self.panel:GetHeight()
+	if self.btn_hide then
+		bottom = math.max(bottom, self.btn_hide:GetWndPos().y + self.btn_hide:GetHeight())
+	end
+	local top = math.max(pos.y, 0)
+	get_console():execute(string.format("touch_edit_panel %d %d %d %d", pos.x, top,
+		self.panel:GetWidth(), math.max(bottom - top, 1)))
+end
+
+-- Сдвиг панели (y < 0 -- вверх): всё запомненное двигается на разницу.
+function touch_editor:SetSlide(off)
+	local d = off - self.slide_off
+	if d == 0 then
+		return
+	end
+	self.slide_off = off
+	for _, w in ipairs(self.slide) do
+		local p = w:GetWndPos()
+		w:SetWndPos(vector2():set(p.x, p.y + d))
+	end
+	self:SendPanelRect()
+end
+
+function touch_editor:OnBtnHide()
+	-- Поднимается так, что кнопка встаёт к верхнему краю экрана.
+	local hidden = self.slide_target ~= 0
+	self.slide_target = hidden and 0 or -self.btn_hide:GetWndPos().y + self.slide_off
+	self.slide_from = self.slide_off
+	self.slide_start = time_global_async()
+end
+
+function touch_editor:UpdateSlide()
+	if self.slide_start == nil then
+		return
+	end
+	local t = math.min((time_global_async() - self.slide_start) / 250, 1)
+	local e = t * t * (3 - 2 * t) -- плавно в начале и в конце
+	self:SetSlide(math.floor(self.slide_from + (self.slide_target - self.slide_from) * e + 0.5))
+	if t >= 1 then
+		self.slide_start = nil
+		self.btn_hide:TextControl():SetText(self.slide_target ~= 0 and "v" or "^")
+	end
+end
+
+function touch_editor:InitCallBacks()
+	self:AddCallback("btn_hide", ui_events.BUTTON_CLICKED, self.OnBtnHide, self)
+	ui_touch_numbox.hook(self, self.numboxes[1], "edit_size")
+	ui_touch_numbox.hook(self, self.numboxes[2], "edit_alpha")
+	ui_touch_numbox.hook(self, self.numboxes[3], "edit_alpha_all")
+	self:AddCallback("btn_done", ui_events.BUTTON_CLICKED, self.OnBtnDone, self)
+	self:AddCallback("btn_file_save", ui_events.BUTTON_CLICKED, function() get_console():execute("touch_layout_export") end, self)
+	self:AddCallback("btn_file_load", ui_events.BUTTON_CLICKED, function() get_console():execute("touch_layout_import") end, self)
+	self:AddCallback("btn_save", ui_events.BUTTON_CLICKED, self.OnBtnSave, self)
+	self:AddCallback("btn_reset", ui_events.BUTTON_CLICKED, self.OnBtnReset, self)
+	self:AddCallback("btn_add", ui_events.BUTTON_CLICKED, self.OnBtnAdd, self)
+	self:AddCallback("btn_delete", ui_events.BUTTON_CLICKED, self.OnBtnDelete, self)
+	self:AddCallback("list_key", ui_events.LIST_ITEM_SELECT, self.OnKeySelected, self)
+	self:AddCallback("check_aim_latch", ui_events.CHECK_BUTTON_SET, self.OnAimChecks, self)
+	self:AddCallback("check_aim_latch", ui_events.CHECK_BUTTON_RESET, self.OnAimChecks, self)
+	self:AddCallback("check_throw_latch", ui_events.CHECK_BUTTON_SET, self.OnAimChecks, self)
+	self:AddCallback("check_throw_latch", ui_events.CHECK_BUTTON_RESET, self.OnAimChecks, self)
+	self:AddCallback("check_fire_auto", ui_events.CHECK_BUTTON_SET, self.OnFireCheck, self)
+	self:AddCallback("check_fire_auto", ui_events.CHECK_BUTTON_RESET, self.OnFireCheck, self)
+	self:AddCallback("check_stick", ui_events.CHECK_BUTTON_SET, self.OnStickCheck, self)
+	self:AddCallback("check_stick", ui_events.CHECK_BUTTON_RESET, self.OnStickCheck, self)
+	for _, c in ipairs({ { "check_stick_autorun", "touch_stick_autorun" }, { "check_use_always", "touch_use_always" },
+		{ "check_lean_latch", "touch_lean_latch" }, { "check_crouch_hold", "touch_crouch_hold" },
+		{ "check_fire_nolook", "touch_fire_nolook" }, { "check_aim_nolook", "touch_aim_nolook" } }) do
+		local name, cmd = c[1], c[2]
+		self:AddCallback(name, ui_events.CHECK_BUTTON_SET, function() get_console():execute(cmd .. " 1") end, self)
+		self:AddCallback(name, ui_events.CHECK_BUTTON_RESET, function() get_console():execute(cmd .. " 0") end, self)
+	end
+	self:AddCallback("check_key_menu", ui_events.CHECK_BUTTON_SET, self.OnKeyMenuCheck, self)
+	self:AddCallback("check_key_menu", ui_events.CHECK_BUTTON_RESET, self.OnKeyMenuCheck, self)
+	self:AddCallback("check_show_ui", ui_events.CHECK_BUTTON_SET, self.OnShowUiCheck, self)
+	self:AddCallback("check_show_ui", ui_events.CHECK_BUTTON_RESET, self.OnShowUiCheck, self)
+	self:AddCallback("message_box", ui_events.MESSAGE_BOX_YES_CLICKED, self.OnMsgYes, self)
+	self:AddCallback("message_box", ui_events.MESSAGE_BOX_NO_CLICKED, self.OnKeepEditing, self)
+end
+
+-- Выбрали другую кнопку -- ползунки показывают уже её значения.
+function touch_editor:RefreshSelection(force)
+	local sel = get_console():get_integer("touch_sel_index")
+	if not force and sel == self.selected then
+		return
+	end
+	self.selected = sel
+	local has = sel >= 0
+	self.track_size:Enable(has)
+	self.track_alpha:Enable(has)
+	-- Поля с числами -- как ползунки: без выбранной кнопки не вводятся.
+	self.numboxes[1].edit:Enable(has)
+	self.numboxes[2].edit:Enable(has)
+	if has then
+		self.track_size:SetCurrentValue()
+		self.track_alpha:SetCurrentValue()
+	end
+	if not self.saved_shown then
+		if sel == 1000 then
+			self.hint:TextControl():SetTextST("ui_touch_editor_hint_stick")
+		else
+			self.hint:TextControl():SetTextST(has and "ui_touch_editor_hint_selected" or "ui_touch_editor_hint")
+		end
+	end
+	self.track_alpha_all:SetCurrentValue()
+	local stick = sel == 1000
+	self.check_stick:Show(stick)
+	self.cap_stick:Show(stick)
+	self.check_stick:SetCheck(get_console():get_integer("touch_stick_on_touch") == 1)
+	self.check_stick_autorun:Show(stick)
+	self.cap_stick_autorun:Show(stick)
+	self.check_stick_autorun:SetCheck(get_console():get_integer("touch_stick_autorun") == 1)
+	-- «Прицеливание» -- фиксация прицела и замаха; «Огонь» -- автоогонь.
+	local kind = get_console():get_integer("touch_sel_kind")
+	local aim = has and kind == 1
+	local fire = has and kind == 2
+	local use = has and kind == 3
+	local lean = has and kind == 4
+	self.check_use_always:Show(use)
+	self.cap_use_always:Show(use)
+	self.check_lean_latch:Show(lean)
+	self.cap_lean_latch:Show(lean)
+	local crouch = has and kind == 5
+	self.check_crouch_hold:Show(crouch)
+	self.cap_crouch_hold:Show(crouch)
+	if crouch then
+		self.check_crouch_hold:SetCheck(get_console():get_integer("touch_crouch_hold") == 1)
+	end
+	if use then
+		self.check_use_always:SetCheck(get_console():get_integer("touch_use_always") == 1)
+	end
+	if lean then
+		self.check_lean_latch:SetCheck(get_console():get_integer("touch_lean_latch") == 1)
+	end
+	self.check_aim:Show(aim)
+	self.cap_aim:Show(aim)
+	self.check_throw:Show(aim)
+	self.cap_throw:Show(aim)
+	self.check_fire:Show(fire)
+	self.cap_fire:Show(fire)
+	if aim then
+		self.check_aim:SetCheck(get_console():get_integer("touch_aim_latch") == 1)
+		self.check_throw:SetCheck(get_console():get_integer("touch_throw_latch") == 1)
+		self.check_aim_nolook:SetCheck(get_console():get_integer("touch_aim_nolook") == 1)
+	end
+	self.check_aim_nolook:Show(aim)
+	self.cap_aim_nolook:Show(aim)
+	self.check_fire_nolook:Show(fire)
+	self.cap_fire_nolook:Show(fire)
+	if fire then
+		self.check_fire:SetCheck(get_console():get_integer("touch_fire_auto") == 1)
+		self.check_fire_nolook:SetCheck(get_console():get_integer("touch_fire_nolook") == 1)
+	end
+	self:RefreshKey(true)
+	-- «Пауза», «Выход» и «своя клавиша»: «Показывать в интерфейсе».
+	local ui_btn = has and get_console():get_integer("touch_sel_ui_btn") == 1
+	self.check_show_ui:Show(ui_btn)
+	self.cap_show_ui:Show(ui_btn)
+	if ui_btn then
+		self.check_show_ui:SetCheck(get_console():get_integer("touch_sel_ui") == 1)
+		if get_console():get_integer("touch_sel_custom") ~= 1 then
+			self:LayoutRow({ { check = self.check_show_ui, cap = self.cap_show_ui } }, 162)
+		end
+	end
+	self:LayoutKeyRows()
+end
+
+local PANEL_CENTER = 512
+local CHECK_W, CHECK_GAP, PAIR_GAP = 30, 4, 22
+
+-- «Своя клавиша» (22.10): подпись и список клавиш -- строкой по центру, список вровень с подписью (в ТЧ и ЧН он
+-- стоял на 11 ниже); строкой ниже рядом «Показывать в главном меню» и справа от неё «Показывать в интерфейсе».
+-- В одну строку все три на панель не входят.
+function touch_editor:LayoutKeyRows()
+	if get_console():get_integer("touch_sel_custom") ~= 1 then
+		return
+	end
+	local y = self.key_row_y + self.slide_off
+	local cw = self.cap_key:TextWidth() + 6
+	local lw = self.list_key:GetWidth()
+	local x = PANEL_CENTER - (cw + 6 + lw) / 2
+	self.cap_key:SetWndPos(vector2():set(x, y))
+	self.cap_key:SetWndSize(vector2():set(cw, 24))
+	self.list_key:SetWndPos(vector2():set(x + cw + 6, y + 1))
+	local row = { { check = self.check_key_menu, cap = self.cap_key_menu } }
+	if self.check_show_ui:IsShown() then
+		table.insert(row, { check = self.check_show_ui, cap = self.cap_show_ui })
+	end
+	self:LayoutRow(row, self.key_row_y + 22)
+end
+
+-- Выбранная кнопка -- «своя клавиша»: список показывает её клавишу.
+function touch_editor:RefreshKey(force)
+	local custom = get_console():get_integer("touch_sel_custom") == 1
+	local key = get_console():get_integer("touch_sel_key")
+	if not force and custom == self.key_custom and key == self.key_shown then
+		return
+	end
+	self.key_custom = custom
+	self.key_shown = key
+	self.cap_key:Show(custom)
+	self.list_key:Show(custom)
+	self.check_key_menu:Show(custom)
+	self.cap_key_menu:Show(custom)
+	if custom then
+		self.check_key_menu:SetCheck(get_console():get_integer("touch_sel_menu") == 1)
+	end
+	if not custom then
+		return
+	end
+	local index = self.key_index[key]
+	if index ~= nil then
+		self.list_key:SetCurrentID(index)
+	else
+		self.list_key:SetText("...")
+	end
+end
+
+function touch_editor:OnKeySelected()
+	local key = self.list_key:CurrentID()
+	if key ~= nil and key >= 0 then
+		self.key_shown = key
+		get_console():execute("touch_sel_key " .. key)
+	end
+end
+
+-- Ряд «галочка + подпись» (или несколько таких пар) по центру панели:
+-- ширину подписи спрашиваем у текста, поэтому на любом языке строка стоит
+-- посередине (панель 252..772, центр 512).
+
+function touch_editor:LayoutRow(pairs_list, y)
+	local total = 0
+	local widths = {}
+	for i, p in ipairs(pairs_list) do
+		local tw = p.cap:TextWidth() + 6
+		widths[i] = tw
+		total = total + CHECK_W + CHECK_GAP + tw
+	end
+	total = total + PAIR_GAP * (#pairs_list - 1)
+	local x = PANEL_CENTER - total / 2
+	for i, p in ipairs(pairs_list) do
+		p.check:SetWndPos(vector2():set(x, y + (self.slide_off or 0) + 2))
+		x = x + CHECK_W + CHECK_GAP
+		p.cap:SetWndPos(vector2():set(x, y + (self.slide_off or 0)))
+		p.cap:SetWndSize(vector2():set(widths[i], 24))
+		x = x + widths[i] + PAIR_GAP
+	end
+end
+
+function touch_editor:LayoutToggles()
+	self:LayoutRow({ { check = self.check_show_ui, cap = self.cap_show_ui } }, 162)
+	self:LayoutRow({
+		{ check = self.check_stick, cap = self.cap_stick },
+		{ check = self.check_stick_autorun, cap = self.cap_stick_autorun },
+	}, 162)
+	self:LayoutRow({ { check = self.check_use_always, cap = self.cap_use_always } }, 162)
+	self:LayoutRow({ { check = self.check_lean_latch, cap = self.cap_lean_latch } }, 162)
+	self:LayoutRow({ { check = self.check_crouch_hold, cap = self.cap_crouch_hold } }, 162)
+	-- «Огонь» -- две строки: автоогонь и «Не двигать камеру при нажатии».
+	self:LayoutRow({ { check = self.check_fire, cap = self.cap_fire } }, 150)
+	self:LayoutRow({ { check = self.check_fire_nolook, cap = self.cap_fire_nolook } }, 173)
+	self:LayoutRow({
+		{ check = self.check_aim, cap = self.cap_aim },
+		{ check = self.check_throw, cap = self.cap_throw },
+	}, 162)
+	self:LayoutRow({ { check = self.check_aim_nolook, cap = self.cap_aim_nolook } }, 185)
+end
+
+function touch_editor:OnAimChecks()
+	get_console():execute("touch_aim_latch " .. (self.check_aim:GetCheck() and "1" or "0"))
+	get_console():execute("touch_throw_latch " .. (self.check_throw:GetCheck() and "1" or "0"))
+end
+
+function touch_editor:OnFireCheck()
+	get_console():execute("touch_fire_auto " .. (self.check_fire:GetCheck() and "1" or "0"))
+end
+
+function touch_editor:OnKeyMenuCheck()
+	get_console():execute("touch_sel_menu " .. (self.check_key_menu:GetCheck() and "1" or "0"))
+end
+
+function touch_editor:OnShowUiCheck()
+	get_console():execute("touch_sel_ui " .. (self.check_show_ui:GetCheck() and "1" or "0"))
+end
+
+function touch_editor:OnStickCheck()
+	get_console():execute("touch_stick_on_touch " .. (self.check_stick:GetCheck() and "1" or "0"))
+end
+
+function touch_editor:Update()
+	CUIScriptWnd.Update(self)
+	self:UpdateSlide()
+	for _, b in ipairs(self.numboxes) do
+		b.sync()
+	end
+	-- Поверх загруженной игры окно главного меню под редактором прячем: фоном
+	-- служит кадр игры. Меню снова показывает само, когда до него дойдут.
+	if level.present() and self.owner and self.owner.owner and self.owner.owner:IsShown() then
+		self.owner.owner:Show(false)
+	end
+	-- Пока окно на экране, редактор включён: окно создаётся один раз, а
+	-- показывают его много раз. На время вопроса о выходе кнопки не
+	-- перехватывают касания -- иначе палец на «Да» мог бы сдвинуть кнопку.
+	if not self.closing and not self.asking and get_console():get_integer("touch_edit") == 0 then
+		get_console():execute("touch_edit 1")
+	end
+	-- «Раскладка сохранена» -- пять секунд, потом прежняя подсказка.
+	-- Часы -- настоящие: игра под меню стоит на паузе.
+	if self.saved_shown and time_global_async() - self.saved_at > 5000 then
+		self.saved_shown = false
+		self:RefreshSelection(true)
+	end
+	-- Пока открыт список клавиш, кнопки под ним не отвечают: палец, которым
+	-- листают список, отпускают где придётся -- хоть над «Удалить».
+	-- Открытый список выше закрытого (высота окна растёт на список).
+	local list_open = self.list_key:IsShown() and self.list_key:GetHeight() > 30
+	self.buttons_locked = list_open
+	self.btn_reset:Enable(not list_open)
+	self.btn_done:Enable(not list_open)
+	self.btn_add:Enable(not list_open)
+	self.btn_file_save:Enable(not list_open)
+	self.btn_file_load:Enable(not list_open)
+	-- «Сохранить» -- только когда есть что сохранять.
+	self.btn_save:Enable(not list_open and get_console():get_integer("touch_dirty") == 1)
+	self:RefreshSelection(false)
+	self:RefreshKey(false)
+	-- «Удалить» -- для любой выбранной кнопки (движок: touch_sel_added).
+	self.btn_delete:Enable(not list_open and get_console():get_integer("touch_sel_added") == 1)
+	-- Размер меняют и щипком двумя пальцами -- ползунок идёт следом.
+	local size = get_console():get_float("touch_sel_size")
+	if self.last_size ~= size then
+		self.last_size = size
+		if self.selected >= 0 then
+			self.track_size:SetCurrentValue()
+		end
+	end
+	-- То же для фиксаций прицела и замаха и автоогня.
+	local function sync(check, var)
+		local v = get_console():get_integer(var) == 1
+		if check:GetCheck() ~= v then
+			check:SetCheck(v)
+		end
+	end
+	sync(self.check_aim, "touch_aim_latch")
+	sync(self.check_throw, "touch_throw_latch")
+	sync(self.check_fire, "touch_fire_auto")
+	sync(self.check_fire_nolook, "touch_fire_nolook")
+	sync(self.check_aim_nolook, "touch_aim_nolook")
+	if self.check_key_menu:IsShown() then
+		sync(self.check_key_menu, "touch_sel_menu")
+	end
+	if self.check_show_ui:IsShown() then
+		sync(self.check_show_ui, "touch_sel_ui")
+	end
+	-- Сброс и отмена правок меняют флаг джойстика в обход галочки.
+	local on_touch = get_console():get_integer("touch_stick_on_touch") == 1
+	if self.check_stick:GetCheck() ~= on_touch then
+		self.check_stick:SetCheck(on_touch)
+	end
+end
+
+function touch_editor:Reopen()
+	self.slide_start = nil
+	self.slide_target = 0
+	self:SetSlide(0)
+	self.btn_hide:TextControl():SetText("^")
+	self.background:Show(not level.present())
+	self:SendPanelRect()
+	self.closing = false
+	self.asking = false
+	self.saved_shown = false
+end
+
+function touch_editor:OnBtnReset()
+	self:Ask("reset", "ui_touch_editor_reset_ask")
+end
+
+function touch_editor:OnBtnAdd()
+	-- Меню рисует и обслуживает игра: касание значка добавляет кнопку в
+	-- середину экрана, касание мимо меню закрывает его.
+	get_console():execute("touch_add_menu 1")
+end
+
+function touch_editor:OnBtnDelete()
+	get_console():execute("touch_delete")
+	self:RefreshSelection(true)
+end
+
+-- Вопрос «Да/Нет». На время вопроса кнопки не перехватывают касания.
+function touch_editor:Ask(what, text_id)
+	self.asking = what
+	get_console():execute("touch_edit 0")
+	-- В message_box.xml Тени Чернобыля нет message_box_yes_no (пустое окно перехватывало все касания).
+	self.message_box:InitMessageBox((is_shadow_of_chernobyl ~= nil and is_shadow_of_chernobyl()) and "message_box_delete_file_name" or "message_box_yes_no")
+	self.message_box:SetText(game.translate_string(text_id))
+	self:GetHolder():start_stop_menu(self.message_box, true)
+end
+
+function touch_editor:OnMsgYes()
+	local what = self.asking
+	self.asking = false
+	if what == "reset" then
+		get_console():execute("touch_edit 1")
+		get_console():execute("touch_reset")
+		self:RefreshSelection(true)
+	else
+		self:OnExitWithoutSaving()
+	end
+end
+
+function touch_editor:OnBtnSave()
+	get_console():execute("touch_save")
+	self.saved_shown = true
+	self.saved_at = time_global_async()
+	self.hint:TextControl():SetTextST("ui_touch_editor_saved")
+end
+
+function touch_editor:OnBtnDone()
+	if get_console():get_integer("touch_dirty") == 1 then
+		self:Ask("exit", "ui_touch_editor_unsaved")
+		return
+	end
+	self:Close()
+end
+
+function touch_editor:OnExitWithoutSaving()
+	self.asking = false
+	get_console():execute("touch_revert")
+	self:Close()
+end
+
+function touch_editor:OnKeepEditing()
+	self.asking = false
+	get_console():execute("touch_edit 1")
+end
+
+function touch_editor:Close()
+	printf("touch_editor: done")
+	self.closing = true
+	get_console():execute("touch_edit 0")
+	self:GetHolder():start_stop_menu(self.owner, true)
+	self:GetHolder():start_stop_menu(self, true)
+	self.owner:Show(true)
+end
+
+function touch_editor:OnKeyboard(dik, keyboard_action)
+	-- Esc закрывает меню «Добавить кнопку», если оно открыто, а не редактор.
+	if keyboard_action == ui_events.WINDOW_KEY_PRESSED and dik == DIK_keys.DIK_ESCAPE and
+		get_console():get_integer("touch_add_menu") == 1 then
+		get_console():execute("touch_add_menu 0")
+		return true
+	end
+	local res = CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
+	if res == false and keyboard_action == ui_events.WINDOW_KEY_PRESSED and dik == DIK_keys.DIK_ESCAPE then
+		self:OnBtnDone()
+	end
+	return res
+end

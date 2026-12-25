@@ -39,6 +39,11 @@ import java.util.zip.ZipOutputStream
 class ReportActivity : Activity() {
     private class Attach(val uri: Uri, val name: String, val size: Long)
 
+    /** Игра, к сохранениям и журналам которой относится отчёт (extra из LogShare.send). */
+    private val game: Game by lazy {
+        Game.byId(intent?.getStringExtra(EXTRA_GAME)) ?: Game.COP
+    }
+
     private val files = ArrayList<Attach>()
     private val saves = ArrayList<File>() // выбранные сохранения игры (до трёх)
     private lateinit var saveList: LinearLayout
@@ -126,7 +131,7 @@ class ReportActivity : Activity() {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END; setPadding(0, dp(12), 0, 0) }
         tgBtn = Button(this).apply {
             text = t("Через Telegram", "Via Telegram"); isAllCaps = false; visibility = View.GONE
-            setOnClickListener { Thread { LogShare.shareTelegram(this@ReportActivity) }.start() }
+            setOnClickListener { Thread { LogShare.shareTelegram(this@ReportActivity, game) }.start() }
         }
         val cancel = Button(this).apply {
             text = t("Отмена", "Cancel"); isAllCaps = false
@@ -214,7 +219,7 @@ class ReportActivity : Activity() {
 
     /** Сохранения из общей папки игры: основной файл .scop (или старый .sav), новые сверху. */
     private fun listSaves(): List<SaveInfo> {
-        val dir = File(StartupAccess.publicRoot(), "savedgames")
+        val dir = File(StartupAccess.publicRoot(game), "savedgames")
         val all = dir.listFiles()?.filter { it.isFile && (it.name.endsWith(".scop", true) || it.name.endsWith(".sav", true)) } ?: emptyList()
         return all.sortedByDescending { it.lastModified() }.map { SaveInfo(it) }
     }
@@ -338,7 +343,7 @@ class ReportActivity : Activity() {
 
     private fun upload(d: String, st: String, ct: String, logs: Boolean): String {
         val dev = (Build.MANUFACTURER + " " + Build.MODEL).trim()
-        val zip: File? = if (logs) LogShare.buildZip(this) else null
+        val zip: File? = if (logs) LogShare.buildZip(this, game) else null
         val items = ArrayList<Triple<String, String, Long>>() // вид, имя, размер
         if (zip != null) items.add(Triple("logs", zip.name, zip.length()))
         progress(0, 1, t("Упаковка сохранений...", "Packing saves..."))
@@ -349,7 +354,7 @@ class ReportActivity : Activity() {
         var done = 0L
 
         val begin = SiteLink.post("/api/report.php") { c ->
-            form(c, mapOf("a" to "begin", "g" to SiteLink.gameKey, "v" to SiteLink.installedCode(this).toString(),
+            form(c, mapOf("a" to "begin", "g" to game.id, "v" to SiteLink.installedCode(this).toString(),
                 "vn" to SiteLink.installedName(this), "dev" to dev, "os" to Build.VERSION.RELEASE, "lang" to Locale.getDefault().language,
                 "desc" to d, "steps" to st, "contact" to ct))
         } ?: return "error: " + t("сайт не отвечает", "the site does not respond")
@@ -435,5 +440,9 @@ class ReportActivity : Activity() {
         c.setRequestProperty("Content-Type", "multipart/form-data; boundary=$b")
         c.setFixedLengthStreamingMode(head.size() + len + tail.size)
         c.outputStream.use { o -> o.write(head.toByteArray()); o.write(data, 0, len); o.write(tail) }
+    }
+
+    companion object {
+        const val EXTRA_GAME = "game"
     }
 }

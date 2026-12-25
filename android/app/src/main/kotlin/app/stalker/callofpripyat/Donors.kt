@@ -25,8 +25,8 @@ object Donors {
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
     /** Переписать страницу поддержавших во всех файлах титров этой игры. true -- что-то изменилось. */
-    fun apply(app: Context, list: List<Pair<String, Int>>): Boolean {
-        val root = app.getExternalFilesDir(null) ?: return false
+    fun apply(app: Context, list: List<Pair<String, Int>>, game: Game = Game.COP): Boolean {
+        val root = game.root(app)
         var changed = false
         for (rel in FILES) {
             val f = File(root, rel)

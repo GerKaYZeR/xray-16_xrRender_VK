@@ -117,7 +117,7 @@
 		<text>Mods</text>
 	</string>
 	<string id="ui_mm_mods_access">
-		<text>Mods are installed like on a PC: a "STALKER Clear Sky" folder in the device storage with gamedata and other game folders inside. The game needs access to all files for that -- allow it on the next screen. Mods take effect after the game is restarted.</text>
+		<text>Mods are installed like on a PC: a "STALKER/Call of Pripyat" folder in the device storage with gamedata and other game folders inside. The game needs access to all files for that -- allow it on the next screen. Mods take effect after the game is restarted.</text>
 	</string>
 	<string id="ui_mm_mods_restart">
 		<text>Mods are on. Restart the game to apply.</text>

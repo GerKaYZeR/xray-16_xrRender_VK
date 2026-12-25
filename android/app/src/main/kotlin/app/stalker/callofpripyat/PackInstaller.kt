@@ -6,44 +6,67 @@ import java.io.File
 import java.io.IOException
 
 /**
- * Данные игры, вшитые в APK (assets/pack), -> папка ресурсов приложения (там, где их ищет движок).
+ * Данные игры, вшитые в APK (assets/pack), -> корень ресурсов выбранной игры
+ * (`Android/data/app.stalker.launch/files/{soc,cs,cop}`).
  *
- * `assets/pack/manifest.txt`: первая строка -- `id<TAB>метка сборки`, дальше `путь<TAB>размер<TAB>режим`.
- * Режим `o` -- файл перезаписывается при каждой новой сборке (правки порта: gamedata, fsgame.ltx),
- * `k` -- архив игры (.db*): остаётся, если размер совпал (они не меняются и занимают несколько гигабайт).
- * Когда метка в `.pack_id` совпадает с меткой сборки, ничего не делается. Прерванная распаковка
- * продолжается с места остановки: готовые архивы пропускаются, недописанные лежат как `*.part`.
- * APK без папки pack (сборка для разработки) распаковки не требует -- данные кладутся через adb.
- * Папка gamedata/ принадлежит приложению (моды игрока -- в общей папке): после распаковки из неё удаляется всё,
- * чего нет в APK, иначе файл, убранный из новой сборки, остался бы от прежней и продолжал бы действовать.
+ * Пак разделён на общую основу и оверлей игры:
+ *  - `assets/pack/base/`   -- fsgame.ltx и общие для ТЧ/ЧН/ЗП шейдеры/ресурсы;
+ *  - `assets/pack/<id>/`   -- пер-игровые скрипты, конфиги, текстуры, свой fsgame.ltx.
+ * Каждый манифест: первая строка -- `id<TAB>метка сборки`, дальше `путь<TAB>размер<TAB>режим`.
+ * Режим `o` -- файл перезаписывается при каждой новой сборке, `k` -- архив игры (.db*): остаётся,
+ * если размер совпал. Сначала ставятся файлы основы, затем поверх -- оверлей игры, и только потом
+ * в корень игры пишется `.pack_id` (метка основы + оверлея).
+ *
+ * Прерванная распаковка продолжается с места остановки: готовые архивы пропускаются, недописанные
+ * лежат как `*.part`. APK без папки pack (сборка для разработки) распаковки не требует -- данные
+ * кладутся через adb. Папка gamedata/ принадлежит приложению (моды игрока -- в общей папке):
+ * после распаковки из неё удаляется всё, чего нет в основе и оверлее, иначе файл, убранный из новой
+ * сборки, остался бы от прежней и продолжал бы действовать.
  */
-class PackInstaller(private val context: Context, private val root: File) {
-    class Entry(val path: String, val size: Long, val keep: Boolean)
+class PackInstaller(private val context: Context, private val root: File, private val game: Game) {
+    class Entry(val path: String, val asset: String, val size: Long, val keep: Boolean)
 
     class Progress(val doneBytes: Long, val totalBytes: Long, val name: String)
 
     class NoSpaceException(val needBytes: Long, val freeBytes: Long) : IOException("no space")
 
     private val marker = File(root, ".pack_id")
-    private var packId: String? = null
+    private var baseId: String? = null
+    private var overlayId: String? = null
     private var entries: List<Entry> = emptyList()
 
+    private val packId: String?
+        get() = if (baseId != null && overlayId != null) "$baseId+$overlayId" else null
+
     init {
-        runCatching {
-            context.assets.open("$DIR/manifest.txt").bufferedReader(Charsets.UTF_8).use { reader ->
-                val first = reader.readLine()?.split('\t')
-                if (first != null && first.size >= 2 && first[0] == "id") {
-                    val list = ArrayList<Entry>()
-                    reader.forEachLine { line ->
-                        val p = line.split('\t')
-                        if (p.size >= 3)
-                            list.add(Entry(p[0], p[1].toLong(), p[2] == "k"))
-                    }
-                    packId = first[1]
-                    entries = list
-                }
-            }
+        val base = readManifest("$DIR/base")
+        val overlay = readManifest("$DIR/${game.id}")
+        if (base != null && overlay != null) {
+            baseId = base.first
+            overlayId = overlay.first
+            // Оверлей игры перекрывает одноимённые файлы основы (например, свой fsgame.ltx).
+            val merged = LinkedHashMap<String, Entry>()
+            for (e in base.second) merged[e.path] = e
+            for (e in overlay.second) merged[e.path] = e
+            entries = merged.values.toList()
         }
+    }
+
+    private fun readManifest(assetDir: String): Pair<String, List<Entry>>? {
+        return runCatching {
+            context.assets.open("$assetDir/manifest.txt").bufferedReader(Charsets.UTF_8).use { reader ->
+                val first = reader.readLine()?.split('\t')
+                if (first == null || first.size < 2 || first[0] != "id") return null
+                val list = ArrayList<Entry>()
+                reader.forEachLine { line ->
+                    val p = line.split('\t')
+                    if (p.size >= 3) {
+                        list.add(Entry(p[0], "$assetDir/${p[0]}", p[1].toLong(), p[2] == "k"))
+                    }
+                }
+                Pair(first[1], list)
+            }
+        }.getOrNull()
     }
 
     /** Есть ли что распаковывать: в APK есть данные и метка на диске другая. */
@@ -78,7 +101,7 @@ class PackInstaller(private val context: Context, private val root: File) {
             val target = File(root, e.path)
             target.parentFile?.mkdirs()
             val part = File(target.parentFile, target.name + ".part")
-            context.assets.open("$DIR/${e.path}", android.content.res.AssetManager.ACCESS_STREAMING).use { input ->
+            context.assets.open(e.asset, android.content.res.AssetManager.ACCESS_STREAMING).use { input ->
                 part.outputStream().buffered(1 shl 20).use { out ->
                     while (true) {
                         val n = input.read(buffer)
@@ -108,7 +131,7 @@ class PackInstaller(private val context: Context, private val root: File) {
         marker.writeText(id)
     }
 
-    /** Удаляет из gamedata/ файлы, которых нет в APK (остались от прежней сборки или залиты вручную). */
+    /** Удаляет из gamedata/ файлы, которых нет в основе и оверлее игры. */
     private fun removeStale() {
         val keep = entries.filter { it.path.startsWith("$GAMEDATA/") }.map { it.path }.toHashSet()
         if (keep.isEmpty()) return

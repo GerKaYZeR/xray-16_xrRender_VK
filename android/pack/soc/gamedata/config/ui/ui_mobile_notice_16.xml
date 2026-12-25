@@ -1,0 +1,51 @@
+<w>
+	<!-- Окна ui_mobile_notice.script: приветствие открытого тестирования и «Отправить логи» (24.10, 25.10). -->
+	<!-- Создано gen_notice_xml2.py. -->
+	<notice>
+		<background x="321" y="259" width="382" height="240" stretch="1">
+			<texture>ui_frame_error</texture>
+		</background>
+		<text x="443" y="303" width="250" height="66" complex_mode="1">
+			<text font="letterica18" r="216" g="186" b="140" align="c" vert_align="c"/>
+		</text>
+		<link x="443" y="373" width="250" height="24" hR="255" hG="230" hB="110">
+			<text font="letterica18" r="255" g="204" b="0" align="c">ui_mobile_welcome_link</text>
+			<text_color><e r="255" g="204" b="0" a="255"/><d r="255" g="204" b="0" a="255"/><t r="255" g="230" b="110" a="255"/><h r="255" g="230" b="110" a="255"/></text_color>
+		</link>
+		<link_line x="443" y="380" width="250" height="24">
+			<text font="letterica18" r="255" g="204" b="0" align="c">________________</text>
+		</link_line>
+		<check x="441" y="411" width="22" height="22" stretch="1"/>
+		<check_cap x="466" y="411" width="210" height="21">
+			<text font="letterica16" r="216" g="186" b="140" align="l" vert_align="c">ui_mobile_dont_show</text>
+		</check_cap>
+		<btn_3 x="450" y="440" width="98" height="26" stretch="1">
+			<text font="letterica16" r="216" g="186" b="140" align="c">ui_mobile_btn_support</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_3>
+		<btn_1 x="550" y="440" width="63" height="26" stretch="1">
+			<text font="letterica16" r="216" g="186" b="140" align="c">ui_mobile_btn_telegram</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_1>
+		<btn_2 x="616" y="440" width="63" height="26" stretch="1">
+			<text font="letterica16" r="216" g="186" b="140" align="c">ui_mobile_btn_ok</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_2>
+		<w_btn_3 x="453" y="440" width="85" height="26" stretch="1">
+			<text font="letterica16" r="216" g="186" b="140" align="c">ui_mobile_btn_support</text>
+			<texture>ui_button_ordinary</texture>
+		</w_btn_3>
+		<w_btn_4 x="546" y="440" width="48" height="26" stretch="1">
+			<text font="letterica16" r="216" g="186" b="140" align="c">ui_mobile_btn_site</text>
+			<texture>ui_button_ordinary</texture>
+		</w_btn_4>
+		<w_btn_1 x="602" y="440" width="48" height="26" stretch="1">
+			<text font="letterica16" r="216" g="186" b="140" align="c">ui_mobile_btn_telegram</text>
+			<texture>ui_button_ordinary</texture>
+		</w_btn_1>
+		<w_btn_2 x="658" y="440" width="25" height="26" stretch="1">
+			<text font="letterica16" r="216" g="186" b="140" align="c">ui_mobile_btn_ok</text>
+			<texture>ui_button_ordinary</texture>
+		</w_btn_2>
+	</notice>
+</w>

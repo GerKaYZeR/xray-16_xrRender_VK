@@ -1,0 +1,2257 @@
+-- File:        UI_god_DIALOG.SCRIPT
+-- Description: god Dialog for STALKER
+
+local mode -- Режим спауна
+local eng = [[qwertyuiop[]asdfghjkl;'zxcvbnm,./QWERTYUIOP{}ASDFGHJKL:"ZXCVBNM<>?!@#$%^&*()-_+=\| 0123456789]]
+local rus = [[йцукенгшщзхъфывапролджэячсмитьбю.ЙЦУКЕНГШЩЗХЪФЫВАПРОЛДЖЭЯЧСМИТЬБЮ,!"№;%:?*()-_+=\/ 0123456789]]
+local translit_tbl = {}
+for i = 1, #rus do
+	translit_tbl[eng:sub(i, i)] = rus:sub(i, i)
+end
+
+local function translit(s)
+	return translit_tbl[s] or s
+end
+
+local RU_LOWER = {
+    ["А"]="а", ["Б"]="б", ["В"]="в", ["Г"]="г", ["Д"]="д", ["Е"]="е", ["Ё"]="ё", ["Ж"]="ж",
+    ["З"]="з", ["И"]="и", ["Й"]="й", ["К"]="к", ["Л"]="л", ["М"]="м", ["Н"]="н", ["О"]="о",
+    ["П"]="п", ["Р"]="р", ["С"]="с", ["Т"]="т", ["У"]="у", ["Ф"]="ф", ["Х"]="х", ["Ц"]="ц",
+    ["Ч"]="ч", ["Ш"]="ш", ["Щ"]="щ", ["Ъ"]="ъ", ["Ы"]="ы", ["Ь"]="ь", ["Э"]="э", ["Ю"]="ю", ["Я"]="я",
+}
+
+local function clean_name(s)
+    if not s then return "" end
+    s = string.gsub(s, "c%[[^%]]+%]", "")
+    return s
+end
+
+local function lower_any(s)
+    if not s then return "" end
+    s = clean_name(s)
+    s = string.lower(s) -- латиница в нижний регистр
+    s = string.gsub(s, "[А-ЯЁ]", function(ch) return RU_LOWER[ch] or ch end) -- кириллица в нижний
+    return s
+end
+
+local function is_checked(ctrl)
+    if not ctrl then return false end
+    if ctrl.GetCheck then return ctrl:GetCheck() == true end
+    if ctrl.IsChecked then return ctrl:IsChecked() == true end
+    return false
+end
+
+class "god_item" (CUIListItemEx)
+
+function god_item:__init() super()
+	self.item_name		= "itemname"
+	self:SetWndRect		(Frect():set(0,0,430,22))
+	
+	local ca = 255
+	local cr = 216
+	local cg = 186
+	local cb = 140
+	
+	self.dn					= CUIStatic	()
+	self.dn:SetAutoDelete	(true)
+	self:AttachChild		(self.dn)
+	self.dn:SetWndRect		(Frect():set(0,0,280,22))
+	self.dn:SetFont			(GetFontLetterica18Russian())
+	self.dn:SetTextColor	(ca,cr,cg,cb)
+
+	self.name				= CUIStatic	()
+	self.name:SetAutoDelete	(true)
+	self:AttachChild		(self.name)
+	self.name:SetWndRect	(Frect():set(290,0,250+110,22))
+	self.name:SetText		(sect)
+	self.name:SetFont		(GetFontLetterica16Russian())
+	self.name:SetTextColor	(ca,cr,cg,cb)
+	
+end
+
+class "god_dialog" (CUIScriptWnd)
+
+function god_dialog:__init() super()
+   self:InitControls()
+   self:InitCallBacks()
+   self.lang_mode = true
+   self.last_text = ""
+   self.current_page = 1
+   self.total_pages = 3 
+   self:ShowPage(self.current_page)
+ end
+              
+local time_factor_desc_by_num = {
+				[0] = "Реальное",
+				[1] = "Игровое",
+				[2] = "Ускоренное",
+				[3] = "Быстрое",
+				[4] = "Очень быстрое",
+				[5] = "Мгновенное"
+				}
+
+local time_factor, actor_money
+
+function god_dialog:InitControls()
+	self:SetWndRect			(Frect():set(0,0,1024,768))
+	
+	local xml			= CScriptXmlInit()
+	xml:ParseFile			("zm_dialog.xml")
+
+	local ctrl			= CUIWindow()
+
+	xml:InitStatic			("background",					self)
+	
+	local frame = xml:InitFrame("background_two", self)
+	
+	xml:InitWindow			("god_item:main",0,ctrl)
+	self.god_item_main_sz	= vector():set(ctrl:GetWidth(),ctrl:GetHeight(),0)
+
+	xml:InitWindow			("god_item:dn",0,ctrl)
+	self.god_item_dn_sz	= vector():set(ctrl:GetWidth(),ctrl:GetHeight(),0)
+
+	xml:InitWindow			("god_item:name",0,ctrl)
+	self.god_item_name_sz	= vector():set(ctrl:GetWidth(),ctrl:GetHeight(),0)
+
+	self.btn_form		= xml:InitStatic("btn_form",			self)
+	self.form			= xml:InitStatic("form",			self)
+	
+	-- Поле поиска
+	self.search_edit_box = xml:InitEditBox("form:search_edit_box", self.form)
+    self:Register(self.search_edit_box, "search_edit_box")
+	
+	btn = xml:Init3tButton("form:btn_clear",          self.form)
+	self:Register(btn, "button_clear")
+	
+	self.btn_lang = xml:Init3tButton("form:btn_lang", self.form)
+	self.btn_lang:SetText("РУС")
+	self:Register(self.btn_lang, "button_lang")
+	
+	-- чекбокс "Искать везде"
+    self.search_all = xml:InitCheck("form:check_search_all", self.form)
+    self._search_all_prev = is_checked(self.search_all)
+	
+
+	btn = xml:InitStatic		("form:caption",				self.form)
+	self:Register			(btn, "button_formcapt")
+
+	xml:InitStatic          ("god_comand_text",                  self)
+		
+	xml:InitStatic         ("other_text",                        self)
+	
+	self.cap_timefactor 		= xml:InitStatic("form:cap_timefactor",		self.form)
+
+	self.cap_timefactor_currently	= xml:InitStatic("form:cap_timefactor_currently", self.form)
+	if level.present() then time_factor = level.get_time_factor() else time_factor = 10 end
+
+	self.cap_timefactor_desc	= xml:InitStatic("form:cap_timefactor_desc",	self.form)
+	self:RefreshTimeFactorDisplay()
+	
+	btn				= xml:Init3tButton("form:btn_timeplus",		self.form)
+	self:Register			(btn, "button_timeplus")
+	
+	btn				= xml:Init3tButton("form:btn_timeminus",	self.form)
+	self:Register			(btn, "button_timeminus")
+	
+	btn				= xml:Init3tButton("form:btn_time_normal",	self.form)
+	self:Register			(btn, "button_time_normal")
+	
+	self.teb = xml:InitEditBox("form:time_edit_box", self.form)
+	self.teb:SetText("")
+	
+	self.cap_rubel	 		= xml:InitStatic("form:cap_rubel",		self.form)
+
+	self.spin = xml:InitEditBox("form:spin_spawn", self.form)
+	self.spin:SetText("0")
+	
+	self.count = xml:InitEditBox("form:count_spawn", self.form)
+	self.count:SetNumbersOnly(true)
+	self.count:SetText("1")
+	
+	xml:InitStatic          ("form:count_text",     self.form)
+	
+    self.cap_spawn	 		    = xml:InitStatic("form:cap_spawn",		        self.form)
+	self.cap_rubel_currently	= xml:InitStatic("form:cap_rubel_currently",	self.form)
+	 
+	btn		                    = xml:Init3tButton("btn_god_mode_menu",         self)
+	self:Register			(btn, "button_god_mode_menu")
+	
+	btn		                    = xml:Init3tButton("btn_relations_menu",   self)
+	self:Register			(btn, "button_relations_menu")
+	
+	btn		                    = xml:Init3tButton("btn_autotele_open",    self)
+	self:Register			(btn, "button_autotele_open")
+	
+	btn		                    = xml:Init3tButton("btn_cleaner_menu",     self)
+	self:Register			(btn, "button_cleaner_menu")
+	
+	-- Описание
+   self.descWnd = xml:InitFrame("description", self)
+   self.scroll_v = xml:InitScrollView("description:scroll_v", self.descWnd)
+   
+   
+   local pst = db.storage[db.actor:id()].pstor
+   local state = false
+   if pst and type(pst["descWndVisible"]) == "boolean" then
+       state = pst["descWndVisible"]
+   end
+
+    self.descWndVisible = state
+    self.descWnd:Show(self.descWndVisible)
+    
+    local btn = xml:Init3tButton("description:btn_description", self)
+    self:Register(btn, "button_description")
+
+	self.pict = CUIStatic()
+	self.pict:SetWindowName("pict")
+	self.pict:SetAutoDelete(true)
+	self.pict:Init(0,0,50,50)
+	self.descWnd:AttachChild(self.pict)
+
+	self.cost = xml:InitStatic("description:cost_wnd", self.descWnd)
+	self.weight = xml:InitStatic("description:weight_wnd", self.descWnd)
+
+	_st = xml:InitStatic("description:templ_item", self.scroll_v)
+	self.descr = xml:InitStatic("description:descr_list", _st)
+
+      btn                          = xml:Init3tButton("btn_nextdlg", self.btn_form)
+    self:Register                       (btn, "btn_nextdlg")
+    self.next_dlg_b = btn
+
+       btn                       = xml:Init3tButton("btn_prevdlg", self.btn_form)
+    self:Register(btn, "btn_prevdlg")
+    self.prev_dlg_b = btn
+	  
+	 -- Лист 1
+    self.btn_wpn       = xml:Init3tButton("btn_wpn", self.btn_form)
+    self:Register(self.btn_wpn, "btn_wpn")
+    
+    self.btn_ammo      = xml:Init3tButton("btn_ammo", self.btn_form)
+    self:Register(self.btn_ammo, "btn_ammo")
+    
+    self.btn_otf       = xml:Init3tButton("btn_otf", self.btn_form)
+    self:Register(self.btn_otf, "btn_otf")
+    
+    self.btn_food      = xml:Init3tButton("btn_food", self.btn_form)
+    self:Register(self.btn_food, "btn_food")
+    
+    self.btn_medicines = xml:Init3tButton("btn_medicines", self.btn_form)
+    self:Register(self.btn_medicines, "btn_medicines")
+    
+    self.btn_art       = xml:Init3tButton("btn_art", self.btn_form)
+    self:Register(self.btn_art, "btn_art")
+    
+    self.btn_stalker   = xml:Init3tButton("btn_stalker", self.btn_form)
+    self:Register(self.btn_stalker, "btn_stalker")
+    
+    self.btn_mob       = xml:Init3tButton("btn_mob", self.btn_form)
+    self:Register(self.btn_mob, "btn_mob")
+    
+    self.btn_level     = xml:Init3tButton("btn_level", self.btn_form)
+    self:Register(self.btn_level, "btn_level")
+    
+    self.btn_weather   = xml:Init3tButton("btn_weather", self.btn_form)
+    self:Register(self.btn_weather, "btn_weather")
+    
+    -- Лист 2
+    self.btn_anom          = xml:Init3tButton("btn_anom", self.btn_form)
+    self:Register(self.btn_anom, "btn_anom")
+    self.btn_anom:Show(false)
+	
+	self.btn_other          = xml:Init3tButton("btn_other", self.btn_form)
+    self:Register(self.btn_other, "btn_other")
+    self.btn_other:Show(false)
+    
+    self.btn_squads        = xml:Init3tButton("btn_squads", self.btn_form)
+    self:Register(self.btn_squads, "btn_squads")
+    self.btn_squads:Show(false)
+    
+    self.btn_monster_items = xml:Init3tButton("btn_monster_items", self.btn_form)
+    self:Register(self.btn_monster_items, "btn_monster_items")
+    self.btn_monster_items:Show(false)
+    
+    self.btn_war           = xml:Init3tButton("btn_war", self.btn_form)
+    self:Register(self.btn_war, "btn_war")
+    self.btn_war:Show(false)
+    
+    self.btn_music         = xml:Init3tButton("btn_music", self.btn_form)
+    self:Register(self.btn_music, "btn_music")
+    self.btn_music:Show(false)
+    
+    self.btn_jokes         = xml:Init3tButton("btn_jokes", self.btn_form)
+    self:Register(self.btn_jokes, "btn_jokes")
+    self.btn_jokes:Show(false)
+    
+    self.btn_objects       = xml:Init3tButton("btn_objects", self.btn_form)
+    self:Register(self.btn_objects, "btn_objects")
+    self.btn_objects:Show(false)
+    
+    self.btn_wpn_addons    = xml:Init3tButton("btn_wpn_addons", self.btn_form)
+    self:Register(self.btn_wpn_addons, "btn_wpn_addons")
+    self.btn_wpn_addons:Show(false)
+    
+    self.btn_car           = xml:Init3tButton("btn_car", self.btn_form)
+    self:Register(self.btn_car, "btn_car")
+    self.btn_car:Show(false)
+    
+	-- Лист 3
+    self.btn_decor_items   = xml:Init3tButton("btn_decor_items", self.btn_form)
+    self:Register(self.btn_decor_items, "btn_decor_items")
+    self.btn_decor_items:Show(false)
+	
+	btn		        = xml:Init3tButton("form:btn_add_money",self.form)
+	self:Register			(btn, "button_add_money")
+	
+	btn		        = xml:Init3tButton("form:btn_remove_money",self.form)
+	self:Register			(btn, "button_remove_money")
+	
+    self.money_edit_box = xml:InitEditBox("form:money_edit_box", self.form)
+	
+	xml:InitStatic("form:money_rub_text", self.form)
+	
+	if db.actor ~= nil then actor_money = db.actor:money() else actor_money = 0 end
+	self:RefreshMoneyDisplay()
+	
+	xml:InitFrame			("form:list_frame",self.form)
+
+	self.list_box			= xml:InitList("form:list",			self.form)
+	self.list_box:ShowSelectedItem	(true)
+	self:Register			(self.list_box, "list_window")
+
+	btn				= xml:Init3tButton("form:btn_spawnitem",	self.form)
+	self:Register			(btn, "button_spawnitem")
+    self.btn_sp = btn
+
+	ctrl = xml:Init3tButton	("form:btn_music_stop",	self.form)
+	self:Register			(ctrl, "button_music_stop")
+
+    ctrl				= xml:Init3tButton("form:btn_close",		self.form)	
+	self:Register			(ctrl, "button_close")
+
+	self.message_box		= CUIMessageBoxEx()
+	self:Register			(self.message_box,"message_box")
+	
+	-- Режим Бога
+	self.god_comand = xml:InitFrame("god_comand", self)
+	
+	self.god_mode_full = xml:InitCheck("god_comand:god_mode_full", self.god_comand)
+    self:Register(self.god_mode_full, "god_mode_full")
+	
+	self.god_mode = xml:InitCheck("god_comand:god_mode", self.god_comand)
+    self:Register(self.god_mode, "god_mode")
+
+    self.unlimited_ammo_mode = xml:InitCheck("god_comand:unlimited_ammo_mode", self.god_comand)
+    self:Register(self.unlimited_ammo_mode, "unlimited_ammo_mode")
+
+    self.infinity_run_mode = xml:InitCheck("god_comand:infinity_run_mode", self.god_comand)
+    self:Register(self.infinity_run_mode, "infinity_run_mode")
+
+    self.unlimited_weight_mode = xml:InitCheck("god_comand:unlimited_weight_mode", self.god_comand)
+    self:Register(self.unlimited_weight_mode, "unlimited_weight_mode")
+
+    local console = get_console()
+    if console then
+        local god_val     = console:get_string("g_god")
+        local ammo_val    = console:get_string("g_unlimitedammo")
+        local run_val     = console:get_string("g_infinityrun")
+        local weight_val  = console:get_string("g_unlimitedcarryweight")
+
+         self.god_mode:SetCheck(god_val == "on")
+        self.unlimited_ammo_mode:SetCheck(ammo_val == "on")
+        self.infinity_run_mode:SetCheck(run_val == "on")
+        self.unlimited_weight_mode:SetCheck(weight_val == "on")
+
+        self:update_full_check()
+    end
+	
+end
+
+function god_dialog:InitCallBacks()
+	self:AddCallback("button_add_money",	ui_events.BUTTON_CLICKED,		self.OnButton_add_money_clicked,	self)
+	self:AddCallback("button_remove_money",	ui_events.BUTTON_CLICKED,		self.OnButton_remove_money_clicked,	self)
+	self:AddCallback("button_time_normal",	ui_events.BUTTON_CLICKED,		self.OnButton_time_normal_clicked,	self)
+	self:AddCallback("button_timeplus",	    ui_events.BUTTON_CLICKED,		self.OnButton_time_plus_clicked,	self)
+	self:AddCallback("button_timeminus",	ui_events.BUTTON_CLICKED,		self.OnButton_time_minus_clicked,	self)
+	self:AddCallback("button_spawnitem",	ui_events.BUTTON_CLICKED,		self.OnButton_spawnitem_clicked,	self)
+	self:AddCallback("button_close",	    ui_events.BUTTON_CLICKED,		self.OnButton_close_clicked,		self)
+
+	self:AddCallback("list_window", ui_events.LIST_ITEM_CLICKED, 			  self.OnListItemClicked,		self)
+	self:AddCallback("list_window", ui_events.WINDOW_LBUTTON_DB_CLICK,		  self.OnButton_spawnitem_clicked,	self)
+
+   self:AddCallback("btn_nextdlg", ui_events.BUTTON_CLICKED,                  self.OnBtnNext,           self)
+   self:AddCallback("btn_prevdlg", ui_events.BUTTON_CLICKED,                  self.OnBtnPrev,           self)
+   
+   self:AddCallback("search_edit_box",          ui_events.EDIT_TEXT_CHANGED,  self.OnChangeEditText,    self)
+   self:AddCallback("button_clear",		        ui_events.BUTTON_CLICKED,	  self.OnBtnClearText,		self)
+   self:AddCallback("button_lang",		        ui_events.BUTTON_CLICKED,     self.OnBtnChangeLanguage,	self)
+	
+	self:AddCallback("button_description",      ui_events.BUTTON_CLICKED,       self.OnBtnShowDescr,    self)
+	
+	self:AddCallback("button_god_mode_menu",	ui_events.BUTTON_CLICKED,		self.OnButton_god_mode_menu_clicked,		self)
+	self:AddCallback("button_relations_menu",	ui_events.BUTTON_CLICKED,		self.OnButton_relations_menu_clicked,		self)
+	self:AddCallback("button_autotele_open",	ui_events.BUTTON_CLICKED,		self.OnButton_autotele_open_clicked,		self)
+	self:AddCallback("button_cleaner_menu",	    ui_events.BUTTON_CLICKED,		self.OnButton_cleaner_menu_clicked,		    self)
+	self:AddCallback("button_music_stop",       ui_events.BUTTON_CLICKED,       self.OnButton_music_stop_clicked,	        self)
+
+	self:AddCallback("btn_wpn",	ui_events.BUTTON_CLICKED,		    self.OnButton_wpn_clicked,	    self)
+	self:AddCallback("btn_ammo",	ui_events.BUTTON_CLICKED,		self.OnButton_ammo_clicked,	    self)
+	self:AddCallback("btn_otf",	    ui_events.BUTTON_CLICKED,		self.OnButton_otf_clicked,	    self)
+	self:AddCallback("btn_food",	ui_events.BUTTON_CLICKED,		self.OnButton_food_clicked,	    self)
+	self:AddCallback("btn_medicines",	ui_events.BUTTON_CLICKED,   self.OnButton_medicines_clicked,self)
+	self:AddCallback("btn_art",	ui_events.BUTTON_CLICKED,		    self.OnButton_art_clicked,	    self)
+	self:AddCallback("btn_stalker", ui_events.BUTTON_CLICKED,		self.OnButton_stlk_clicked,	    self)
+    self:AddCallback("btn_mob", ui_events.BUTTON_CLICKED,		    self.OnButton_mob_clicked,	    self)
+	self:AddCallback("btn_level", ui_events.BUTTON_CLICKED,		self.OnButton_level_clicked,	self)
+	self:AddCallback("btn_weather", ui_events.BUTTON_CLICKED,		self.OnButton_weather_clicked,	self)
+    self:AddCallback("btn_anom",  ui_events.BUTTON_CLICKED,		    self.OnButton_anom_clicked,	    self)
+	self:AddCallback("btn_other", ui_events.BUTTON_CLICKED,		    self.OnButton_other_clicked,	self)
+    self:AddCallback("btn_squads", ui_events.BUTTON_CLICKED,		self.OnButton_squads_clicked,	self)
+    self:AddCallback("btn_monster_items",	ui_events.BUTTON_CLICKED, self.OnButton_monster_items_clicked,	self)
+    self:AddCallback("btn_war", ui_events.BUTTON_CLICKED,		    self.OnButton_vid_clicked,	    self)
+    self:AddCallback("btn_music",       ui_events.BUTTON_CLICKED,	self.OnButton_music_clicked,	self)
+	self:AddCallback("btn_jokes",       ui_events.BUTTON_CLICKED,	self.OnButton_jokes_clicked,	self)
+    self:AddCallback("btn_objects",	ui_events.BUTTON_CLICKED,		self.OnButton_objects_clicked,	self)
+    self:AddCallback("btn_wpn_addons", ui_events.BUTTON_CLICKED,	self.OnButton_wpn_addons_clicked,	     self)
+    self:AddCallback("btn_car", ui_events.BUTTON_CLICKED,		    self.OnButton_car_clicked,	             self)
+	self:AddCallback("btn_decor_items", ui_events.BUTTON_CLICKED,   self.OnButton_decor_items_clicked,	     self)
+
+    self:AddCallback("god_mode_full",        ui_events.BUTTON_CLICKED, self.god_mode_full_button_clicked,        self)
+    self:AddCallback("god_mode",             ui_events.BUTTON_CLICKED, self.god_mode_button_clicked,             self)
+    self:AddCallback("unlimited_ammo_mode",  ui_events.BUTTON_CLICKED, self.unlimited_ammo_mode_button_clicked,  self)
+    self:AddCallback("infinity_run_mode",    ui_events.BUTTON_CLICKED, self.infinity_run_mode_button_clicked,    self)
+    self:AddCallback("unlimited_weight_mode",ui_events.BUTTON_CLICKED, self.unlimited_weight_mode_button_clicked, self)	
+end
+
+-- Описание
+function god_dialog:OnBtnShowDescr()
+    self.descWndVisible = not self.descWndVisible
+    self.descWnd:Show(self.descWndVisible)
+
+    local st = db.storage[db.actor:id()]
+    if st then
+        if type(st.pstor) ~= "table" then st.pstor = {} end
+        st.pstor["descWndVisible"] = self.descWndVisible
+    end
+end
+
+-- Остановить (муз)
+function god_dialog:OnButton_music_stop_clicked()
+  if db.actor then
+    local s =  zm_dialog.last_music
+    if s~=nil then
+      s:stop()
+      zm_dialog.last_music = nil
+    end
+  end
+end
+
+-- Меню режима Бога
+function god_dialog:OnButton_god_mode_menu_clicked()
+if self.spawn_dlg == nil then
+		 self.spawn_dlg = ui_god_mode_menu.god_comand()
+		 end
+	
+	      self:GetHolder():start_stop_menu(self.spawn_dlg, true)
+	      self:Show(false)
+end
+
+-- Меню Отношения группировок к Главному герою 
+function god_dialog:OnButton_relations_menu_clicked()
+if self.spawn_dlg == nil then
+		 self.spawn_dlg = ui_community_mode_menu.ui_community_menu()
+		 self.spawn_dlg.owner = self
+	      end
+	
+	      self:GetHolder():start_stop_menu(self.spawn_dlg, true)
+	      self:Show(false)
+end
+
+-- Автономный телепортатор 
+function god_dialog:OnButton_autotele_open_clicked()
+           if level.present() and db.actor and db.actor:alive() then
+				temp_lc.del_level_changer()										-- Удаляем прошлый ЛЧ
+				db.actor:give_info_portion("autotele_open")						-- Выдаём поршен и открываем меню при следующем "тике" биндера
+				local console = get_console()
+	            console:execute("main_menu off")
+			end
+  end
+  
+-- Меню Уборщик Локаций 
+function god_dialog:OnButton_cleaner_menu_clicked()
+          if level.present() and (db.actor ~= nil) and db.actor:alive() then
+              
+          if self.spawn_dlg == nil then
+              self.spawn_dlg = zm_corpses_menu.sak_off_corpses()
+          end
+      
+          self:GetHolder():start_stop_menu(self.spawn_dlg, false)
+          self:Show(false)
+
+     end
+end
+  
+-- Оружие
+function god_dialog:OnButton_wpn_clicked()
+    mode = "item"
+    self._search_text_prev = ""
+    self.all_items = {}
+	
+    local tbl = zm_tbl.god_weapons_table
+    for _, v in ipairs(tbl) do
+        table.insert(self.all_items, v)
+    end
+    self:OnSearchTextChanged()
+end
+
+-- Аммунициция
+function god_dialog:OnButton_ammo_clicked()
+    mode = "item"
+    self._search_text_prev = ""
+    self.all_items = {}
+	
+    local tbl = zm_tbl.god_ammo_table
+    for _, v in ipairs(tbl) do
+        table.insert(self.all_items, v)
+    end
+    self:OnSearchTextChanged()
+end
+
+-- Броня
+function god_dialog:OnButton_otf_clicked()
+    mode = "item"
+    self._search_text_prev = ""
+    self.all_items = {}
+	
+    local tbl = zm_tbl.god_outfits_table
+    for _, v in ipairs(tbl) do
+        table.insert(self.all_items, v)
+    end
+    self:OnSearchTextChanged()
+end
+
+-- Еда
+function god_dialog:OnButton_food_clicked()
+    mode = "item"
+    self._search_text_prev = ""
+    self.all_items = {}
+	
+    local tbl = zm_tbl.god_food_table
+    for _, v in ipairs(tbl) do
+        table.insert(self.all_items, v)
+    end
+    self:OnSearchTextChanged()
+end
+
+-- Медикаменты
+function god_dialog:OnButton_medicines_clicked()
+    mode = "item"
+    self._search_text_prev = ""
+    self.all_items = {}
+	
+    local tbl = zm_tbl.god_medicines_table
+    for _, v in ipairs(tbl) do
+        table.insert(self.all_items, v)
+    end
+    self:OnSearchTextChanged()
+end
+
+-- Артефакты
+function god_dialog:OnButton_art_clicked()
+    mode = "item"
+    self._search_text_prev = ""
+    self.all_items = {}
+	
+    local tbl = zm_tbl.god_artefacts_table
+    for _, v in ipairs(tbl) do
+        table.insert(self.all_items, v)
+    end
+    self:OnSearchTextChanged()
+end
+
+-- Персонажи
+function god_dialog:OnButton_stlk_clicked()
+    mode = "npc"
+    self._search_text_prev = ""
+    self._npc_name_by_section = {}
+    self.all_items = {}
+
+	local tbl = zm_tbl.god_stalker_table
+    for _, v in ipairs(tbl) do
+        local sect = v[1]
+        local name = v[2] or sect
+        table.insert(self.all_items, sect)
+        self._npc_name_by_section[sect] = name
+    end
+    self:OnSearchTextChanged()
+end
+
+-- Мутанты
+function god_dialog:OnButton_mob_clicked()
+    mode = "npc"
+    self._search_text_prev = ""
+    self._mob_name_by_section = {}
+    self.all_items = {}
+
+	local tbl = zm_tbl.god_mob_table
+    for _, v in ipairs(tbl) do
+        local sect = v[1]
+        local name = v[2] or sect
+        table.insert(self.all_items, sect)
+        self._mob_name_by_section[sect] = name
+    end
+    self:OnSearchTextChanged()
+end
+
+-- Локации
+function god_dialog:OnButton_level_clicked()
+    mode = "level"
+    self._search_text_prev = ""
+
+    self:BuildLevelIndexIfNeeded()
+	zm_god.del_level_changer()
+
+    self.all_items = {}
+    for _, pair in ipairs(self._levels_list or {}) do
+        table.insert(self.all_items, pair[1])
+    end
+
+    if is_checked(self.search_all) then
+        self:EnsureAllByMode()
+    end
+    self:OnSearchTextChanged()
+end
+
+-- Погода
+function god_dialog:OnButton_weather_clicked()
+    mode = "weather"
+    self._search_text_prev = ""
+    self._weather_name_by_section = {}
+    self.all_items = {}
+
+	local tbl = zm_tbl.god_weather_table
+    for _, v in ipairs(tbl) do
+        local sect = v[1]
+        local name = v[2] or sect
+        table.insert(self.all_items, sect)
+        self._weather_name_by_section[sect] = name
+    end
+    self:OnSearchTextChanged()
+end
+
+-- Аномалии
+function god_dialog:OnButton_anom_clicked()
+    mode = "anom"
+    self._search_text_prev = ""
+    self._anom_name_by_section = {}
+    self.all_items = {}
+
+	local tbl = zm_tbl.god_anom_table
+    for _, v in ipairs(tbl) do
+        local sect = v[1]
+        local name = v[2] or sect
+        table.insert(self.all_items, sect)
+        self._anom_name_by_section[sect] = name
+    end
+    self:OnSearchTextChanged()
+end
+
+-- Прочее
+function god_dialog:OnButton_other_clicked()
+    mode = "item"
+    self._search_text_prev = ""
+    self.all_items = {}
+	
+    local tbl = zm_tbl.god_other_table
+    for _, v in ipairs(tbl) do
+        table.insert(self.all_items, v)
+    end
+    self:OnSearchTextChanged()
+end
+
+-- Группировки
+function god_dialog:OnButton_squads_clicked()
+    mode = "com"
+    self._search_text_prev = ""
+    self._com_name_by_section = {}
+    self.all_items = {}
+
+	local tbl = zm_tbl.god_community_table
+    for _, v in ipairs(tbl) do
+        local sect = v[1]
+        local name = v[2] or sect
+        table.insert(self.all_items, sect)
+        self._com_name_by_section[sect] = name
+    end
+    self:OnSearchTextChanged()
+end
+
+-- Трофеи Мутантов
+function god_dialog:OnButton_monster_items_clicked()
+    mode = "item"
+    self._search_text_prev = ""
+    self.all_items = {}
+	
+    local tbl = zm_tbl.god_monster_items_table
+    for _, v in ipairs(tbl) do
+        table.insert(self.all_items, v)
+    end
+    self:OnSearchTextChanged()
+end
+
+-- Видеоролики
+function god_dialog:OnButton_vid_clicked()
+    mode = "vid"
+    self._search_text_prev = ""
+    self._vid_name_by_section = {}
+    self.all_items = {}
+
+	local tbl = zm_tbl.god_vid_table
+    for _, v in ipairs(tbl) do
+        local sect = v[1]
+        local name = v[2] or sect
+        table.insert(self.all_items, sect)
+        self._vid_name_by_section[sect] = name
+    end
+    self:OnSearchTextChanged()
+end
+
+-- Музыка
+function god_dialog:OnButton_music_clicked()
+    mode = "snd"
+    self._search_text_prev = ""
+    self._music_name_by_section = {}
+    self.all_items = {}
+
+	local tbl = zm_tbl.god_music_table
+    for _, v in ipairs(tbl) do
+        local name = v[1]
+        local sect = v[2]
+        if sect then
+            table.insert(self.all_items, sect)         
+            self._music_name_by_section[sect] = name   
+        end
+    end
+    self:OnSearchTextChanged()
+end
+
+-- Анекдоты
+function god_dialog:OnButton_jokes_clicked()
+    mode = "snd"
+    self._search_text_prev = ""
+    self._jokes_name_by_section = {}
+    self.all_items = {}
+
+	local tbl = zm_tbl.god_jokes_table
+    for _, v in ipairs(tbl) do
+        local name = v[1]
+        local sect = v[2]
+        if sect then
+            table.insert(self.all_items, sect)         
+            self._jokes_name_by_section[sect] = name   
+        end
+    end
+    self:OnSearchTextChanged()
+end
+
+-- Квестовые предметы	
+function god_dialog:OnButton_objects_clicked()
+    mode = "item"
+    self._search_text_prev = ""
+    self.all_items = {}
+	
+    local tbl = zm_tbl.god_info_table
+    for _, v in ipairs(tbl) do
+        table.insert(self.all_items, v)
+    end
+    self:OnSearchTextChanged()
+end
+
+-- Оружейные Аддоны
+function god_dialog:OnButton_wpn_addons_clicked()
+    mode = "item"
+    self._search_text_prev = ""
+    self.all_items = {}
+	
+    local tbl = zm_tbl.god_wpn_addons_table
+    for _, v in ipairs(tbl) do
+        table.insert(self.all_items, v)
+    end
+    self:OnSearchTextChanged()
+end
+
+-- Автомобили
+function god_dialog:OnButton_car_clicked()
+    mode = "npc"
+    self._search_text_prev = ""
+    self._car_name_by_section = {}
+    self.all_items = {}
+
+	local tbl = zm_tbl.god_car_table
+    for _, v in ipairs(tbl) do
+        local sect = v[1]
+        local name = v[2] or sect
+        table.insert(self.all_items, sect)
+        self._car_name_by_section[sect] = name
+    end
+    self:OnSearchTextChanged()
+end
+
+-- Предметы Декора
+function god_dialog:OnButton_decor_items_clicked()
+    mode = "npc"
+    self._search_text_prev = ""
+    self._decor_name_by_section = {}
+    self.all_items = {}
+
+	local tbl = zm_tbl.god_decor_items_table
+    for _, v in ipairs(tbl) do
+        local sect = v[1]
+        local name = v[2] or sect
+        table.insert(self.all_items, sect)
+        self._decor_name_by_section[sect] = name
+    end
+    self:OnSearchTextChanged()
+end
+-------------------------------------------------------
+function god_dialog:RefreshMoneyDisplay()
+    local money = 0
+    if db.actor ~= nil then money = db.actor:money() end  
+    local am = tostring(money)
+
+    local st_rubles = "st_rubles"
+    local ru = game.translate_string(st_rubles)
+    if ru == st_rubles then ru = "RU" end
+
+    local thsep = game.translate_string("ui_ch_thousand_separator_in_quotes")
+    if string.len(thsep) == 3 then
+        thsep = string.sub(thsep, 2, 2)
+        am = string.gsub(am, ",", thsep) 
+    end
+
+    self.cap_rubel_currently:SetText(am .. " " .. ru)
+end
+
+function god_dialog:RefreshTimeFactorDisplay()
+	local tf = time_factor
+	local thsep = game.translate_string("ui_ch_thousand_separator_in_quotes")
+	if string.len(thsep) == 3 then
+		thsep = string.sub(thsep, 2, 2)
+		tf = string.gsub(tf, ",", thsep)
+	end
+	self.cap_timefactor_currently:SetText(tf.."x")
+	local tfd = game.translate_string(time_factor_desc_by_num[tf_exp(time_factor)])
+	self.cap_timefactor_desc:SetText(tfd)
+end
+
+---------------
+--//Время
+---------------
+function god_dialog:OnButton_time_plus_clicked()
+	if db.actor then
+		local tebP = tonumber(self.teb:GetText())
+		if tebP ~= nil then
+			if tebP < 0 then tebP = 0 end
+			t = xr_logic.pstor_retrieve(db.actor, "t", 0)
+			t = t + tebP
+			level.set_time_factor(t)
+			xr_logic.pstor_store(db.actor, "t", t)
+			news_manager.send_tip(db.actor, "%c[25,240,25,25]Таймфактор увеличен до "..t.."", nil, nil, 2000)
+
+		    self:RefreshTimeFactorDisplay()
+		else
+			local snd1 = sound_object([[detectors\contact_2]])
+			snd1:play(db.actor, 0, sound_object.s2d)
+		end
+	end
+end
+
+function OnButton_time_normal_clicked()
+	level.set_time_factor(10)
+	xr_logic.pstor_store(db.actor, "t", 0)
+	news_manager.send_tip(db.actor, "%c[0,0,255,25]Таймфактор стандартный", nil, nil, 2000)
+end
+
+function OnButton_time_minus_clicked()
+	t = xr_logic.pstor_retrieve(db.actor, "t", 0)
+	t = t - k
+	if t <= 0 then
+		OnButton_time_normal_clicked()
+	else
+		level.set_time_factor (t)
+		xr_logic.pstor_store(db.actor, "t", t)
+		news_manager.send_tip(db.actor, "%c[255,240,155,25]Таймфактор уменьшен до "..t.."", nil, nil, 2000)
+	end	
+end
+
+--Стандартное время
+function god_dialog:OnButton_time_normal_clicked()
+    if db.actor then
+        OnButton_time_normal_clicked()   
+        time_factor = 10                 
+        self:RefreshTimeFactorDisplay()
+    end
+end
+
+--Ускорить время
+function god_dialog:OnButton_time_plus_clicked()
+    if db.actor then
+        local tebP = tonumber(self.teb:GetText())
+        if tebP ~= nil then
+            if tebP < 0 then tebP = 0 end
+
+            t = xr_logic.pstor_retrieve(db.actor, "t", 0)
+            t = t + tebP
+            level.set_time_factor(t)
+            xr_logic.pstor_store(db.actor, "t", t)
+            news_manager.send_tip(db.actor, "%c[25,240,25,25]Таймфактор увеличен до "..t.."", nil, nil, 2000)
+
+            time_factor = t                 
+            self:RefreshTimeFactorDisplay()
+        else
+            local snd1 = sound_object([[detectors\contact_2]])
+            snd1:play(db.actor, 0, sound_object.s2d)
+        end
+    end
+end
+
+--Замедлить время
+function god_dialog:OnButton_time_minus_clicked()
+    if db.actor then
+        local tebM = tonumber(self.teb:GetText())
+        if tebM ~= nil then
+            if tebM < 0 then tebM = 0 end
+
+            t = xr_logic.pstor_retrieve(db.actor, "t", 0)
+            t = t - tebM
+            if t <= 0 then
+                OnButton_time_normal_clicked()
+                time_factor = 10                 
+                self:RefreshTimeFactorDisplay() 
+            else
+                level.set_time_factor(t)
+                xr_logic.pstor_store(db.actor, "t", t)
+                news_manager.send_tip(db.actor, "%c[255,240,155,25]Таймфактор уменьшен до "..t.."", nil, nil, 2000)
+
+                time_factor = t                
+                self:RefreshTimeFactorDisplay() 
+            end
+        else
+            local snd1 = sound_object([[detectors\contact_2]])
+            snd1:play(db.actor, 0, sound_object.s2d)
+        end
+    end
+end
+
+---------------
+--//Деньги
+---------------
+--Добавить деньги
+function god_dialog:OnButton_add_money_clicked()
+    if db.actor then
+        edit_box_Br = self.money_edit_box
+        mon = tonumber(edit_box_Br:GetText())
+        if mon ~= nil then
+            if mon < 0 then mon = 0 end
+            if mon >= 10000000000 then mon = 999999999 end
+            if db.actor then
+                db.actor:give_money(mon)
+                news_manager.send_tip(db.actor,"Добавлено денег: "..mon, nil, nil, 2000)
+                self:RefreshMoneyDisplay()
+            end
+        else
+            local snd1 = sound_object([[detectors\contact_2]])
+            snd1:play(db.actor, 0, sound_object.s2d)
+        end
+    end
+end
+
+--Отнять деньги
+function god_dialog:OnButton_remove_money_clicked()
+    if db.actor then
+        local actor_money = db.actor:money()
+        edit_box_Br = self.money_edit_box
+        mon = tonumber(edit_box_Br:GetText())
+        if mon ~= nil then
+            if mon < 0 then mon = 0 end
+            actor_money = actor_money - mon
+            if actor_money < 0 then actor_money = 0 end
+            if db.actor then
+                local am = actor_money - db.actor:money()
+                db.actor:give_money(am)
+                actor_money = actor_money - mon
+                if actor_money < 0 then actor_money = 0 end
+                news_manager.send_tip(db.actor,"Потеряно денег: "..-am, nil, nil, 2000)
+                self:RefreshMoneyDisplay()
+            end
+        else
+            local snd1 = sound_object([[detectors\contact_2]])
+            snd1:play(db.actor, 0, sound_object.s2d)
+        end
+    end
+end
+
+function god_dialog:OnListItemClicked()
+	if self.list_box:GetSize()==0 then return end
+	
+	local itm_index			= self.list_box:GetSelectedItem()
+	
+	local item			= self.list_box:GetItem(itm_index)
+	
+	self:GetDescription(itm_index)
+end
+
+function god_dialog:OnButton_spawnitem_clicked()
+    if not self.list_box or self.list_box:GetSize() == 0 then return end
+
+    local index = self.list_box:GetSelectedItem()
+    if index == -1 then return end
+
+    local actor = db.actor
+    if not actor then return end
+
+    local item = self.list_box:GetItem(index)
+    if not item or not item.name then return end
+
+    local sect = item.name:GetText()                 
+    local original_mode = item._item_mode or item.mode or mode  
+    local dis = tonumber(self.spin and self.spin:GetText()) or 0
+
+    if sect and not string.find(sect, "***", 1, true) then
+        local snd = sound_object([[detectors\contact_1]])
+        snd:play(actor, 0, sound_object.s2d)
+    end
+
+    local pos = actor:position()
+    local dir = actor:direction()
+
+    local function spawn_item(section, distance, count)
+        count = tonumber(count) or 1
+        if count < 1 then count = 1 end
+        if count > 1000 then count = 1000 end
+
+        local start_pos = actor:position()
+        local fwd = actor:direction()
+        local hx, hz = fwd.x, fwd.z
+        local len = math.sqrt(hx*hx + hz*hz)
+        if len < 1e-3 then hx, hz = 1, 0 else hx, hz = hx/len, hz/len end
+
+        distance = tonumber(distance) or 0
+        if distance == 0 then
+            for i = 1, count do
+                alife():create(section, start_pos, 0, 0, actor:id())
+            end
+        elseif distance == -1 then
+            for i = 1, count do
+                alife():create(section, start_pos, actor:level_vertex_id(), actor:game_vertex_id())
+            end
+        else
+            local p = vector():set(
+                start_pos.x + hx * distance,
+                start_pos.y + 0.2,
+                start_pos.z + hz * distance
+            )
+            for i = 1, count do
+                alife():create(section, p, actor:level_vertex_id(), actor:game_vertex_id())
+            end
+        end
+    end
+
+    if original_mode == "item" then
+        local count = tonumber(self.count and self.count:GetText()) or 1
+        spawn_item(sect, dis, count)
+        return
+    end
+
+    if original_mode == "npc" then
+        local count = tonumber(self.count and self.count:GetText()) or 1
+        if count < 1 then count = 1 end
+        if count > 50 then count = 50 end
+
+        local fwd = actor:direction()
+        local hx, hz = fwd.x, fwd.z
+        local len = math.sqrt(hx*hx + hz*hz)
+        if len < 1e-3 then hx, hz = 1, 0 else hx, hz = hx/len, hz/len end
+
+        local p
+        if dis == -1 then
+            p = vector():set(pos.x, pos.y, pos.z)
+        else
+            local dist = (dis == 0) and 3 or dis
+            p = vector():set(
+                pos.x + hx * dist,
+                pos.y + 0.2,
+                pos.z + hz * dist
+            )
+        end
+
+        for i = 1, count do
+            alife():create(sect, p, actor:level_vertex_id(), actor:game_vertex_id())
+        end
+        return
+    end
+
+    if original_mode == "com" then
+        actor:set_character_community(sect, 0, 0)
+        return
+    end
+
+    if original_mode == "snd" then
+        local s = sound_object(sect)
+        if zm_dialog.last_music then
+            zm_dialog.last_music:stop()
+        end
+        s:play_at_pos(actor, vector():set(0,0,0), 0, sound_object.s2d)
+        zm_dialog.last_music = s
+        return
+    end
+
+    if original_mode == "anom" then
+        local actor = db.actor
+        if not actor then return end
+
+        local count = tonumber(self.count and self.count:GetText()) or 1
+        if count < 1 then count = 1 end
+        if count > 50 then count = 50 end
+
+        local pos = actor:position()
+        local fwd = actor:direction()
+        local hx, hz = fwd.x, fwd.z
+        local len = math.sqrt(hx*hx + hz*hz)
+        if len < 1e-3 then hx, hz = 1, 0 else hx, hz = hx/len, hz/len end
+
+        local base
+        if dis == -1 then
+            base = vector():set(pos.x, pos.y, pos.z)
+        else
+            local dist = (dis == 0) and 3 or dis
+            base = vector():set(
+                pos.x + hx * dist,
+                pos.y + 0.2,
+                pos.z + hz * dist
+            )
+        end
+
+        for i = 1, count do
+            spawn_anom(sect, base)
+        end
+        return
+    end
+
+    if original_mode == "weather" then
+        if string.find(sect, "fx_", 1, true) then
+            level.set_weather_fx(sect)
+            zm_god.save_var("god_weather_fx", true)
+        else
+            level.set_weather(sect, true)
+            zm_god.save_var("god_weather_fx", false)
+        end
+        zm_god.save_var("god_weather_type", sect)
+        return
+    end
+
+    if original_mode == "vid" then
+        self:OnButton_close_clicked()
+        xr_effects.run_tutorial(nil, nil, { sect })
+        return
+    end
+
+    if original_mode == "level" then
+        local index = self._level_index_by_coords and self._level_index_by_coords[sect]
+        if not index then return end
+
+        local data = zm_tbl.god_level_table[index]
+        if not data then return end
+        
+        local pos2 = actor:position()
+        local target_level = data.level
+        
+        self:OnButton_close_clicked()
+        level.add_pp_effector("teleport.ppe", 2006, false)
+        
+        local pos = vector()
+        pos:set(
+        data.position[1],
+        data.position[2],
+        data.position[3]
+        )
+
+        if level.name() == target_level then
+            actor:set_actor_position(pos)
+        else
+            zm_god.create_level_changer(
+                pos2,
+                actor:level_vertex_id(),
+                actor:game_vertex_id(),
+                data.level_vertex,
+                data.game_vertex,
+                pos,
+                actor:direction(),
+                target_level,
+                1
+            )
+        end
+    
+        return
+    end
+end
+
+---------------------------------------------------------------------------
+function tf_exp(num)
+	local tf, exp = tostring(math.floor(num)), 2
+	exp = string.len(tf) - 1 if exp > 6 then exp = 6 end
+	return exp
+end
+---------------------------------------------------------------------------
+
+function god_dialog:OnButton_close_clicked()
+	self:GetHolder():start_stop_menu	(self,false)
+	self.owner:Show						(true)
+	if level.present() and db.actor and db.actor:alive() then
+		get_console():execute("main_menu off")
+	end
+end
+
+-- Функция кнопки ВПЕРЕД
+function god_dialog:OnBtnNext()
+    if self.current_page < self.total_pages then
+        self.current_page = self.current_page + 1
+        self:ShowPage(self.current_page)
+    end
+end
+
+-- Функция кнопки НАЗАД
+function god_dialog:OnBtnPrev()
+    if self.current_page > 1 then
+        self.current_page = self.current_page - 1
+        self:ShowPage(self.current_page)
+    end
+end
+
+-- Функция отображение нужной страницы
+function god_dialog:ShowPage(page_id)
+    local all = {
+        self.btn_wpn, self.btn_ammo, self.btn_otf, self.btn_food, self.btn_medicines,
+        self.btn_art, self.btn_stalker, self.btn_mob, self.btn_level, self.btn_weather,
+        self.btn_anom, self.btn_other, self.btn_squads, self.btn_monster_items, self.btn_war,
+        self.btn_music, self.btn_jokes, self.btn_objects, self.btn_wpn_addons, self.btn_car, self.btn_decor_items
+    }
+    for _, b in ipairs(all) do if b then b:Show(false) end end
+
+    if page_id == 1 then
+        local p1 = {
+            self.btn_wpn, self.btn_ammo, self.btn_otf, self.btn_food, self.btn_medicines,
+            self.btn_art, self.btn_stalker, self.btn_mob, self.btn_level, self.btn_weather
+        }
+        for _, b in ipairs(p1) do if b then b:Show(true) end end
+        if self.prev_dlg_b then self.prev_dlg_b:Enable(false) end
+        if self.next_dlg_b then self.next_dlg_b:Enable(true) end
+
+    elseif page_id == 2 then
+        local p2 = {
+            self.btn_anom,  self.btn_other,  self.btn_squads,  self.btn_monster_items, self.btn_war,
+            self.btn_music, self.btn_jokes,  self.btn_objects, self.btn_wpn_addons,    self.btn_car 
+        }
+        for _, b in ipairs(p2) do if b then b:Show(true) end end
+        if self.prev_dlg_b then self.prev_dlg_b:Enable(true) end
+        if self.next_dlg_b then self.next_dlg_b:Enable(true) end
+		
+	elseif page_id == 3 then
+        local p3 = {
+            self.btn_decor_items
+        }
+        for _, b in ipairs(p3) do if b then b:Show(true) end end
+        if self.prev_dlg_b then self.prev_dlg_b:Enable(true) end
+        if self.next_dlg_b then self.next_dlg_b:Enable(false) end	
+    end
+end
+
+function god_dialog:AddItem(text)
+local itm = god_item()
+itm.dn:SetText(text)
+self.list:AddExistingItem(itm)
+end
+
+function god_dialog:AddItemToList(item_dispname, item_name, original_mode)
+    local _itm = god_item()
+    _itm.dn:SetText(item_dispname)
+    _itm.name:SetText(item_name)
+
+    -- Запоминаем реальный раздел (важно для спавна при включённом чекбоксе)
+    _itm._item_mode = original_mode or mode
+
+    self:GetListWnd("list_window"):AddItem(_itm)
+end
+
+local kAlt = {[DIK_keys.DIK_LMENU] = true, [DIK_keys.DIK_RMENU] = true}
+local kShift = {[DIK_keys.DIK_LSHIFT] = true, [DIK_keys.DIK_RSHIFT] = true}
+
+function god_dialog:OnKeyboard(dik, keyboard_action)  
+    CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
+
+    if keyboard_action == ui_events.WINDOW_KEY_PRESSED then
+        if kAlt[dik] then 
+            self.alt_pressed = true
+        elseif kShift[dik] then 
+            self.shift_pressed = true 
+        end
+        
+        if (self.shift_pressed and kAlt[dik]) or 
+           (self.alt_pressed and kShift[dik]) then
+            self:OnBtnChangeLanguage()
+        elseif dik == DIK_keys.DIK_DELETE then
+            self:OnBtnClearText()
+        end
+
+    elseif keyboard_action == ui_events.WINDOW_KEY_RELEASED then
+        if kAlt[dik] then 
+            self.alt_pressed = nil
+        elseif kShift[dik] then 
+            self.shift_pressed = nil 
+        end
+    end
+
+    if self.search_edit_box then
+        local cur = string.lower(self.search_edit_box:GetText() or "")
+        if self._search_text_prev ~= cur then
+            self._search_text_prev = cur
+            if self.OnSearchTextChanged then
+                self:OnSearchTextChanged()
+            end
+        end
+    end
+
+    local bind = dik_to_bind(dik)
+    if bind == key_bindings.kQUIT then
+        self:OnButton_close_clicked()
+    else
+        if keyboard_action == ui_events.WINDOW_KEY_PRESSED then
+            if dik == DIK_keys.DIK_RETURN then
+                self:OnButton_spawnitem_clicked()
+            elseif dik == DIK_keys.DIK_Q then
+                if self.current_page > 1 then
+                    self:OnBtnPrev()
+                end
+            elseif dik == DIK_keys.DIK_E then
+                if self.current_page < self.total_pages then
+                    self:OnBtnNext()
+                end
+            elseif dik == DIK_keys.DIK_TAB then
+                self:OnBtnShowDescr()
+            end
+        end
+    end
+
+    return true
+end
+
+-- Спауним аномалию
+function spawn_anom(item,pos)
+
+local obj = alife():create(item,pos,db.actor:level_vertex_id(),db.actor:game_vertex_id())
+    if string.find(obj:section_name(), "zone_mine_gravitational") or
+       string.find(obj:section_name(), "field") or 
+       string.find(obj:section_name(), "teleport") or
+       string.find(obj:section_name(), "death") or  
+       string.find(obj:section_name(), "sarcofag") or  
+       string.find(obj:section_name(), "zone_radioactive") then
+     zm_anom.create_anom(obj,3, pos, db.actor:level_vertex_id(), db.actor:game_vertex_id(),"field")
+       else
+     zm_anom.create_anom(obj,3, pos, db.actor:level_vertex_id(), db.actor:game_vertex_id())
+end
+end
+-----------------------------------------------------------Поиск---------------------------------------------------------------------------------------------------------------------------------
+-- Поиск с поддержкой «искать везде» + имена для всех разделов (включая локации)
+function god_dialog:OnSearchTextChanged()
+    if not self.search_edit_box or not self.list_box then return end
+
+    local function get_item_name(sect)
+        local ini = system_ini()
+        local raw = (ini:line_exist(sect, "inv_name") and ini:r_string(sect, "inv_name")) or sect
+        return game.translate_string(raw)
+    end
+
+    local q = lower_any(self.search_edit_box:GetText() or "")
+    self.list_box:RemoveAll()
+
+    local search_everywhere = is_checked(self.search_all)
+    if search_everywhere then
+        self:EnsureAllByMode()
+    end
+
+    local pool = {}
+    if search_everywhere and type(self.all_by_mode) == "table" then
+        local seen = {}
+        for _, pack in pairs(self.all_by_mode) do
+            if type(pack) == "table" and type(pack.list) == "table" then
+                for _, sect in ipairs(pack.list) do
+                    if sect and not seen[sect] then
+                        table.insert(pool, { sect = sect, mode = pack.mode })
+                        seen[sect] = true
+                    end
+                end
+            end
+        end
+    else
+        if self.all_items then
+            for _, sect in ipairs(self.all_items) do
+                table.insert(pool, { sect = sect, mode = mode })
+            end
+        end
+    end
+
+    -- Секции из таблицы, которых нет в данных (таблица рассчитана на моды, например pov_zone_*), в список не берём:
+    -- выбор такого пункта давал FATAL «Can't open section» (ЗП, 18.11).
+    do
+        local kept = {}
+        for _, entry in ipairs(pool) do
+            local missing = (entry.mode == "item" or entry.mode == "npc") and type(entry.sect) == "string"
+                and not system_ini():section_exist(entry.sect)
+            if not missing then table.insert(kept, entry) end
+        end
+        pool = kept
+    end
+
+    for _, entry in ipairs(pool) do
+        local sect = entry.sect
+
+        local name = nil
+
+        if entry.mode == "level" and self._level_name_by_section then
+            local index = self._level_name_by_section[sect]
+            if index and zm_tbl.god_level_table[index] then
+                local data = zm_tbl.god_level_table[index]
+                name = data.name .. " | " ..
+                    string.format("%.2f %.2f %.2f", 
+                        data.position[1], data.position[2], data.position[3]
+                    )
+            end
+        end
+
+        name = name or
+            (self._npc_name_by_section     and self._npc_name_by_section[sect])     or
+            (self._mob_name_by_section     and self._mob_name_by_section[sect])     or
+            (self._car_name_by_section     and self._car_name_by_section[sect])     or 
+            (self._decor_name_by_section   and self._decor_name_by_section[sect])   or
+            (self._level_name_by_section   and self._level_name_by_section[sect])   or
+            (self._weather_name_by_section and self._weather_name_by_section[sect]) or
+            (self._anom_name_by_section    and self._anom_name_by_section[sect])    or
+            (self._com_name_by_section     and self._com_name_by_section[sect])     or
+            (self._vid_name_by_section     and self._vid_name_by_section[sect])     or
+            (self._music_name_by_section   and self._music_name_by_section[sect])   or
+            (self._jokes_name_by_section   and self._jokes_name_by_section[sect])   or
+            get_item_name(sect)
+
+        if q == "" or
+           string.find(lower_any(name), q, 1, true) or
+           string.find(lower_any(sect), q, 1, true) then
+            self:AddItemToList(name, sect, entry.mode)
+        end
+    end
+end
+
+-- Унифицированный сбор «всех разделов» для чекбокса
+function god_dialog:EnsureAllByMode()
+    local function safe_collect(tbl, has_names, m)
+        local t, dict = {}, {}
+        if type(tbl) == "table" then
+            if has_names then
+                for _, v in ipairs(tbl) do
+                    local sect = v and v[1]
+                    if sect then
+                        table.insert(t, sect)
+                        dict[sect] = v[2] or sect
+                    end
+                end
+            else
+                for _, sect in ipairs(tbl) do
+                    if sect then table.insert(t, sect) end
+                end
+            end
+        end
+        return { list = t, mode = m, dict = dict }
+    end
+
+    local function safe_collect_name_first(tbl, m)
+        local t, dict = {}, {}
+        if type(tbl) == "table" then
+            for _, v in ipairs(tbl) do
+                local name, sect = v[1], v[2]
+                if sect then
+                    table.insert(t, sect)
+                    dict[sect] = name or sect
+                end
+            end
+        end
+        return { list = t, mode = m, dict = dict }
+    end
+	
+	self:BuildLevelIndexIfNeeded()
+
+    self.all_by_mode = {
+        wpn        = safe_collect(zm_tbl.god_weapons_table        or {}, false, "item"),
+        ammo       = safe_collect(zm_tbl.god_ammo_table           or {}, false, "item"),
+        otf        = safe_collect(zm_tbl.god_outfits_table        or {}, false, "item"),
+        food       = safe_collect(zm_tbl.god_food_table           or {}, false, "item"),
+		medicines  = safe_collect(zm_tbl.god_medicines_table      or {}, false, "item"),
+        art        = safe_collect(zm_tbl.god_artefacts_table      or {}, false, "item"),
+        npc        = safe_collect(zm_tbl.god_stalker_table        or {}, true,  "npc"),
+        mob        = safe_collect(zm_tbl.god_mob_table            or {}, true,  "npc"),
+        car        = safe_collect(zm_tbl.god_car_table            or {}, true,  "npc"),
+        decor      = safe_collect(zm_tbl.god_decor_items_table    or {}, true,  "npc"), 
+        level      = safe_collect(self._levels_list                or {}, true,  "level"),
+        weather    = safe_collect(zm_tbl.god_weather_table        or {}, true,  "weather"),
+        anom       = safe_collect(zm_tbl.god_anom_table           or {}, true,  "anom"),
+        com        = safe_collect(zm_tbl.god_community_table      or {}, true,  "com"),
+		other      = safe_collect(zm_tbl.god_other_table          or {}, false, "item"),
+        mob_items  = safe_collect(zm_tbl.god_monster_items_table  or {}, false, "item"),
+        objects    = safe_collect(zm_tbl.god_info_table           or {}, false, "item"),
+        wpn_addons = safe_collect(zm_tbl.god_wpn_addons_table     or {}, false, "item"),
+        vid        = safe_collect(zm_tbl.god_vid_table            or {}, true,  "vid"),
+        music      = safe_collect_name_first(zm_tbl.god_music_table or {}, "snd"),
+        jokes      = safe_collect_name_first(zm_tbl.god_jokes_table or {}, "snd"),
+    }
+
+    self._npc_name_by_section     = self.all_by_mode.npc.dict
+    self._mob_name_by_section     = self.all_by_mode.mob.dict
+    self._car_name_by_section     = self.all_by_mode.car.dict
+    self._decor_name_by_section   = self.all_by_mode.decor.dict 
+    self._level_name_by_section   = self.all_by_mode.level.dict
+    self._weather_name_by_section = self.all_by_mode.weather.dict
+    self._anom_name_by_section    = self.all_by_mode.zm_anom.dict
+    self._com_name_by_section     = self.all_by_mode.com.dict
+    self._vid_name_by_section     = self.all_by_mode.vid.dict
+    self._music_name_by_section   = self.all_by_mode.music.dict
+    self._jokes_name_by_section   = self.all_by_mode.jokes.dict
+end
+
+function god_dialog:Update()
+    CUIScriptWnd.Update(self)
+
+    local cur = is_checked(self.search_all)
+    if cur ~= self._search_all_prev then
+        self._search_all_prev = cur
+        self:OnSearchTextChanged()
+    end
+end
+
+function god_dialog:OnChangeEditText()
+	local text = self.search_edit_box:GetText()
+	local len_l = #self.last_text
+	local len_t = #text
+	if self.lang_mode and len_l<len_t then
+		local s, l = "", ""
+		local f = false
+		for i=1,len_t do
+			l = text:sub(i,i)
+			if f==false and (len_l<i or l~=self.last_text:sub(i,i)) then
+				f = true
+				l = translit(l)
+			end
+			s = s..l
+		end
+		self.last_text = s
+		self.search_edit_box:SetText(s)
+	else
+		self.last_text = text
+	end
+end
+
+function god_dialog:SetText(str)
+	self.last_text = tostring(str) or ""
+	self.search_edit_box:SetText(self.last_text)
+end
+
+function god_dialog:GetText()
+	return self.search_edit_box:GetText()
+end
+
+function god_dialog:OnBtnClearText()
+	self.last_text = ""
+	self.search_edit_box:SetText("")
+end
+
+function god_dialog:OnBtnChangeLanguage()
+	self.lang_mode = not self.lang_mode
+	self.btn_lang:SetText(self.lang_mode and "РУС" or "ENG")
+end
+
+-- Построение списка локаций
+function god_dialog:BuildLevelIndexIfNeeded()
+    if self._levels_list and self._level_name_by_section and self._level_index_by_coords then
+        return
+    end
+
+    self._levels_list = {}
+    self._level_name_by_section = {}
+    self._level_index_by_coords = {}
+	if god and zm_god.del_level_changer then zm_god.del_level_changer() end
+
+    for i, data in ipairs(zm_tbl.god_level_table or {}) do
+
+        local level_disp = ""
+		
+        if data.game_vertex then
+            local vertex = game_graph():vertex(data.game_vertex)
+            if vertex then
+                local lvl_id = vertex:level_id()
+                level_disp = game.translate_string(
+                    alife():level_name(lvl_id)
+                )
+            end
+        end
+
+        local coords =
+            tostring(data.position[1]) .. " " ..
+            tostring(data.position[2]) .. " " ..
+            tostring(data.position[3])
+
+        local disp = level_disp .. " (" .. data.name .. ")"
+
+        table.insert(self._levels_list, {coords, disp})
+        self._level_name_by_section[coords] = disp
+        self._level_index_by_coords[coords] = i
+    end
+end
+
+-----------------------------------------------------------Поиск end-----------------------------------------------------------------------------------------------------------------------------
+
+--------------------------------------------------Спавн-меню с расширенным функционалом Версия: 2.2.1  Автор:  naxac ----------------------------------------------------------------------------
+_G.sys_ini = system_ini()
+local translate = game.translate_string
+local string_format = string.format
+local kScreen = math.min( (1024/768) / (device().width/device().height), 1 )
+local function get_inv_name( section, def )
+	if sys_ini:section_exist( section ) and sys_ini:line_exist( section, "inv_name" ) then
+		return translate( sys_ini:r_string_wq( section, "inv_name" ) )
+	end
+	return translate( def )
+end
+
+function get_icon(section)
+    if zm_tbl.god_npc_icons_table[section] then
+        local tex = zm_tbl.god_npc_icons_table[section]
+        local ti = GetTextureInfo(tex, "ui\\ui_npc_unique")
+        if ti then
+            local r = ti:get_rect()
+            return Frect():set(r.x1, r.y1, r.x2 - r.x1, r.y2 - r.y1), "ui\\ui_npc_unique"
+        end
+    end
+    if sys_ini:section_exist(section) and sys_ini:line_exist(section, "inv_grid_x") then
+        return Frect():set(
+            sys_ini:r_u32(section, "inv_grid_x")*50,
+            sys_ini:r_u32(section, "inv_grid_y")*50,
+            sys_ini:r_u32(section, "inv_grid_width")*50,
+            sys_ini:r_u32(section, "inv_grid_height")*50),
+            "ui\\ui_icon_equipment"
+    elseif sys_ini:line_exist(section, "icon") then
+        local tex = sys_ini:r_string(section, "icon")
+        if tex then
+            local tex_info
+            local file
+
+            if string.sub(tex, 1, 15) == "ui_npc_monster_" then
+                tex_info = GetTextureInfo(tex, "ui\\ui_npc_monster")
+                file = "ui\\ui_npc_monster"
+            else
+                tex_info = GetTextureInfo(tex, tex)
+                file = tex_info:get_file_name()
+            end
+
+            if tex_info then
+                local r = tex_info:get_rect()
+                return Frect():set(r.x1, r.y1, r.x2 - r.x1, r.y2 - r.y1), file
+            end
+        end
+
+    --Заглушка
+    else
+        return Frect():set(249,940,83,47), "ui\\ui_iconsTotal"
+    end
+end
+
+function god_dialog:GetDescription(indx)
+    local itm = self.list_box:GetItem(indx)
+    if itm == nil then
+        self.descr:SetText("")
+        self.pict:Show(false)
+        self.cost:SetText("")
+        self.weight:SetText("")
+        return
+    end
+
+    local sect = itm.name:GetText()
+    if not sys_ini:section_exist(sect) then
+        self.descr:SetText("")
+        self.pict:Show(false)
+        self.cost:SetText("")
+        self.weight:SetText("")
+        return
+    end
+
+    -- Получаем иконку
+    local rect, file = get_icon(sect)
+    if rect and file then
+        local pw = (rect.x2/5)*4*kScreen
+        local ph = (rect.y2/5)*4
+        local px = -50 + 210-(pw/2)
+        local py = 40 + 75-(ph/2)
+        self.pict:InitTexture(file)
+        self.pict:SetOriginalRect(rect.x1,rect.y1,rect.x2,rect.y2)
+        self.pict:Init(px,py,pw,ph)
+        self.pict:SetStretchTexture(true)
+        self.pict:Show(true)
+    else
+        self.pict:Show(false) 
+    end
+
+    -- Получаем описание
+    local description = ""
+    if sys_ini:line_exist(sect, "description") then
+        local str = sys_ini:r_string_wq(sect, "description")
+        if str and str ~= "" then
+            description = translate(str)
+        end
+    end
+
+    local ext_descr, pos_mode = self:GetExtDescr(sect)
+    if ext_descr then
+        if pos_mode then
+            description = description.."\\n \\n%c[white]"..ext_descr
+        else
+            description = ext_descr.."\\n \\n%c[default]"..description
+        end
+    end
+    self.descr:SetText(description)
+
+    -- Цена и вес
+    if sys_ini:line_exist(sect, "cost") then
+        self.cost:SetText(string_format("Цена: %d руб.", sys_ini:r_float(sect, "cost")))
+    else
+        self.cost:SetText("")
+    end
+    if sys_ini:line_exist(sect, "inv_weight") then
+        self.weight:SetText(string_format("Вес: %.2f кг.", sys_ini:r_float(sect, "inv_weight")))
+    else
+        self.weight:SetText("")
+    end
+end
+
+local is_eatable = {
+	[clsid.obj_antirad]	= true,
+	[clsid.obj_bandage]	= true,
+	[clsid.obj_bottle]	= true,
+	[clsid.obj_food]	= true,
+	[clsid.obj_medkit]	= true
+}
+
+local is_artefact = {
+	[clsid.art_bast_artefact]	= true,
+	[clsid.art_black_drops]		= true,
+	[clsid.art_dummy]			= true,
+	[clsid.art_electric_ball]	= true,
+	[clsid.art_faded_ball]		= true,
+	[clsid.art_galantine]		= true,
+	[clsid.art_gravi]			= true,
+	[clsid.art_gravi_black]		= true,
+	[clsid.art_mercury_ball]	= true,
+	[clsid.art_needles]			= true,
+	[clsid.art_rusty_hair]		= true,
+	[clsid.art_thorn]			= true,
+	[clsid.art_zuda]			= true,
+	[clsid.artefact]			= true,
+	[clsid.artefact_s]			= true
+}
+
+local is_magazined_weapon = {
+	[clsid.wpn_fort]		= true,
+	[clsid.wpn_hpsa]		= true,
+	[clsid.wpn_hpsa_s]		= true,
+	[clsid.wpn_pm]			= true,
+	[clsid.wpn_pm_s]		= true,
+	[clsid.wpn_usp45]		= true,	
+	[clsid.wpn_usp45_s]		= true,	
+	[clsid.wpn_walther]		= true,
+	[clsid.wpn_walther_s]	= true,
+	[clsid.wpn_ak74_s]		= true,
+	[clsid.wpn_binocular_s]	= true,
+	[clsid.wpn_bm16_s]		= true,
+	[clsid.wpn_groza_s]		= true,
+	[clsid.wpn_lr300_s]		= true,
+	[clsid.wpn_rg6_s]		= true,
+	[clsid.wpn_rpg7_s]		= true,
+	[clsid.wpn_shotgun_s]	= true,
+	[clsid.wpn_svd_s]		= true,
+	[clsid.wpn_svu_s]		= true,
+	[clsid.wpn_val_s]		= true,
+	[clsid.wpn_vintorez_s]	= true
+}
+
+local is_outfit = {
+	[clsid.equ_exo]			= true,
+	[clsid.equ_military]	= true,
+	[clsid.equ_scientific]	= true,
+	[clsid.equ_stalker_s]	= true,
+	[clsid.equ_stalker]		= true
+}
+
+local is_grenade={
+	[clsid.wpn_grenade_f1]		= true,
+	[clsid.wpn_grenade_fake]	= true,
+	[clsid.wpn_grenade_rgd5]	= true,
+	[clsid.wpn_grenade_rpg7]	= true
+}
+local is_knife={
+	[clsid.wpn_knife]	=true,
+	[clsid.wpn_knife_s]	=true
+}
+
+local is_scope = {
+	[clsid.wpn_scope_s]	= true,
+	[clsid.wpn_scope]	= true
+}
+
+-- Параметры актёра, по которым считаются некоторые параметры артефактов или костюмов
+local conditions = {
+	bleeding_restore_speed	= sys_ini:r_float('actor_condition', 'bleeding_v') /100,
+	health_restore_speed	= sys_ini:r_float('actor_condition', 'satiety_health_v') /100,
+	power_restore_speed		= sys_ini:r_float('actor_condition', 'satiety_power_v'),
+	satiety_restore_speed	= sys_ini:r_float('actor_condition', 'satiety_v') /100,
+	radiation_restore_speed	= sys_ini:r_float('actor_condition', 'radiation_v'),
+	psy_health_restore_speed= sys_ini:r_float('actor_condition', 'psy_health_v')
+}
+
+conditions.inventory_radiation = conditions.radiation_restore_speed
+-- параметры костюмов и артов
+local conditions_params = {
+	{ prop = "health_restore_speed",	text = "Здоровье:"		},
+	{ prop = "bleeding_restore_speed",	text = "Кровотечение:"	},
+	{ prop = "satiety_restore_speed",	text = "Сытость:"		},
+	{ prop = "power_restore_speed",		text = "Выносливость:"	},
+	{ prop = "radiation_restore_speed",	text = "Облучение:"		},
+	{ prop = "inventory_radiation",		text = "Облучение:"		},
+	{ prop = "psy_health_restore_speed",text = "Пси-здоровье:"	}
+}
+
+-- иммунитеы артефактов и защиты котюмов
+local hit_types = {
+	{ prop = "burn",			text = "Ожог:"			},
+	{ prop = "shock",			text = "Электрошок:"	},
+	{ prop = "strike",			text = "Удар:"			},
+	{ prop = "wound",			text = "Разрыв:"		},
+	{ prop = "radiation",		text = "Радиация:"		},
+	{ prop = "telepatic",		text = "Телепатия:"		},
+	{ prop = "chemical_burn",	text = "Хим. ожог:"		},
+	{ prop = "explosion",		text = "Взрыв:"			},
+	{ prop = "fire_wound",		text = "Пулестойкость:"	}
+}
+
+-- Параметры еды
+local eatable_params = {
+	{ prop = "eat_health",				text = "Здоровье:"		},
+	{ prop = "wounds_heal_perc",		text = "Кровотечение:"	},
+	{ prop = "eat_satiety",				text = "Сытость:"		},
+	{ prop = "eat_power",				text = "Выносливость:"	},
+	{ prop = "eat_alcohol",				text = "Опьянение:"		},
+	{ prop = "eat_radiation",			text = "Радиация:"		}
+}
+
+-- Получаем параметры артефактов
+function GetAfParams(section)
+	local val, txt = 0, ""
+	for i,t in ipairs(conditions_params) do
+		val = sys_ini:line_exist(section, t.prop) and sys_ini:r_float(section, t.prop) or 0
+		if val~=0 then
+			val = val/conditions[t.prop]
+			txt = txt.."%c[white]• "..t.text.." "
+			unit = "%"
+			if t.prop == "bleeding_restore_speed" then
+				txt = txt..(val>0 and "%c[green]" or "%c[red]+")
+				val = -val
+			elseif t.prop == "radiation_restore_speed"
+				or t.prop == "inventory_radiation" 
+			then
+				txt = txt..(val>0 and "%c[red]+" or "%c[green]")
+				unit = "Ки"
+			else
+				txt = txt..(val>0 and "%c[green]+" or "%c[red]")
+			end
+			txt = txt..string_format("%d",val)..unit.."\\n"
+		end
+	end
+
+	local hit_absorbation_sect = sys_ini:r_string(section, "hit_absorbation_sect")
+	for i,t in ipairs(hit_types) do
+		val = sys_ini:r_float(hit_absorbation_sect, t.prop.."_immunity")
+		if val~=1 then
+			val = 100-val*100
+			txt = txt.."%c[white]• "..t.text.." "..(val<0 and "%c[red]" or "%c[green]+")..string_format("%d%%",val).."\\n"
+		end
+	end
+
+	if sys_ini:line_exist(section, "additional_weight") then
+		val = sys_ini:r_float(section, "additional_weight")
+		if val~=0 then
+			txt = txt.."%c[white]• Переносимый вес: "..(val>0 and "%c[green]+" or "%c[red]")..string_format("%.1f",val).." кг\\n"
+		end
+	end
+	
+	if sys_ini:line_exist(section, "jump_speed_delta") then
+		val = sys_ini:r_float(section, "jump_speed_delta")
+		if val~=0 then
+			txt = txt.."%c[white]• Высота прыжка: "..(val>0 and "%c[green]+" or "%c[red]")..string_format("%.1f",val).." м\\n"
+		end
+	end
+	return txt
+end
+
+-- Получаем параметры костмов
+function GetOutfitParams(section)
+	local txt = ""
+	local val = 0
+	for i,t in ipairs(hit_types) do
+		val = sys_ini:r_float(section, t.prop.."_protection")
+		if val~=0 then
+			val = val*100
+			txt = txt.."%c[white]• "..t.text.." "..(val<0 and "%c[red]" or "%c[green]+")..string_format("%d%%",val).."\\n"
+		end
+	end
+
+	if sys_ini:line_exist(section, "additional_inventory_weight") then
+		val = sys_ini:r_float(section, "additional_inventory_weight")
+		if val ~= 0 then
+			txt = txt.."%c[white]• Грузоподъёмность: %c[green]+"..string_format("%.1f",val).." кг\\n"
+		end
+	end
+	if sys_ini:line_exist(section, "power_loss") then
+		val = sys_ini:r_float(section, "power_loss")
+		if val ~= 1 then
+			val = val*100 - 100
+			txt = txt.."%c[white]• Усталость: "..(val>0 and "%c[red]+" or "%c[green]")..string_format("%d",val).."%\\n"
+		end
+	end
+	if sys_ini:line_exist(section, "power_restore_speed") then
+		val = sys_ini:r_float(section, "power_restore_speed")
+		if val ~= 0 then
+			txt = txt.."%c[white]• Выносливость: "..(val>0 and "%c[green]+" or "%c[red]")..string_format("%d",val*1000).."%\\n"
+		end
+	end
+	if sys_ini:line_exist(section, "health_restore_speed") then
+		val = sys_ini:r_float(section, "health_restore_speed")
+		if val ~= 0 then
+			txt = txt.."%c[white]• Здоровье: "..(val>0 and "%c[green]+" or "%c[red]")..string_format("%d",val*1000).."%\\n"
+		end
+	end
+	if sys_ini:line_exist(section, "bleeding_restore_speed") then
+		val = sys_ini:r_float(section, "bleeding_restore_speed")
+		if val ~= 0 then
+			txt = txt.."%c[white]• Кровотечение: "..(val>0 and "%c[green]+" or "%c[red]")..string_format("%d",val*1000).."%\\n"
+		end
+	end
+	if sys_ini:line_exist(section, "satiety_restore_speed") then
+		val = sys_ini:r_float(section, "satiety_restore_speed")
+		if val ~= 0 then
+			txt = txt.."%c[white]• Сытость: "..(val>0 and "%c[green]+" or "%c[red]")..string_format("%d",val*1000).."%\\n"
+		end
+	end
+
+	if sys_ini:line_exist(section, "immunities_sect") then
+		txt = txt.." \\n%c[white]Коэффициенты сопротивления к износу:\\n"
+		local immunities_sect = sys_ini:r_string(section, "immunities_sect")
+		for i,t in ipairs(hit_types) do
+			val = sys_ini:r_float(immunities_sect, t.prop.."_immunity")
+			txt = txt.."• "..t.text.." "..string_format("%f",val).."\\n"
+		end
+	end
+	return txt
+end
+
+-- Получаем описание оружия
+function GetWeaponParams(section)
+	local text = "Боеприпасы:\\n"
+	local addons = nil
+	local s = sys_ini:r_string(section, 'ammo_class')
+	for a in string.gfind(s, "[%w_%-%.]+") do
+		text = text.."• "..get_inv_name(a).."\\n"
+	end
+	local gl = sys_ini:r_u32(section, 'grenade_launcher_status')
+	if gl~=0 then
+		s = sys_ini:line_exist(section, "grenade_class") and sys_ini:r_string(section, 'grenade_class')
+		if s and s~="ammo_vog-27" then	-- не коллиматор
+			for a in string.gfind(s, "[%w_%-%.]+") do
+				text = text.."• "..get_inv_name(a).."\\n"
+			end
+		end
+	end
+
+	local n = sys_ini:r_u32(section, 'scope_status')
+	if n ~= 0 then
+		addons = "Навесы:\\n"
+		if n == 1 then
+			s = sys_ini:r_float(section, 'scope_zoom_factor')
+			n = 67.5/(s*0.75)
+			addons = addons.."• Интегрированный x"..string_format("%d", n).."-кратный прицел\\n"
+		else
+			addons = addons.."• "..get_inv_name( sys_ini:r_string(section, 'scope_name') ).."\\n"
+		end
+	end
+
+	n = sys_ini:r_u32(section, 'silencer_status')
+	if n ~= 0 then
+		if addons == nil then
+			addons = "Навесы:\\n"
+		end
+		if n == 1 then
+			addons = addons.."• Интегрированный глушитель\\n"
+		else
+			addons = addons.."• "..get_inv_name( sys_ini:r_string(section, 'silencer_name') ).."\\n"
+		end
+	end
+
+	if gl ~= 0 then
+		if addons == nil then
+			addons = "Навесы:\\n"
+		end
+		if gl == 1 then
+			addons = addons.."• Интегрированный подствольный гранатомёт\\n"
+		else
+			addons = addons.."• "..get_inv_name( sys_ini:r_string(section, 'grenade_launcher_name') ).."\\n"
+		end
+	end
+
+	if addons then
+		text = text..addons
+	end
+	text = text.." \\n"
+
+	n = sys_ini:r_u32(section, 'fire_distance')
+	text = text.."• эффективная дальность: "..string_format("%d", n).." метров\\n"
+
+	n = sys_ini:r_u32(section, 'rpm')
+	text = text.."• скорострельность: "..string_format("%d", n).." в/мин\\n"
+
+	n = sys_ini:r_u32(section, 'ammo_mag_size')
+	text = text.."• ёмкость магазина: "..string_format("%d", n).."\\n"
+
+	if sys_ini:r_clsid(section, "class") == clsid.wpn_binocular_s then
+		text = text.."• регулируемый прицел\\n"
+		if sys_ini:r_bool(section, "vision_present") == true then
+			text = text.."• автозахват цели\\n"
+		end
+	end
+
+	if string.find(section, "_kalibr") then
+		text = text.."• смена калибра\\n"
+	end
+	if string.find(section, "_otdaca") then
+		text = text.."• уменьшена отдача\\n"
+	end
+	if string.find(section, "_ves") then
+		text = text.."• снижен вес\\n"
+	end
+
+	return text
+end
+
+function GetEatableParams(section)
+	local val, txt = 0, ""
+	for i, t in ipairs(eatable_params) do
+		if sys_ini:line_exist(section, t.prop) then
+			val = sys_ini:r_float(section, t.prop)
+			if val~=0 then
+				txt = txt.."%c[white]• "..t.text.." "
+				if t.prop == "wounds_heal_perc" then
+					txt = txt..(val>0 and "%c[green]" or "%c[red]+")
+					val = -val
+				elseif t.prop == "eat_alcohol"
+					or t.prop == "eat_radiation"
+				then
+					txt = txt..(val>0 and "%c[red]+" or "%c[green]")
+				else
+					txt = txt..(val>0 and "%c[green]+" or "%c[red]")
+				end
+				txt = txt..string_format("%d",val*100).."%\\n"
+			end
+		end
+	end
+	return txt
+end
+
+function GetInventoryBoxItems(section)
+	local text = ""
+	if not sys_ini:line_exist(section, "custom_data") then
+		return text
+	end
+
+	local cd = sys_ini:r_string(section, "custom_data")
+	local ini = ini_file(cd)
+	if ini:section_exist("spawn") then
+		local res, id, val
+		for i = 0, ini:line_count("spawn")-1 do
+			res, id, val = ini:r_line("spawn", i, "", "")
+			val = tonumber(val)
+			if val and val == 1 then
+				val = nil
+			end
+			text = text..get_inv_name(id)..
+				(val and " %c[255,255,255,0]x"..val or "")..
+				" %c[255,160,160,160]("..id..")%c[255,255,255,255] \\n"
+		end
+	end
+	return text
+end
+
+function god_dialog:GetExtDescr( section )
+	local txt = nil
+	local mode = true
+	local cls = sys_ini:r_clsid( section, "class" )
+
+	if is_eatable[cls] then
+		txt = GetEatableParams(section)
+	elseif is_artefact[cls] then
+		txt = GetAfParams(section)
+		mode = true
+	elseif is_magazined_weapon[cls] then
+		txt = GetWeaponParams(section)
+	elseif is_outfit[cls] then
+		txt = GetOutfitParams(section)
+	elseif is_grenade[cls] then
+		local fr = sys_ini:r_float(section, 'frags_r')
+		local br =  sys_ini:r_float(section, 'blast_r')
+		txt = string_format( "• опасный радиус: %.1f м.", (fr+br)/2 ).."\\n"
+	elseif is_knife[cls] then
+		local d = sys_ini:r_float(section, 'fire_distance')
+		txt = string_format( "• дистанция удара: %.2f м.", d ).."\\n"
+	elseif is_scope[cls] then
+		local zf = sys_ini:r_float(section, 'scope_zoom_factor')
+		local zoom = 67.5/(zf*0.75)
+		txt = "• увеличение: x"..string_format("%.1f", zoom).."\\n"
+	elseif cls == clsid.inventory_box then
+		txt = GetInventoryBoxItems(section)
+	end
+
+	return txt, mode
+end
+--------------------------------------------------Спавн-меню с расширенным функционалом Версия: 2.2.1  Автор:  naxac end ---------------------------------------------------------------------------------
+
+---------------------------------------------------------------------Режим Бога---------------------------------------------------------------------------------------------------------------------------
+
+function god_dialog:god_mode_full_GetCheck()
+    return self.god_mode_full:GetCheck()
+end
+function god_dialog:god_mode_GetCheck()
+    return self.god_mode:GetCheck()
+end
+function god_dialog:unlimited_ammo_mode_GetCheck()
+    return self.unlimited_ammo_mode:GetCheck()
+end
+function god_dialog:infinity_run_mode_GetCheck()
+    return self.infinity_run_mode:GetCheck()
+end
+function god_dialog:unlimited_weight_mode_GetCheck()
+    return self.unlimited_weight_mode:GetCheck()
+end
+
+function god_dialog:update_full_check()
+    if  self.god_mode:GetCheck()
+    and self.unlimited_ammo_mode:GetCheck()
+    and self.infinity_run_mode:GetCheck()
+    and self.unlimited_weight_mode:GetCheck()
+    then
+        self.god_mode_full:SetCheck(true)
+    else
+        self.god_mode_full:SetCheck(false)
+    end
+end
+
+-- =======================
+--        Обработчики
+-- =======================
+
+function god_dialog:god_mode_full_button_clicked()
+    if self:god_mode_full_GetCheck() then
+        con("g_god on")
+        con("g_unlimitedammo on")
+        con("g_infinityrun on")
+        con("g_unlimitedcarryweight on")
+
+        self.god_mode:SetCheck(true)
+        self.unlimited_ammo_mode:SetCheck(true)
+        self.infinity_run_mode:SetCheck(true)
+        self.unlimited_weight_mode:SetCheck(true)
+    else
+        con("g_god off")
+        con("g_unlimitedammo off")
+        con("g_infinityrun off")
+        con("g_unlimitedcarryweight off")
+
+        self.god_mode:SetCheck(false)
+        self.unlimited_ammo_mode:SetCheck(false)
+        self.infinity_run_mode:SetCheck(false)
+        self.unlimited_weight_mode:SetCheck(false)
+    end
+
+    local snd = sound_object([[detectors\contact_1]])
+    snd:play(db.actor, 0, sound_object.s2d)
+end
+
+function god_dialog:god_mode_button_clicked()
+    if self:god_mode_GetCheck() then
+        con("g_god on")
+    else
+        con("g_god off")
+    end
+    self:update_full_check()
+    local snd = sound_object([[detectors\contact_1]])
+    snd:play(db.actor, 0, sound_object.s2d)
+end
+
+function god_dialog:unlimited_ammo_mode_button_clicked()
+    if self:unlimited_ammo_mode_GetCheck() then
+        con("g_unlimitedammo on")
+    else
+        con("g_unlimitedammo off")
+    end
+    self:update_full_check()
+    local snd = sound_object([[detectors\contact_1]])
+    snd:play(db.actor, 0, sound_object.s2d)
+end
+
+function god_dialog:infinity_run_mode_button_clicked()
+    if self:infinity_run_mode_GetCheck() then
+        con("g_infinityrun on")
+    else
+        con("g_infinityrun off")
+    end
+    self:update_full_check()
+    local snd = sound_object([[detectors\contact_1]])
+    snd:play(db.actor, 0, sound_object.s2d)
+end
+
+function god_dialog:unlimited_weight_mode_button_clicked()
+    if self:unlimited_weight_mode_GetCheck() then
+        con("g_unlimitedcarryweight on")
+    else
+        con("g_unlimitedcarryweight off")
+    end
+    self:update_full_check()
+    local snd = sound_object([[detectors\contact_1]])
+    snd:play(db.actor, 0, sound_object.s2d)
+end
+
+-- =======================
+--   Служебные функции
+-- =======================
+
+function god_dialog:check_game()
+    local check = false
+    if level.present() and (db.actor ~= nil) and db.actor:alive() then
+        check = true
+    end
+    return check
+end
+
+-- ¬Вывод инфы в консоль
+function con(msg)
+get_console():execute(msg)
+end
+--------------------------------------------------------------------Режим Бога End------------------------------------------------------------------------------------------------------------------------

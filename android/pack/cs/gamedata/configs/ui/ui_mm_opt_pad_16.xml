@@ -1,0 +1,190 @@
+<w>
+	<!-- Вкладка «Геймпад» в Опции > Управление (ui_mm_opt_pad.script). По образцу Enhanced Edition:
+	     значки кнопок, раскладка, чувствительность, своя помощь в прицеливании, назначение кнопок, схема. -->
+	<pad_tab>
+		<cap_setup x="6" y="20" width="380" height="23">
+			<texture>ui_brokenline</texture>
+			<auto_static x="8" y="0" width="372" height="23">
+				<text font="letterica16" r="216" g="186" b="140">ui_mm_pad_setup</text>
+			</auto_static>
+		</cap_setup>
+		<status x="180" y="20" width="196" height="23">
+			<text font="letterica16" r="170" g="170" b="170" align="r" vert_align="c"></text>
+		</status>
+
+		<scroll_v x="0" y="48" width="384" height="270" right_ident="0" left_ident="0" top_indent="4"
+			bottom_indent="0" vert_interval="0" always_show_scroll="0"/>
+		<templ_item width="372" height="30"/>
+
+		<cap x="10" y="3" width="168" height="24" complex_mode="1">
+			<text r="170" g="170" b="170" font="letterica16" align="l" vert_align="c"></text>
+		</cap>
+		<track x="178" y="8" width="190" height="16" step="0.01"/>
+		<combo x="178" y="4" width="190" height="21">
+			<text_color>
+				<e r="216" g="186" b="140"/>
+			</text_color>
+			<list_font_s r="240" g="217" b="182"/>
+			<list_font r="216" g="186" b="140" font="letterica16"/>
+		</combo>
+		<check x="178" y="4" width="27" height="21" stretch="1"/>
+
+		<list_icons x="178" y="4" width="190" height="21">
+			<options_item entry="pad_icons" group="mm_opt_controls" depend="runtime"/>
+			<text_color>
+				<e r="216" g="186" b="140"/>
+			</text_color>
+			<list_font_s r="240" g="217" b="182"/>
+			<list_font r="216" g="186" b="140" font="letterica16"/>
+		</list_icons>
+		<list_preset x="178" y="4" width="190" height="21">
+			<options_item entry="pad_preset" group="mm_opt_controls" depend="runtime"/>
+			<text_color>
+				<e r="216" g="186" b="140"/>
+			</text_color>
+			<list_font_s r="240" g="217" b="182"/>
+			<list_font r="216" g="186" b="140" font="letterica16"/>
+		</list_preset>
+		<list_aim_assist x="178" y="4" width="190" height="21">
+			<options_item entry="aim_assist_pad" group="mm_opt_controls" depend="runtime"/>
+			<text_color>
+				<e r="216" g="186" b="140"/>
+			</text_color>
+			<list_font_s r="240" g="217" b="182"/>
+			<list_font r="216" g="186" b="140" font="letterica16"/>
+		</list_aim_assist>
+		<track_sens_x x="178" y="8" width="190" height="16" step="0.01">
+			<options_item entry="pad_sens_x" group="mm_opt_controls" depend="runtime"/>
+		</track_sens_x>
+		<track_sens_y x="178" y="8" width="190" height="16" step="0.01">
+			<options_item entry="pad_sens_y" group="mm_opt_controls" depend="runtime"/>
+		</track_sens_y>
+		<track_ads x="178" y="8" width="190" height="16" step="0.05">
+			<options_item entry="gamepad_ads_sens" group="mm_opt_controls" depend="runtime"/>
+		</track_ads>
+		<track_scope x="178" y="8" width="190" height="16" step="0.05">
+			<options_item entry="gamepad_scope_sens" group="mm_opt_controls" depend="runtime"/>
+		</track_scope>
+		<track_shoot x="178" y="8" width="190" height="16" step="0.05">
+			<options_item entry="gamepad_shoot_sens" group="mm_opt_controls" depend="runtime"/>
+		</track_shoot>
+
+		<btn_binds x="4" y="325" width="124" height="29" stretch="1">
+			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_pad_binds</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_binds>
+		<btn_scheme x="130" y="325" width="122" height="29" stretch="1">
+			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_pad_scheme</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_scheme>
+		<btn_touch x="254" y="325" width="126" height="29" stretch="1">
+			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_touch_layout</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_touch>
+	</pad_tab>
+
+	<!-- Кнопка «Опции геймпада» на вкладках клавиатуры и сенсорного управления. -->
+	<keyboard_tab>
+		<btn_pad_options x="136" y="325" width="126" height="29" stretch="1">
+			<text align="c" font="arial_14" r="227" g="199" b="178">ui_mm_pad_options</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_pad_options>
+	</keyboard_tab>
+	<touch_tab>
+		<btn_pad_options x="212" y="325" width="166" height="29" stretch="1">
+			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_pad_options</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_pad_options>
+	</touch_tab>
+
+	<!-- Окно назначения кнопок: строки действий, у каждого две ячейки (основная и дополнительная). -->
+	<pad_binds>
+		<background x="0" y="0" width="1024" height="768">
+			<texture>ui_inGame2_back_02</texture>
+		</background>
+		<background_soc x="0" y="0" width="1024" height="768">
+			<texture>ui\ui_static_mm_back_03</texture>
+		</background_soc>
+		<panel x="112" y="40" width="800" height="688" stretch="1">
+			<texture>ui_tablist_textbox</texture>
+		</panel>
+		<panel_soc x="112" y="40" width="800" height="688" stretch="1">
+			<texture>ui_frame_error</texture>
+		</panel_soc>
+		<caption x="112" y="50" width="800" height="30">
+			<text font="graffiti22" align="c" r="216" g="186" b="140">ui_mm_pad_binds</text>
+		</caption>
+		<cap_primary x="520" y="86" width="170" height="22">
+			<text font="letterica16" align="c" r="170" g="170" b="170">ui_mm_pad_primary</text>
+		</cap_primary>
+		<cap_secondary x="700" y="86" width="170" height="22">
+			<text font="letterica16" align="c" r="170" g="170" b="170">ui_mm_pad_secondary</text>
+		</cap_secondary>
+		<scroll_v x="132" y="112" width="760" height="520" right_ident="0" left_ident="0" top_indent="0"
+			bottom_indent="0" vert_interval="2" always_show_scroll="1"/>
+		<row width="740" height="40"/>
+		<group width="740" height="34">
+			<text font="letterica18" r="216" g="186" b="140" align="l" vert_align="c"></text>
+		</group>
+		<row_cap x="12" y="0" width="370" height="40">
+			<text font="letterica16" r="216" g="186" b="140" align="l" vert_align="c"></text>
+		</row_cap>
+		<slot1 x="388" y="4" width="170" height="32" stretch="1">
+			<texture>ui_button_ordinary</texture>
+		</slot1>
+		<slot2 x="568" y="4" width="170" height="32" stretch="1">
+			<texture>ui_button_ordinary</texture>
+		</slot2>
+		<icon width="30" height="30" stretch="1"/>
+		<plus width="16" height="30">
+			<text font="letterica16" r="216" g="186" b="140" align="c" vert_align="c">+</text>
+		</plus>
+		<hint x="132" y="640" width="760" height="26">
+			<text font="letterica16" align="c" r="240" g="217" b="182"></text>
+		</hint>
+		<btn_clear x="132" y="676" width="160" height="29" stretch="1">
+			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_pad_clear</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_clear>
+		<btn_reset x="432" y="676" width="160" height="29" stretch="1">
+			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_pad_reset</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_reset>
+		<btn_back x="732" y="676" width="160" height="29" stretch="1">
+			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_pad_back</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_back>
+	</pad_binds>
+
+	<!-- Схема: картинка геймпада EE и подписи у её линий (ui_mm_opt_controller_layout.xml у EE: картинка
+	     341,138 383x502, подписи слева -- справа налево до x 327, справа -- от x 753), текст -- из текущих
+	     назначений. Страницы: обычно, с зажатым прицеливанием (LT), с зажатым LB, в меню. -->
+	<pad_scheme>
+		<picture x="341" y="138" width="383" height="502" stretch="1"/>
+		<item_l x="14" width="313" height="43"/>
+		<item_r x="729" width="281" height="43"/>
+		<icon_l x="294" y="9" width="19" height="25" stretch="1"/>
+		<icon_r x="0" y="9" width="19" height="25" stretch="1"/>
+		<text_l x="0" y="0" width="288" height="43">
+			<text font="letterica16" r="240" g="240" b="240" align="r" vert_align="c" complex_mode="1"></text>
+		</text_l>
+		<text_r x="24" y="0" width="257" height="43">
+			<text font="letterica16" r="240" g="240" b="240" align="l" vert_align="c" complex_mode="1"></text>
+		</text_r>
+		<page x="262" y="70" width="500" height="30">
+			<text font="graffiti22" align="c" r="216" g="186" b="140"></text>
+		</page>
+		<btn_prev x="262" y="700" width="160" height="29" stretch="1">
+			<text align="c" font="letterica16" r="227" g="199" b="178">&lt;&lt;</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_prev>
+		<btn_back x="432" y="700" width="160" height="29" stretch="1">
+			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_pad_back</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_back>
+		<btn_next x="602" y="700" width="160" height="29" stretch="1">
+			<text align="c" font="letterica16" r="227" g="199" b="178">&gt;&gt;</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_next>
+	</pad_scheme>
+</w>

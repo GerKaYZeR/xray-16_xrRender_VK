@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<!-- Тексты предметов и заданий из S.T.A.L.K.E.R. Shadow of Chornobyl Enhanced Edition: подписи, которых в оригинале нет
+     (гитара, гармошка, рация -- config/mod_*_ee.ltx ссылаются на них), и исправленные описания. -->
+<string_table>
+	<string id="st_guitar_name">
+		<text>Гітара</text>
+	</string>
+	<string id="st_guitar_descr">
+		<text>Пагаварі хоть ти са мной, гітара сєміструнная!</text>
+	</string>
+	<string id="st_hand_radio_name">
+		<text>Рація</text>
+	</string>
+	<string id="st_hand_radio_descr">
+		<text>Ручна радіостанція</text>
+	</string>
+	<string id="st_harmonica_name">
+		<text>Губна гармошка</text>
+	</string>
+	<string id="st_harmonica_descr">
+		<text>Для шанувальників блюзу та тюремної романтики</text>
+	</string>
+	<string id="st_dynamite">
+		<text>Динаміт</text>
+	</string>
+	<string id="af-dummy-dummy">
+		<text>«Порожнявка»</text>
+	</string>
+	<string id="ecolog_find_item_1_descr">
+		<text>Принести із підземної лабораторії X-16 незвичайний комбінезон</text>
+	</string>
+	<string id="energy_drink_name">
+		<text>Енергетичний напій «NON STOP»</text>
+	</string>
+	<string id="energy_drink_short_name">
+		<text>Енергетичний напій «NON STOP»</text>
+	</string>
+	<string id="freedom_defend_lager_1_descr">
+		<text>Допоможіть відбити атаку найманців на табір сталкерів на армійських складах.</text>
+	</string>
+	<string id="bar_resque_scientific_information_2">
+		<text>Професор Круглов</text>
+	</string>
+	<string id="bar_bring_pda_lucky">
+		<text>Віддати КПК бармену</text>
+	</string>
+	<string id="bar_kill_crazy_veterans_pda">
+		<text>Забрати КПК лідера ветеранів</text>
+	</string>
+	<string id="bar_dolg_win_on_arena">
+		<text>Перемогти на Арені</text>
+	</string>
+	<string id="bar_dolg_return_to_ivancov">
+		<text>Повернутися до капітана Іванцова</text>
+	</string>
+	<string id="bar_dolg_tiran_pda">
+		<text>Забрати КПК Тирана</text>
+	</string>
+	<string id="bar_dolg_svoboda_leader_kill_return">
+		<text>Повернутися до генерала Воронина</text>
+	</string>
+	<string id="mil_svoboda_leader_kill">
+		<text>Вбити лідера Свободи</text>
+	</string>
+	<string id="mil_svoboda_leader_stripe">
+		<text>Забрати нашивку лідера Свободи</text>
+	</string>
+	<string id="bar_dolg_test_quest">
+		<text>Випробування Обов’язку</text>
+	</string>
+	<string id="bar_dolg_svoboda_leader_kill_quest">
+		<text>Вбити лідера Свободи</text>
+	</string>
+	<string id="escape_dinamit">
+		<text>Бандити на заводі</text>
+	</string>
+	<string id="mil_dolg_task_report">
+		<text>Доповісти Черепу</text>
+	</string>
+	<string id="sar_monolith_hint">
+		<text>Виконавець бажань</text>
+	</string>
+	<string id="sar_secret_door_hint">
+		<text>Секретні двері</text>
+	</string>
+	<string id="sar_warlab_hint">
+		<text>Ті, хто стояв за Моноліт</text>
+	</string>
+</string_table>

@@ -1,0 +1,1591 @@
+-- Оружие
+god_weapons_table = {
+"wpn_knife",
+"wpn_pm",
+"wpn_pb",
+"wpn_fort",
+"wpn_fort_m1",
+"wpn_hpsa",
+"wpn_beretta",
+"wpn_walther",
+"wpn_walther_m1",
+"wpn_sig220",
+"wpn_colt1911",
+"wpn_colt_m1",
+"wpn_usp",
+"wpn_desert_eagle",
+"wpn_eagle_m1",
+"wpn_bm16",
+"wpn_toz34",
+"wpn_wincheaster1300",
+"wpn_winchester_m1",
+"wpn_spas12",
+"wpn_spas12_m1",
+"wpn_ak74u",
+"wpn_ak74u_m1",
+"wpn_mp5",
+"wpn_mp5_m1",
+"wpn_mp5_m2",
+"wpn_ak74",
+"wpn_ak74_m1",
+"wpn_abakan",
+"wpn_abakan_m1",
+"wpn_abakan_m2",
+"wpn_l85",
+"wpn_l85_m1",
+"wpn_l85_m2",
+"wpn_lr300",
+"wpn_lr300_m1",
+"wpn_sig550",
+"wpn_sig_m1",
+"wpn_sig_m2",
+"wpn_groza",
+"wpn_groza_m1",
+"wpn_val",
+"wpn_val_m1",
+"wpn_vintorez",
+"wpn_svu",
+"wpn_svd",
+"wpn_svd_m1",
+"wpn_rg-6",
+"wpn_rg6_m1",
+"wpn_rpg7",
+"wpn_g36",
+"wpn_fn2000",
+"wpn_gauss"
+}
+
+-- Аммунициция
+god_ammo_table = {
+"ammo_9x18_fmj",
+"ammo_9x18_pmm",
+"ammo_9x19_pbp",
+"ammo_9x19_fmj",
+"ammo_11.43x23_hydro",
+"ammo_11.43x23_fmj",
+"ammo_12x70_buck",
+"ammo_12x76_dart",
+"ammo_12x76_zhekan",
+"ammo_5.45x39_ap",
+"ammo_5.45x39_fmj",
+"ammo_9x39_sp5",
+"ammo_9x39_ap",
+"ammo_9x39_pab9",
+"ammo_5.56x45_ss190",
+"ammo_5.56x45_ap",
+"ammo_7.62x54_7h14",
+"ammo_7.62x54_7h1",
+"ammo_7.62x54_ap",
+"ammo_gauss",
+"ammo_og-7b",
+"ammo_vog-25",
+"ammo_vog-25p",
+"ammo_m209",
+"grenade_f1",
+"grenade_rgd5",
+"grenade_gd-05"
+}
+
+-- Броня
+god_outfits_table = {
+"novice_outfit",
+"outfit_novice_m1",
+"stalker_outfit",
+"scientific_outfit",
+"exo_outfit",
+"outfit_exo_m1",
+"bandit_outfit",
+"outfit_bandit_m1",
+"killer_outfit",
+"outfit_killer_m1",
+"monolit_outfit",
+"specops_outfit",
+"soldier_outfit",
+"outfit_specnaz_m1",
+"military_outfit",
+"svoboda_light_outfit",
+"outfit_svoboda_m1",
+"svoboda_heavy_outfit",
+"dolg_outfit",
+"outfit_dolg_m1",
+"dolg_scientific_outfit",
+"ecolog_outfit",
+"protection_outfit"
+}
+
+-- Еда 
+god_food_table = {
+"bread",
+"kolbasa",
+"conserva",
+"vodka",
+"energy_drink"
+}
+
+-- Медикаменты
+god_medicines_table = {
+"medkit",
+"medkit_army",
+"medkit_scientic",
+"bandage",
+"antirad"
+}
+
+-- Артефакты
+god_artefacts_table = {
+"af_medusa",
+"af_cristall_flower",
+"af_night_star",
+"af_vyvert",
+"af_gravi",
+"af_gold_fish",
+"af_blood",
+"af_mincer_meat",
+"af_soul",
+"af_electra_sparkler",
+"af_electra_flash",
+"af_electra_moonlight",
+"af_rusty_thorn",
+"af_rusty_kristall",
+"af_rusty_sea-urchin",
+"af_ameba_slime",
+"af_ameba_slug",
+"af_ameba_mica",
+"af_drops",
+"af_fireball",
+"af_cristall",
+"af_dummy_glassbeads",
+"af_dummy_pellicle",
+"af_dummy_battery",
+"af_dummy_dummy",
+"af_dummy_spring",
+"af_fuzz_kolobok"
+}
+
+-- Персонажи
+god_stalker_table = {
+{"esc_stalker_respawn_1", "Сталкер (Новичок)"},
+{"mil_stalker_respawn_1", "Сталкер (Опытный)"},
+{"mil_stalker_respawn_2", "Сталкер (Ветеран)"},
+{"mil_stalker_respawn_3", "Сталкер (Мастер)"},
+{"agr_bandit_respawn_1", "Бандит (Новичок)"},
+{"agr_bandit_respawn_2", "Бандит (Опытный)"},
+{"ds_bandit_respawn_3", "Бандит (Ветеран)"},
+{"val_bandit_respawn_4","Бандит (Мастер)"},
+{"agr_soldier_regular", "Военный (Опытный)"},
+{"agr_soldier_veteran", "Военный (Ветеран)"},
+{"rad_soldier_master",  "Военный (Мастер)"},
+{"agr_soldier_specnaz_beryl", "Военный В Бронекостюме Берилл-5М (Ветеран)"},
+{"soldier_sniper_aes_respawn_1", "Военный Снайпер (Ветеран)"},
+{"soldier_sniper_aes_respawn_2", "Военный Снайпер (Мастер)"},
+{"soldier_master_respawn_1", "Военный В Бронекостюме СКАТ-9М (Мастер)"},
+{"soldier_master_respawn_2", "Военный В Спецкостюме СКАТ-10 (Мастер)"},
+{"bar_dolg_respawn_1", "Долг (Опытный)"},
+{"bar_dolg_respawn_2", "Долг (Ветеран)"},
+{"bar_dolg_respawn_3", "Долг (Мастер)"},
+{"dolg_veteran_seva_respawn", "Долг В Комбинезоне Сева (Ветеран)"},
+{"dolg_exoskeleton_respawn",  "Долг В Экзоскелете (Мастер)"},
+{"mil_freedom_respawn_2", "Свобода (Опытный)"},
+{"mil_freedom_respawn_1", "Свобода (Ветеран)"},
+{"mil_freedom_respawn_3", "Свобода (Мастер)"},
+{"mil_freedom_respawn_sniper", "Свобода Снайпер (Ветеран)"},
+{"svoboda_seva_respawn", "Свобода В Комбинезоне Сева (Мастер)"},
+{"svoboda_exoskeleton_respawn", "Свобода В Экзоскелете (Мастер)"},
+{"cit_killer_respawn_1", "Наёмник (Опытный)"},
+{"cit_killer_respawn_2", "Наёмник (Ветеран)"},
+{"cit_killer_respawn_3", "Наёмник (Мастер)"},
+{"killer_rpg_respawn",   "Наёмник Вооружён RPG (Опытный)"},
+{"killer_sniper_respawn",     "Наёмник Снайпер (Ветеран)"},
+{"killer_nauchniy_respawn", "Наёмник В Комбинезоне Сева (Ветеран)"},
+{"killer_exo_respawn",      "Наёмник В Экзоскелете (Мастер)"},
+{"ecolog_respawn",       "Эколог (Ветеран)"},
+{"yan_ecolog_respawn_2", "Эколог В Комбинезоне ССП-99 (Ветеран)"},
+{"yan_ecolog_respawn_3", "Эколог В Комбинезоне ССП-99 Зеленый (Мастер)"},
+{"yan_zombied_respawn_1", "Зомбированный (Опытный)"},
+{"yan_zombied_respawn_2", "Зомбированный (Ветеран)"},
+{"yan_zombied_respawn_3", "Зомбированный (Мастер)"},
+{"zombied_soldier_veteran", "Зомбированный Военный (Ветеран)"},
+{"pri_monolith_respawn_1", "Монолит (Опытный)"},
+{"pri_monolith_respawn_2", "Монолит (Ветеран)"},
+{"pri_monolith_respawn_3", "Монолит (Мастер)"},
+{"pri_monolit_rpg_respawn",   "Монолит Вооружён RPG (Опытный)"},
+{"pri_nauchniy_seva_respawn", "Монолит В Комбинезоне Сева (Ветеран)"},
+{"monolith_sniper_respawn",   "Монолит Снайпер (Ветеран)"},
+{"barman_respawn_clone", "Бармен Клон (Ветеран)"},
+{"saharov_respawn_clone", "Проф. Сахаров Клон (Новичок)"},
+{"bar_petrenko_clone_respawn", "Петренко Клон (Опытный)"},
+{"svoboda_trader_respawn", "Скряга Клон (Ветеран)"},
+{"stalker_wolf_clone_respawn", "Волк Клон (Опытный)"},
+{"stalker_fanat_clone_respawn", "Фанат Клон (Опытный)"},
+{"stalker_fox_clone_respawn",    "Лис Клон (Опытный)"},
+{"stalker_shustryi_clone_respawn", "Шустрый Клон (Новичок)"},
+{"stalker_petruha_clone_respawn",  "Петруха Клон (Новичок)"},
+{"soldier_commander_clone",        "Майор Кузнецов Клон (Ветеран)"},
+{"stalker_provodnik_clone",          "Проводник Клон (Опытный)"},
+{"stalker_seriy_clone_respawn",      "Серый Клон (Опытный)"},
+{"stalker_yurik_colone_respawn",     "Юрик Клон (Новичок)"},
+{"stalker_hellcar_clone_respawn",      "Бес Клон (Опытный)"},
+{"gar_dolg_prapor_clone_respawn",      "Прапор Клон (Опытный)"},
+{"stalker_krot_clone_respawn",         "Крот Клон (Опытный)"},
+{"stalker_brom_clone_respawn",         "Бром Клон (Опытный)"},
+{"stalker_lisiy_clone_respawn",         "Лысый Клон (Опытный)"},
+{"stalker_arny_clone_respawn",          "Арни Клон (Опытный)"},
+{"stalker_guard_clone_respawn",      "Клон Охраника В Баре (Опытный)"},
+{"bar_voronin_clone_respawn",          "Генерал Воронин Клон (Мастер)"},
+{"bar_ivancov_clone_respawn",          "Капитан Иванцов Клон (Ветеран)"},
+{"ros_volkodav_clone_respawn",         "Волкодав Клон (Мастер)"},
+{"stalker_freeman_clone_respawn",      "Фримен Клон (Новичок)"},
+{"stalker_ghost_clone_respawn",        "Призрак Клон (Ветеран)"},
+{"val_borov_clone_respawn",            "Боров Клон (Ветеран)"},
+{"mil_screw_clone_respawn",            "Шуруп Клон (Мастер)"},
+{"mil_pavlik_clone_respawn",           "Павлик Клон (Опытный)"},
+{"mil_lukash_clone_respawn",           "Лукаш Клон (Мастер)"},
+{"mil_max_clone_respawn",              "Макс Клон (Мастер)"},
+{"mil_cook_clone_respawn",             "Повар Клон (Ветеран)"},
+{"mil_kep_clone_respawn",              "Кеп Клон (Мастер)"},
+{"mil_ara_clone_respawn",              "Ара Клон (Мастер)"},
+{"doctor_clone_respawn",           "Доктор Клон (Ветеран)"},
+{"ossoznanie_clone_respawn",    "Клон Представителя Проекта (Осознание) (Мастер)"},
+}
+
+-- Мутанты
+god_mob_table = {
+{"bloodsucker_weak",       	 "Кровосос (Слабый)"},
+{"bloodsucker_normal",          "Кровосос (Средний)"},
+{"bloodsucker_strong",          "Кровосос (Сильный)"},
+{"bloodsucker_mil",             "Кровосос (Военные склады)"},
+{"boar_weak",                   "Кабан (Слабый)"},
+{"boar_normal",                 "Кабан (Средний)"},
+{"boar_strong",                 "Кабан (Сильный)"},
+{"m_controller_normal",         "Контролёр"},
+{"m_controller_normal_fat",     "Контролёр (Толстый)"},
+{"m_controller_old",            "Контролёр (Старый)"},
+{"m_controller_old_fat",        "Контролёр (Старый и толстый)"},
+{"controller_tubeman",          "Контролёр (Тунельный)"},
+{"dog_normal",                  "Пёс (Средний)"},
+{"dog_strong",                  "Пёс (Сильный)"},
+{"flesh_normal",                "Плоть (Средний)"},
+{"flesh_strong",                "Плоть (Сильный)"},
+{"gigant_normal",               "Псевдогигант (Средний)"},
+{"gigant_strong",               "Псевдогигант (Сильный)"},
+{"m_poltergeist_normal_flame",  "Полтергейст (Пламя)"},
+{"m_poltergeist_strong_flame",  "Полтергейст (Пламя-Сильный)"},
+{"m_poltergeist_normal_tele",   "Полтергейст (Телекинетик)"},
+{"pseudodog_weak",              "Чернобыльский пёс (Слабый)"},
+{"psy_dog",                     "ПсиПёс"},
+{"psy_dog_radar",               "ПсиПёс (Радарный)"},
+{"snork_normal",                "Снорк (Средний)"},
+{"snork_strong",                "Снорк (Сильный)"},
+{"tushkano_normal",             "Тушканчик"},
+{"m_crow",             		 "Ворона"},
+{"zombie_weak",                 "Зомби (Слабый)"},
+{"zombie_normal",               "Зомби (Средний)"},
+{"zombie_strong",               "Зомби (Сильный)"},
+{"zombie_ghost",                "Призрачный Зомби (Сильный)"},
+{"burer_weak",                   "Бюрер (Слабый)"},
+{"burer_normal",                 "Бюрер (Средний)"},
+{"burer_strong",                 "Бюрер (Сильный)"},
+{"cat_weak",                     "Кошка (Слабый)"},
+{"cat_normal",                   "Кошка (Средний)"},
+{"cat_strong",                   "Кошка (Сильный)"},
+{"fracture_weak",             	  "Излом (Слабый)"},
+{"fracture_normal",              "Излом (Средний)"},
+{"fracture_strong",              "Излом (Сильный)"},
+{"zombie_immortal",              "Ведьма (Сильный)"},
+}
+
+-- Локации
+god_level_table = {
+
+{
+level = "l01_escape",
+name = "Бункер Сидоровича",
+position = {-246.780,-24.795,-134.060},
+level_vertex = 11366,
+game_vertex = 4
+},
+
+{
+level = "l01_escape",
+name = "Деревня Новичков",
+position = {-203.772,-19.913,-136.817},
+level_vertex = 49134,
+game_vertex = 57
+},
+
+{
+level = "l01_escape",
+name = "АТП",
+position = {91.913,-7.188,-17.220},
+level_vertex = 388996,
+game_vertex = 114
+},
+
+{
+level = "l01_escape",
+name = "Тоннель Переход В Темную Долину",
+position = {355.235,15.123,-34.741},
+level_vertex = 590991,
+game_vertex = 140
+},
+
+{
+level = "l01_escape",
+name = "Военный Блокпост",
+position = {-155.429,-29.665,-369.109},
+level_vertex = 94092,
+game_vertex = 33
+},
+
+{
+level = "l01_escape",
+name = "Военный Блокпост Чердак",
+position = {-120.919,-26.251,-386.913},
+level_vertex = 131940,
+game_vertex = 27
+},
+
+{
+level = "l01_escape",
+name = "Элеватор",
+position = {-0.374,2.478,65.138},
+level_vertex = 275918,
+game_vertex = 89
+},
+
+{
+level = "l01_escape",
+name = "Ферма",
+position = {24.210,-0.011,273.749},
+level_vertex = 303775,
+game_vertex = 181
+},
+
+{
+level = "l01_escape",
+name = "Переход На Свалку",
+position = {26.473,16.555,681.726},
+level_vertex = 306465,
+game_vertex = 208
+},
+
+{
+level = "l02_garbage",
+name = "Переход На Кордон",
+position = {36.412,0.483,-305.825},
+level_vertex = 209876,
+game_vertex = 253
+},
+
+{
+level = "l02_garbage",
+name = "Кладбище Брошенной Техники",
+position = {-42.455,-1.284,-214.978},
+level_vertex = 145921,
+game_vertex = 267
+},
+
+{
+level = "l02_garbage",
+name = "Кладбище Брошенной Техники Вышка",
+position = {-44.571,15.853,-194.092},
+level_vertex = 144776,
+game_vertex = 267
+},
+
+{
+level = "l02_garbage",
+name = "Лагерь Бандитов",
+position = {-229.763,-8.113,-137.971},
+level_vertex = 14939,
+game_vertex = 281
+},
+
+{
+level = "l02_garbage",
+name = "Ангар",
+position = {-60.038,0.721,9.614},
+level_vertex = 136221,
+game_vertex = 330
+},
+
+{
+level = "l02_garbage",
+name = "Ангар Крыша",
+position = {-96.375,19.093,9.783},
+level_vertex = 103584,
+game_vertex = 319
+},
+
+{
+level = "l02_garbage",
+name = "Тоннель",
+position = {-279.463,0.203,25.068},
+level_vertex = 2558,
+game_vertex = 314
+},
+
+{
+level = "l02_garbage",
+name = "Переход На НИИ «Агропром»",
+position = {-282.412,3.251,-24.807},
+level_vertex = 2137,
+game_vertex = 259
+},
+
+{
+level = "l02_garbage",
+name = "Застава Долга",
+position = {37.207,0.485,227.613},
+level_vertex = 211307,
+game_vertex = 359
+},
+
+{
+level = "l02_garbage",
+name = "Переход В Бар",
+position = {-16.763,0.543,284.877},
+level_vertex = 162576,
+game_vertex = 258
+},
+
+{
+level = "l02_garbage",
+name = "Переход В Темную Долину",
+position = {281.532,1.312,147.315},
+level_vertex = 380139,
+game_vertex = 257
+},
+
+{
+level = "l03_agroprom",
+name = "Переход На Свалку",
+position = {273.589,0.313,0.272},
+level_vertex = 432735,
+game_vertex = 693
+},
+
+{
+level = "l03_agroprom",
+name = "Тоннель",
+position = {255.093,-0.202,71.288},
+level_vertex = 428644,
+game_vertex = 498
+},
+
+{
+level = "l03_agroprom",
+name = "Завод Вход",
+position = {58.684,-0.202,28.842},
+level_vertex = 295374,
+game_vertex = 461
+},
+
+{
+level = "l03_agroprom",
+name = "Завод Корпус №1",
+position = {35.071,2.497,-9.546},
+level_vertex = 273673,
+game_vertex = 663
+},
+
+{
+level = "l03_agroprom",
+name = "Завод Корпус №2",
+position = {-3.077,7.499,15.587},
+level_vertex = 237469,
+game_vertex = 682
+},
+
+{
+level = "l03_agroprom",
+name = "Переход В Подземелье Агропрома",
+position = {-72.863,1.757,12.663},
+level_vertex = 168158,
+game_vertex = 699
+},
+
+{
+level = "l03_agroprom",
+name = "Болото",
+position = {-196.967,2.511,89.754},
+level_vertex = 40279,
+game_vertex = 678
+},
+
+{
+level = "l03_agroprom",
+name = "База Военных",
+position = {-138.684,-0.203,-181.782},
+level_vertex = 100237,
+game_vertex = 548
+},
+
+{
+level = "l03_agroprom",
+name = "База Военных Третий Этаж",
+position = {-145.351,10.000,-201.722},
+level_vertex = 92511,
+game_vertex = 628
+},
+
+{
+level = "l03_agroprom",
+name = "База Военных Переход В Подземелье",
+position = {-130.371,-0.202,-142.161},
+level_vertex = 109269,
+game_vertex = 697
+},
+
+{
+level = "l03u_agr_underground",
+name = "Переход На Агропром №1",
+position = {-38.550,-3.900,37.854},
+level_vertex = 4813,
+game_vertex = 724
+},
+
+{
+level = "l03u_agr_underground",
+name = "Тайник Стрелка Вход",
+position = {-88.381,-16.462,-69.943},
+level_vertex = 2296,
+game_vertex = 717
+},
+
+{
+level = "l03u_agr_underground",
+name = "Тайник Стрелка",
+position = {-69.873,-6.875,-71.904},
+level_vertex = 3439,
+game_vertex = 717
+},
+
+{
+level = "l03u_agr_underground",
+name = "Переход На Агропром №2",
+position = {-128.534,-3.967,-139.898},
+level_vertex = 9,
+game_vertex = 719
+},
+
+{
+level = "l04_darkvalley",
+name = "Переход На Свалку",
+position = {-188.461,3.796,-192.942},
+level_vertex = 1360,
+game_vertex = 813
+},
+
+{
+level = "l04_darkvalley",
+name = "База Бандитов Вход",
+position = {46.639,-0.047,10.894},
+level_vertex = 233886,
+game_vertex = 994
+},
+
+{
+level = "l04_darkvalley",
+name = "База Бандитов",
+position = {38.719,4.542,-79.640},
+level_vertex = 222356,
+game_vertex = 1078
+},
+
+{
+level = "l04_darkvalley",
+name = "Завод",
+position = {109.708,0.142,-256.012},
+level_vertex = 306039,
+game_vertex = 955
+},
+
+{
+level = "l04_darkvalley",
+name = "Переход В Лабораторию X-18",
+position = {123.126,-2.871,-255.918},
+level_vertex = 320180,
+game_vertex = 812
+},
+
+{
+level = "l04_darkvalley",
+name = "Ферма",
+position = {-89.632,0.292,-470.345},
+level_vertex = 69975,
+game_vertex = 830
+},
+
+{
+level = "l04_darkvalley",
+name = "Переход На Кордон",
+position = {-44.383,0.435,-541.466},
+level_vertex = 122613,
+game_vertex = 815
+},
+
+{
+level = "l04u_labx18",
+name = "Переход В Темную Долину",
+position = {-3.903,9.401,-7.347},
+level_vertex = 2180,
+game_vertex = 1166
+},
+
+{
+level = "l04u_labx18",
+name = "Код От Кодовой Двери - 1243",
+position = {22.968,4.189,17.031},
+level_vertex = 6237,
+game_vertex = 1120
+},
+
+{
+level = "l04u_labx18",
+name = "Код От Кодовой Двери - 9524",
+position = {19.226,-16.344,72.586},
+level_vertex = 5740,
+game_vertex = 1163
+},
+
+{
+level = "l04u_labx18",
+name = "Комната Управления",
+position = {22.023,-6.616,-14.185},
+level_vertex = 6001,
+game_vertex = 1140
+},
+
+{
+level = "l05_bar",
+name = "Переход На Свалку",
+position = {327.039,5.043,-161.451},
+level_vertex = 73444,
+game_vertex = 1169
+},
+
+{
+level = "l05_bar",
+name = "Бар 100 Рентген",
+position = {128.583,-4.745,20.754},
+level_vertex = 35862,
+game_vertex = 1238
+},
+
+{
+level = "l05_bar",
+name = "Арена Вход",
+position = {161.556,-0.000,68.906},
+level_vertex = 42109,
+game_vertex = 1180
+},
+
+{
+level = "l05_bar",
+name = "Арена",
+position = {151.696,-21.062,75.512},
+level_vertex = 40436,
+game_vertex = 1181
+},
+
+{
+level = "l05_bar",
+name = "Склад Снаряжение Арены",
+position = {139.357,-13.395,87.528},
+level_vertex = 37524,
+game_vertex = 1181
+},
+
+{
+level = "l05_bar",
+name = "База Долга",
+position = {225.040,-5.451,127.125},
+level_vertex = 56634,
+game_vertex = 1198
+},
+
+{
+level = "l05_bar",
+name = "Торговец Долга",
+position = {211.575,0.430,62.470},
+level_vertex = 51728,
+game_vertex = 1203
+},
+
+{
+level = "l05_bar",
+name = "Переход На Дикую Территорию",
+position = {49.124,-0.155,142.066},
+level_vertex = 23568,
+game_vertex = 1247
+},
+
+{
+level = "l05_bar",
+name = "Переход На Армейские Склады",
+position = {55.472,-0.324,205.671},
+level_vertex = 25976,
+game_vertex = 1242
+},
+
+{
+level = "l06_rostok",
+name = "Переход В Бар",
+position = {31.683,-0.625,140.082},
+level_vertex = 67362,
+game_vertex = 1412
+},
+
+{
+level = "l06_rostok",
+name = "Тоннель",
+position = {-248.455,-6.000,83.537},
+level_vertex = 10315,
+game_vertex = 1382
+},
+
+{
+level = "l06_rostok",
+name = "Переход На Янтарь",
+position = {-74.064,-15.754,-207.957},
+level_vertex = 50325,
+game_vertex = 1408
+},
+
+{
+level = "l07_military",
+name = "Переход В Бар",
+position = {-353.029,-23.114,10.875},
+level_vertex = 5332,
+game_vertex = 1546
+},
+
+{
+level = "l07_military",
+name = "Хутор Долга",
+position = {-224.035,-12.654,44.307},
+level_vertex = 106026,
+game_vertex = 1680
+},
+
+{
+level = "l07_military",
+name = "Хутор Свободы",
+position = {-213.936,-21.895,203.816},
+level_vertex = 114420,
+game_vertex = 1765
+},
+
+{
+level = "l07_military",
+name = "Деревня Кровососов",
+position = {-267.630,-22.575,213.124},
+level_vertex = 70344,
+game_vertex = 1789
+},
+
+{
+level = "l07_military",
+name = "Перекрёсток",
+position = {-12.094,-17.237,160.550},
+level_vertex = 295324,
+game_vertex = 1670
+},
+
+{
+level = "l07_military",
+name = "База Свободы",
+position = {-6.579,-8.873,-24.236},
+level_vertex = 300953,
+game_vertex = 1593
+},
+
+{
+level = "l07_military",
+name = "Торговец Свободы",
+position = {-21.495,-7.363,-29.067},
+level_vertex = 285422,
+game_vertex = 1593
+},
+
+{
+level = "l07_military",
+name = "Склад Снаряжение Свободы",
+position = {-24.922,-7.365,-18.232},
+level_vertex = 285454,
+game_vertex = 1593
+},
+
+{
+level = "l07_military",
+name = "База Свободы Казарма Чердак",
+position = {70.227,-4.629,17.600},
+level_vertex = 367697,
+game_vertex = 1582
+},
+
+{
+level = "l07_military",
+name = "Лагерь Сталкеров",
+position = {-96.497,-20.463,217.171},
+level_vertex = 218080,
+game_vertex = 1734
+},
+
+{
+level = "l07_military",
+name = "Хутор Наёмников",
+position = {-179.884,-16.102,379.925},
+level_vertex = 143662,
+game_vertex = 1859
+},
+
+{
+level = "l07_military",
+name = "Лагерь Наёмников",
+position = {-348.451,-13.734,389.377},
+level_vertex = 7986,
+game_vertex = 1847
+},
+
+{
+level = "l07_military",
+name = "Барьер Вход",
+position = {12.693,-24.176,291.051},
+level_vertex = 320213,
+game_vertex = 1771
+},
+
+{
+level = "l07_military",
+name = "Барьер",
+position = {90.698,-1.892,312.804},
+level_vertex = 387714,
+game_vertex = 1775
+},
+
+{
+level = "l07_military",
+name = "Переход На Радар",
+position = {84.922,-13.498,410.093},
+level_vertex = 382165,
+game_vertex = 1808
+},
+
+{
+level = "l08_yantar",
+name = "Переход На Дикую Территорию",
+position = {202.080,6.465,-243.922},
+level_vertex = 137414,
+game_vertex = 1459
+},
+
+{
+level = "l08_yantar",
+name = "Бункер Ученых",
+position = {31.743,-11.719,-272.379},
+level_vertex = 54643,
+game_vertex = 1480
+},
+
+{
+level = "l08_yantar",
+name = "Завод Вход",
+position = {104.092,0.184,-37.340},
+level_vertex = 94559,
+game_vertex = 1515
+},
+
+{
+level = "l08_yantar",
+name = "Завод",
+position = {11.233,0.035,-37.300},
+level_vertex = 44597,
+game_vertex = 1444
+},
+
+{
+level = "l08_yantar",
+name = "Переход В Лабораторию X-16",
+position = {-2.025,-3.735,-10.125},
+level_vertex = 38266,
+game_vertex = 1525
+},
+
+{
+level = "l08_yantar",
+name = "Тоннель",
+position = {-86.916,-16.490,-195.344},
+level_vertex = 9306,
+game_vertex = 1489
+},
+
+{
+level = "l08u_brainlab",
+name = "Переход На Янтарь На Завод",
+position = {143.762,35.830,-12.873},
+level_vertex = 7579,
+game_vertex = 1541
+},
+
+{
+level = "l08u_brainlab",
+name = "Рычаг №1",
+position = {-53.944,-4.120,-18.145},
+level_vertex = 1882,
+game_vertex = 1531
+},
+
+{
+level = "l08u_brainlab",
+name = "Рычаг №2",
+position = {-44.799,3.468,-4.311},
+level_vertex = 2369,
+game_vertex = 1532
+},
+
+{
+level = "l08u_brainlab",
+name = "Рычаг №3",
+position = {-52.923,11.564,-14.282},
+level_vertex = 1936,
+game_vertex = 1530
+},
+
+{
+level = "l08u_brainlab",
+name = "Рычаг №4",
+position = {-45.015,19.180,4.800},
+level_vertex = 2379,
+game_vertex = 1530
+},
+
+{
+level = "l08u_brainlab",
+name = "Переход На Янтарь В Тоннель",
+position = {-130.119,21.560,-25.397},
+level_vertex = 7,
+game_vertex = 1529
+},
+
+{
+level = "l10_radar",
+name = "Переход На Армейские Склады",
+position = {566.814,-53.573,-413.946},
+level_vertex = 198757,
+game_vertex = 1862
+},
+
+{
+level = "l10_radar",
+name = "Лагерь Монолитовцев",
+position = {651.989,-43.880,181.993},
+level_vertex = 226732,
+game_vertex = 1912
+},
+
+{
+level = "l10_radar",
+name = "Перекрёсток",
+position = {378.686,-50.007,9.949},
+level_vertex = 109926,
+game_vertex = 1864
+},
+
+{
+level = "l10_radar",
+name = "Код От Кодовой Двери - 1287975",
+position = {303.581,-39.452,-19.219},
+level_vertex = 67636,
+game_vertex = 1930
+},
+
+{
+level = "l10_radar",
+name = "Лес",
+position = {328.361,-47.603,-193.535},
+level_vertex = 80761,
+game_vertex = 2081
+},
+
+{
+level = "l10_radar",
+name = "Переход В Лабораторию X-10",
+position = {147.555,-9.270,-24.059},
+level_vertex = 52733,
+game_vertex = 1976
+},
+
+{
+level = "l10_radar",
+name = "Переход В Припять",
+position = {382.396,-33.678,155.637},
+level_vertex = 112693,
+game_vertex = 1865
+},
+
+{
+level = "l10u_bunker",
+name = "Переход На Радар",
+position = {-0.360,-7.452,-81.465},
+level_vertex = 5633,
+game_vertex = 2790
+},
+
+{
+level = "l10u_bunker",
+name = "Код От Кодовой Двери - 342089",
+position = {7.351,-23.666,1.559},
+level_vertex = 7674,
+game_vertex = 2703
+},
+
+{
+level = "l10u_bunker",
+name = "Выжигатель Мозгов",
+position = {1.753,-19.428,25.154},
+level_vertex = 6629,
+game_vertex = 2768
+},
+
+{
+level = "l11_pripyat",
+name = "Переход На Радар",
+position = {20.474,-2.392,-282.990},
+level_vertex = 126492,
+game_vertex = 2128
+},
+
+{
+level = "l11_pripyat",
+name = "Детский Сад «Чебурашка»",
+position = {90.001,-2.221,-24.501},
+level_vertex = 201393,
+game_vertex = 2144
+},
+
+{
+level = "l11_pripyat",
+name = "Подземная Автостоянка",
+position = {66.667,-7.392,20.137},
+level_vertex = 178211,
+game_vertex = 2227
+},
+
+{
+level = "l11_pripyat",
+name = "Гостиница «Полесье»",
+position = {113.024,-0.678,162.019},
+level_vertex = 223466,
+game_vertex = 2185
+},
+
+{
+level = "l11_pripyat",
+name = "Гостиница «Полесье» Комната №26 Вход",
+position = {105.385,4.000,128.332},
+level_vertex = 216685,
+game_vertex = 2182
+},
+
+{
+level = "l11_pripyat",
+name = "Гостиница «Полесье» Комната №26",
+position = {100.398,3.999,125.333},
+level_vertex = 215823,
+game_vertex = 2182
+},
+
+{
+level = "l11_pripyat",
+name = "Дворец Культуры «Энергетик»",
+position = {-20.401,3.979,197.841},
+level_vertex = 78789,
+game_vertex = 2197
+},
+
+{
+level = "l11_pripyat",
+name = "Автовокзал",
+position = {-95.052,-2.405,47.581},
+level_vertex = 19729,
+game_vertex = 2139
+},
+
+{
+level = "l11_pripyat",
+name = "Стадион «Авангард»",
+position = {32.250,-0.629,259.037},
+level_vertex = 142626,
+game_vertex = 2150
+},
+
+{
+level = "l11_pripyat",
+name = "Переход На ЧАЭС",
+position = {31.152,1.030,413.581},
+level_vertex = 142101,
+game_vertex = 2270
+},
+
+{
+level = "l12_stancia",
+name = "Переход В Припять",
+position = {919.274,-0.100,-379.672},
+level_vertex = 405348,
+game_vertex = 2400
+},
+
+{
+level = "l12_stancia",
+name = "Переход В Саркофаг",
+position = {375.166,-0.004,34.089},
+level_vertex = 161741,
+game_vertex = 2384
+},
+
+{
+level = "l12u_sarcofag",
+name = "Переход На ЧАЭС",
+position = {-29.029,0.221,33.856},
+level_vertex = 70,
+game_vertex = 2404
+},
+
+{
+level = "l12u_sarcofag",
+name = "Исполнитель Желаний",
+position = {30.554,55.460,30.505},
+level_vertex = 6291,
+game_vertex = 2441
+},
+
+{
+level = "l12u_sarcofag",
+name = "Декодировать Дверь",
+position = {49.617,16.871,29.246},
+level_vertex = 8680,
+game_vertex = 2462
+},
+
+{
+level = "l12u_sarcofag",
+name = "Переход В Бункер Управления Монолитом",
+position = {60.794,16.677,28.652},
+level_vertex = 9917,
+game_vertex = 2402
+},
+
+{
+level = "l12u_control_monolith",
+name = "Переход В Саркофаг",
+position = {-18.260,-34.574,-5.895},
+level_vertex = 1067,
+game_vertex = 2469
+},
+
+{
+level = "l12u_control_monolith",
+name = "Комната С Капсулами",
+position = {-3.087,-34.484,21.880},
+level_vertex = 1780,
+game_vertex = 2512
+},
+
+{
+level = "l12u_control_monolith",
+name = "Комната С Голограммой",
+position = {13.675,-43.681,27.333},
+level_vertex = 2701,
+game_vertex = 2512
+},
+
+{
+level = "l12u_control_monolith",
+name = "Переход На ЧАЭС",
+position = {36.428,-34.733,18.126},
+level_vertex = 3843,
+game_vertex = 2467
+},
+
+{
+level = "l12_stancia_2",
+name = "Переход В Бункер Управления Монолитом",
+position = {5.540,5.197,65.185},
+level_vertex = 26199,
+game_vertex = 2659
+},
+
+{
+level = "l12_stancia_2",
+name = "Телепорт В Бункер Сидоровича",
+position = {560.386,18.203,276.522},
+level_vertex = 167105,
+game_vertex = 2613
+},
+
+{
+level = "l12_stancia_2",
+name = "Бункер Сидоровича",
+position = {-242.478,-18.779,-134.470},
+level_vertex = 227382,
+game_vertex = 2635
+},
+
+{
+level = "l12_stancia_2",
+name = "Телепорт В Припять",
+position = {883.060,15.098,105.740},
+level_vertex = 230888,
+game_vertex = 2635
+}
+
+}
+
+-- Трофеи Мутантов
+god_monster_items_table = {
+"mutant_flesh_eye",
+"mutant_boar_leg",
+"mutant_dog_tail",
+"mutant_psevdodog_tail",
+"mutant_krovosos_jaw",
+"mutant_burer_hand",
+"mutant_zombie_hand",
+"mutant_snork_leg",
+"mutant_deathclaw_antler",
+}
+
+-- Погода
+god_weather_table = {
+{"default",        "Стандартная (Динамическая)"},
+{"rain",           "Дождь"},
+{"yantar",         "Янтарь"},
+{"radar",          "Радар"},
+{"stancia",        "ЧАЭС"},
+{"stancia2",       "ЧАЭС 2"},
+{"sarkofag",       "Саркофаг"},
+{"indoor",         "В помещении"},
+{"yantar_indoor",  "Янтарь (внутри)"},
+{"map",            "Для съёмки карты ПДА"},
+{"test",           "Тест"},
+}
+
+-- Аномалии
+god_anom_table = {
+{"zone_mincer", "Карусель"},
+{"zone_mosquito_bald", "Трамплин"},
+{"zone_gravi_zone", "Воронка"},
+{"zone_witches_galantine", "Электра"},
+{"zone_zharka_static", "Жарка"},
+{"zone_buzz", "Холодец"},
+{"zone_radioactive", "Радиактивная зона"},
+{"zone_campfire_grill", "Костёр для мяса"},
+{"zone_campfire_mp_nolight", "Костёр"},
+{"zone_flame", "Огонь"},
+{"zone_flame_small", "Огонь (Маленький)"},
+{"zone_monolith", "Свечение Монолита (в Саркофаге)"},
+{"zone_mine_field", "Мина"},
+}
+
+-- Прочее
+god_other_table = {
+"detector_simple",
+"detector_advances",
+"detector_elite",  					   
+"guitar_a",
+"harmonica_a",
+"device_torch",
+"mobile"
+}
+
+-- Группировки
+god_community_table = {
+{"actor",  "Игрок"},
+{"bandit", "Бандит"},
+{"dolg",   "Долг"},
+{"ecolog", "Эколог"},
+{"freedom", "Свобода"},
+{"killer", "Наёмник"},
+{"military", "Военный"},
+{"monolith", "Монолит"},
+{"stalker", "Сталкер"},
+{"trader", "Торговец"},
+{"zombied", "Зомбированый"}
+}
+
+-- Видеоролики
+god_vid_table = {
+{"god_intro_logo", "Запуск логотипа игры"},
+{"god_intro_game", "Грузовик смерти (Начало игры)"},
+{"god_x18_dream", "Лаборатория X18"},
+{"god_yantar_dream", "Лаборатория X16"},
+{"god_radar_dream", "Лаборатория X10 (Выжигатель мозгов)"},
+{"god_mov_desire_1", "Концовка (Я хочу чтобы зона исчезла)"},
+{"god_mov_desire_2", "Концовка (Дай мне богатство)"},
+{"god_mov_desire_3", "Концовка (Дай мне власть над миром)"},
+{"god_mov_desire_4", "Концовка (Человечество неисправимо)"},
+{"god_mov_desire_5", "Концовка (Дай мне бессмертие)"},
+{"god_mov_join_osoznanie", "Концовка (Присоединится к О-Сознанию)"},
+{"god_mov_refuse_osoznanie", "Концовка (Отказаться присоединится к О-Сознанию)"},
+}
+
+-- Музыка
+god_music_table = {
+{"Меню", [[music\05_wasteland2_str_l]]},
+{"Зона"        , [[music\credits]]}, 
+{"Гитара 1" , [[music\guitar_1]]},
+{"Гитара 2" , [[music\guitar_2]]},
+{"Гитара 3" , [[music\guitar_3]]},
+{"Гитара 4" , [[music\guitar_4]]},
+{"Гитара 5" , [[music\guitar_5]]},
+{"Гитара 6" , [[music\guitar_6]]},
+{"Гитара 7" , [[music\guitar_7]]},
+{"Гитара 8" , [[music\guitar_8]]},
+{"Гитара 9" , [[music\guitar_9]]},
+{"Гитара 10", [[music\guitar_10]]},
+{"Гитара 11", [[music\guitar_11]]},
+{"База Долга 1" , [[god_music\dolg_radio_1]]},
+{"База Долга 2" , [[god_music\dolg_radio_2]]},
+{"База Свободы" , [[god_music\freedom_radio_1]]},
+{"База Бандитов" , [[god_music\bandits_radio_1]]},
+{"База Чистого Неба 1" , [[god_music\marsh_radio_1]]},
+{"База Чистого Неба 2" , [[god_music\marsh_radio_2]]},
+}
+
+-- Анекдоты
+god_jokes_table = {
+{"Анекдот 1 (Сталкеры)", [[god_jokes\stalker_jokes\joke_1]]},
+{"Анекдот 2 (Сталкеры)", [[god_jokes\stalker_jokes\joke_2]]},
+{"Анекдот 3 (Сталкеры)", [[god_jokes\stalker_jokes\joke_3]]},
+{"Анекдот 4 (Сталкеры)", [[god_jokes\stalker_jokes\joke_4]]},
+{"Анекдот 5 (Сталкеры)", [[god_jokes\stalker_jokes\joke_5]]},
+{"Анекдот 6 (Сталкеры)", [[god_jokes\stalker_jokes\joke_6]]},
+{"Анекдот 7 (Сталкеры)", [[god_jokes\stalker_jokes\joke_7]]},
+{"Анекдот 8 (Сталкеры)", [[god_jokes\stalker_jokes\joke_8]]},
+{"Анекдот 9 (Сталкеры)", [[god_jokes\stalker_jokes\joke_9]]},
+{"Анекдот 10 (Сталкеры)", [[god_jokes\stalker_jokes\joke_10]]},
+{"Анекдот 11 (Сталкеры)", [[god_jokes\stalker_jokes\joke_11]]},
+{"Анекдот 12 (Сталкеры)", [[god_jokes\stalker_jokes\joke_12]]},
+{"Анекдот 13 (Сталкеры)", [[god_jokes\stalker_jokes\joke_13]]},
+{"Анекдот 14 (Сталкеры)", [[god_jokes\stalker_jokes\joke_14]]},
+{"Анекдот 15 (Сталкеры)", [[god_jokes\stalker_jokes\joke_15]]},
+{"Анекдот 16 (Сталкеры)", [[god_jokes\stalker_jokes\joke_16]]},
+{"Анекдот 17 (Сталкеры)", [[god_jokes\stalker_jokes\joke_17]]},
+{"Анекдот 18 (Сталкеры)", [[god_jokes\stalker_jokes\joke_18]]},
+{"Анекдот 19 (Сталкеры)", [[god_jokes\stalker_jokes\joke_19]]},
+{"Анекдот 20 (Сталкеры)", [[god_jokes\stalker_jokes\joke_20]]},
+{"Анекдот 21 (Сталкеры)", [[god_jokes\stalker_jokes\joke_21]]},
+{"Анекдот 22 (Сталкеры)", [[god_jokes\stalker_jokes\joke_22]]},
+{"Анекдот 23 (Сталкеры)", [[god_jokes\stalker_jokes\joke_23]]},
+{"Анекдот 24 (Сталкеры)", [[god_jokes\stalker_jokes\joke_24]]},
+{"Анекдот 25 (Сталкеры)", [[god_jokes\stalker_jokes\joke_25]]},
+{"Анекдот 26 (Сталкеры)", [[god_jokes\stalker_jokes\joke_26]]},
+{"Анекдот 27 (Сталкеры)", [[god_jokes\stalker_jokes\joke_27]]},
+{"Анекдот 28 (Сталкеры)", [[god_jokes\stalker_jokes\joke_28]]},
+{"Анекдот 29 (Сталкеры)", [[god_jokes\stalker_jokes\joke_29]]},
+{"Анекдот 30 (Сталкеры)", [[god_jokes\stalker_jokes\joke_30]]},
+{"Анекдот 31 (Сталкеры)", [[god_jokes\stalker_jokes\joke_31]]},
+{"Анекдот 32 (Сталкеры)", [[god_jokes\stalker_jokes\joke_32]]},
+{"Анекдот 33 (Сталкеры)", [[god_jokes\stalker_jokes\joke_33]]},
+{"Анекдот 34 (Сталкеры)", [[god_jokes\stalker_jokes\joke_34]]},
+{"Анекдот 35 (Сталкеры)", [[god_jokes\stalker_jokes\joke_35]]},
+{"Анекдот 36 (Сталкеры)", [[god_jokes\stalker_jokes\joke_36]]},
+{"Анекдот 37 (Сталкеры)", [[god_jokes\stalker_jokes\joke_37]]},
+{"Анекдот 38 (Сталкеры)", [[god_jokes\stalker_jokes\joke_38]]},
+{"Анекдот 39 (Сталкеры)", [[god_jokes\stalker_jokes\joke_39]]},
+{"Анекдот 40 (Сталкеры)", [[god_jokes\stalker_jokes\joke_40]]},
+{"Анекдот 41 (Сталкеры)", [[god_jokes\stalker_jokes\joke_41]]},
+{"Анекдот 42 (Сталкеры)", [[god_jokes\stalker_jokes\joke_42]]},
+{"Анекдот 43 (Сталкеры)", [[god_jokes\stalker_jokes\joke_43]]},
+{"Анекдот 44 (Сталкеры)", [[god_jokes\stalker_jokes\joke_44]]},
+{"Анекдот 45 (Сталкеры)", [[god_jokes\stalker_jokes\joke_45]]},
+{"Анекдот 1 (Бандиты)", [[god_jokes\bandit_jokes\joke_1]]},
+{"Анекдот 2 (Бандиты)", [[god_jokes\bandit_jokes\joke_2]]},
+{"Анекдот 3 (Бандиты)", [[god_jokes\bandit_jokes\joke_3]]},
+{"Анекдот 4 (Бандиты)", [[god_jokes\bandit_jokes\joke_4]]},
+{"Анекдот 5 (Бандиты)", [[god_jokes\bandit_jokes\joke_5]]},
+{"Анекдот 6 (Бандиты)", [[god_jokes\bandit_jokes\joke_6]]},
+{"Анекдот 7 (Бандиты)", [[god_jokes\bandit_jokes\joke_7]]},
+{"Анекдот 8 (Бандиты)", [[god_jokes\bandit_jokes\joke_8]]},
+{"Анекдот 9 (Бандиты)", [[god_jokes\bandit_jokes\joke_9]]},
+{"Анекдот 10 (Бандиты)", [[god_jokes\bandit_jokes\joke_10]]},
+{"Анекдот 11 (Бандиты)", [[god_jokes\bandit_jokes\joke_11]]},
+{"Анекдот 1 (Военные)", [[god_jokes\military_jokes\joke_1]]},
+{"Анекдот 2 (Военные)", [[god_jokes\military_jokes\joke_2]]},
+{"Анекдот 3 (Военные)", [[god_jokes\military_jokes\joke_3]]},
+{"Анекдот 1 (Долг)", [[god_jokes\dolg_jokes\joke_1]]},
+{"Анекдот 2 (Долг)", [[god_jokes\dolg_jokes\joke_2]]},
+{"Анекдот 3 (Долг)", [[god_jokes\dolg_jokes\joke_3]]},
+{"Анекдот 4 (Долг)", [[god_jokes\dolg_jokes\joke_4]]},
+{"Анекдот 5 (Долг)", [[god_jokes\dolg_jokes\joke_5]]},
+{"Анекдот 6 (Долг)", [[god_jokes\dolg_jokes\joke_6]]},
+{"Анекдот 7 (Долг)", [[god_jokes\dolg_jokes\joke_7]]},
+{"Анекдот 8 (Долг)", [[god_jokes\dolg_jokes\joke_8]]},
+{"Анекдот 9 (Долг)", [[god_jokes\dolg_jokes\joke_9]]},
+{"Анекдот 10 (Долг)", [[god_jokes\dolg_jokes\joke_10]]},
+{"Анекдот 11 (Долг)", [[god_jokes\dolg_jokes\joke_11]]},
+{"Анекдот 12 (Долг)", [[god_jokes\dolg_jokes\joke_12]]},
+{"Анекдот 13 (Долг)", [[god_jokes\dolg_jokes\joke_13]]},
+{"Анекдот 14 (Долг)", [[god_jokes\dolg_jokes\joke_14]]},
+{"Анекдот 15 (Долг)", [[god_jokes\dolg_jokes\joke_15]]},
+{"Анекдот 1 (Свобода)", [[god_jokes\freedom_jokes\joke_1]]},
+{"Анекдот 2 (Свобода)", [[god_jokes\freedom_jokes\joke_2]]},
+{"Анекдот 3 (Свобода)", [[god_jokes\freedom_jokes\joke_3]]},
+{"Анекдот 4 (Свобода)", [[god_jokes\freedom_jokes\joke_4]]},
+{"Анекдот 5 (Свобода)", [[god_jokes\freedom_jokes\joke_5]]},
+{"Анекдот 6 (Свобода)", [[god_jokes\freedom_jokes\joke_6]]},
+{"Анекдот 7 (Свобода)", [[god_jokes\freedom_jokes\joke_7]]},
+{"Анекдот 8 (Свобода)", [[god_jokes\freedom_jokes\joke_8]]},
+{"Анекдот 9 (Свобода)", [[god_jokes\freedom_jokes\joke_9]]},
+{"Анекдот 10 (Свобода)", [[god_jokes\freedom_jokes\joke_10]]},
+{"Анекдот 11 (Свобода)", [[god_jokes\freedom_jokes\joke_11]]},
+{"Анекдот 12 (Свобода)", [[god_jokes\freedom_jokes\joke_12]]},
+{"Анекдот 13 (Свобода)", [[god_jokes\freedom_jokes\joke_13]]},
+{"Анекдот 1 (Наёмники)", [[god_jokes\killer_jokes\joke_1]]},
+{"Анекдот 2 (Наёмники)", [[god_jokes\killer_jokes\joke_2]]},
+{"Анекдот 3 (Наёмники)", [[god_jokes\killer_jokes\joke_3]]},
+{"Анекдот 4 (Наёмники)", [[god_jokes\killer_jokes\joke_4]]},
+{"Анекдот 5 (Наёмники)", [[god_jokes\killer_jokes\joke_5]]},
+{"Анекдот 6 (Наёмники)", [[god_jokes\killer_jokes\joke_6]]},
+{"Анекдот 7 (Наёмники)", [[god_jokes\killer_jokes\joke_7]]},
+}
+
+-- Квестовые предметы	
+god_info_table = {
+"quest_case_01",
+"dynamite",
+"esc_wounded_flash",
+"gunslinger_flash",
+"quest_case_02",
+"val_key_to_underground",
+"bar_ecolog_flash",
+"lab_x16_documents",
+"good_psy_helmet",
+"bad_psy_helmet",
+"kruglov_flash",
+"crazy_flash",
+"cit_doctors_key",
+"pri_decoder_documents",
+"decoder",
+"hunters_toz",
+"outfit_stalker_m1",
+"outfit_stalker_m2"
+}
+
+-- Оружейные Аддоны
+god_wpn_addons_table = {
+"wpn_addon_scope",
+"wpn_addon_scope_susat",
+"wpn_addon_silencer",
+"wpn_addon_grenade_launcher",
+"wpn_addon_grenade_launcher_m203"
+}
+
+-- Автомобили
+god_car_table = {
+{"vehicle_niva", "Нива"},
+{"vehicle_niva2", "Нива (Белая)"},
+{"vehicle_uaz", "УАЗ 469"},
+{"vehicle_kamaz", "Камаз"},
+{"vehicle_zaz", "Запорожец (Горбатьй)"},
+{"vehicle_tr13", "Трактор"},
+{"vehicle_btr", "БТР 1980"},
+}
+
+-- Предметы Декора   
+god_decor_items_table = {
+{"inventory_box_1", "Металлическая Коробка (Тайник)"},
+{"inventory_box_2", "Небольшой Рюкзак (Тайник)"},
+{"inventory_box_3", "Деревянный ящик от динамита (Тайник)"},
+{"zm_explosive_barrel_low", "Бочка (Слабая)"},
+{"zm_explosive_barrel", "Бочка"},
+{"zm_explosive_mobiltank", "Канистра"},
+{"zm_explosive_fuelcan", "Балон"}
+}
+
+-- Иконки Персонажей  
+god_npc_icons_table = {
+esc_stalker_respawn_1 = "ui_npc_u_green_stalker_2", 
+mil_stalker_respawn_1 = "ui_npc_u_stalker_neytral_hood_uzor", 
+mil_stalker_respawn_2 = "ui_npc_u_stalker_neytral_hood_9", 
+mil_stalker_respawn_3 = "ui_npc_u_stalker_neytral_exoskeleton", 
+agr_bandit_respawn_1 = "ui_npc_u_stalker_bandit_3", 
+agr_bandit_respawn_2 = "ui_npc_u_stalker_bandit_4", 
+ds_bandit_respawn_3   = "ui_npc_u_stalker_bandit_veteran", 
+val_bandit_respawn_4  = "ui_npc_u_stalker_bandit_master", 
+agr_soldier_regular        = "ui_npc_u_soldier_bandana", 
+agr_soldier_veteran        = "ui_npc_u_soldier_spetsnaz", 
+rad_soldier_master         = "ui_npc_u_stalker_militari_antigas_2", 
+agr_soldier_specnaz_beryl  = "ui_npc_u_soldier_spetsnaz", 
+soldier_sniper_aes_respawn_1 = "ui_npc_u_stalker_militari_antigas_1", 
+soldier_sniper_aes_respawn_2 = "ui_npc_u_stalker_militari_2", 
+soldier_master_respawn_1   = "ui_npc_u_stalker_militari_antigas_2",
+soldier_master_respawn_2   = "ui_npc_u_stalker_militari_antigas_1", 
+bar_dolg_respawn_1 = "ui_npc_u_stalker_do_mask_1", 
+bar_dolg_respawn_2 = "ui_npc_u_stalker_do_antigas", 
+bar_dolg_respawn_3 = "ui_npc_u_stalker_do_exoskeleton", 
+dolg_veteran_seva_respawn = "ui_npc_u_stalker_do_nauchniy", 
+dolg_exoskeleton_respawn  = "ui_npc_u_stalker_do_exoskeleton",
+mil_freedom_respawn_1 = "ui_npc_u_stalker_sv_hood_9", 
+mil_freedom_respawn_2 = "ui_npc_u_stalker_sv_rukzak_1_1", 
+mil_freedom_respawn_3 = "ui_npc_u_stalker_sv_rukzak_1_1", 
+mil_freedom_respawn_sniper = "ui_npc_u_stalker_sv_rukzak_3_1", 
+svoboda_seva_respawn      = "ui_npc_u_stalker_sv_nauchniy", 
+svoboda_exoskeleton_respawn = "ui_npc_u_stalker_sv_exoskeleton",
+cit_killer_respawn_1   = "ui_npc_u_stalker_ki_head_1", 
+cit_killer_respawn_2   = "ui_npc_u_stalker_ki_mask", 
+cit_killer_respawn_3   = "ui_npc_u_stalker_ki_exoskeleton", 
+killer_rpg_respawn     = "ui_npc_u_stalker_ki_antigas", 
+killer_sniper_respawn  = "ui_npc_u_stalker_ki_antigas", 
+killer_nauchniy_respawn = "ui_npc_u_stalker_ki_nauchniy", 
+killer_exo_respawn     = "ui_npc_u_stalker_ki_exoskeleton",
+ecolog_respawn      = "ui_npc_u_stalker_ecolog", 
+yan_ecolog_respawn_2 = "ui_npc_u_stalker_ecolog", 
+yan_ecolog_respawn_3 = "ui_npc_u_stalker_ecolog_military", 
+yan_zombied_respawn_1 = "ui_npc_u_stalker_zombie1", 
+yan_zombied_respawn_2 = "ui_npc_u_stalker_zombie2",
+yan_zombied_respawn_3 = "ui_npc_u_zombie_exoskeleton", 
+zombied_soldier_veteran = "ui_npc_u_stalker_zombie_specnaz",
+pri_monolith_respawn_1 = "ui_npc_u_stalker_mo_head_1", 
+pri_monolith_respawn_2 = "ui_npc_u_stalker_mo_hood_9", 
+pri_monolith_respawn_3 = "ui_npc_u_stalker_mo_exo", 
+pri_monolit_rpg_respawn = "ui_npc_u_stalker_mo_head_1", 
+pri_nauchniy_seva_respawn = "ui_npc_u_stalker_mo_nauchniy", 
+monolith_sniper_respawn = "ui_npc_u_stalker_mo_mask",
+barman_respawn_clone   = "ui_npc_u_barman", 
+saharov_respawn_clone  = "ui_npc_u_ucheniy_2", 
+bar_petrenko_clone_respawn = "ui_npc_u_stalker_do_balon_3",
+svoboda_trader_respawn = "ui_npc_u_stalker_sv_balon_1", 
+stalker_wolf_clone_respawn = "ui_npc_u_stalker_neytral_balon_1", 
+stalker_fanat_clone_respawn = "ui_npc_u_stalker_neytral_rukzak_3", 
+stalker_fox_clone_respawn = "ui_npc_u_stalker_neytral_balon_4", 
+stalker_shustryi_clone_respawn = "ui_npc_u_green_stalker_1",
+stalker_petruha_clone_respawn = "ui_npc_u_green_stalker_8", 
+soldier_commander_clone = "ui_npc_u_soldier_beret_1", 
+stalker_provodnik_clone = "ui_npc_u_stalker_neytral_rukzak_1",
+stalker_seriy_clone_respawn = "ui_npc_u_stalker_neytral_hood_4",
+stalker_yurik_colone_respawn = "ui_npc_u_green_stalker_11", 
+stalker_hellcar_clone_respawn = "ui_npc_u_stalker_neytral_balon_5", 
+gar_dolg_prapor_clone_respawn = "ui_npc_u_stalker_do_balon_4", 
+stalker_krot_clone_respawn = "ui_npc_u_stalker_neytral_rukzak_4", 
+stalker_brom_clone_respawn = "ui_npc_u_stalker_do_balon_4", 
+stalker_lisiy_clone_respawn = "ui_npc_u_stalker_neytral_balon_4", 
+stalker_arny_clone_respawn = "ui_npc_u_stalker_neytral_balon_6", 
+stalker_guard_clone_respawn = "ui_npc_u_stalker_bar_security", 
+bar_voronin_clone_respawn   = "ui_npc_u_stalker_do_komandir", 
+bar_ivancov_clone_respawn   = "ui_npc_u_stalker_do_balon_5", 
+ros_volkodav_clone_respawn  = "ui_npc_u_stalker_ki_head_5", 
+stalker_freeman_clone_respawn = "ui_npc_u_green_stalker_7", 
+stalker_ghost_clone_respawn   = "ui_npc_u_stalker_prizrak", 
+val_borov_clone_respawn       = "ui_npc_u_stalker_bandit_borov", 
+mil_screw_clone_respawn       = "ui_npc_u_stalker_sv_rukzak_3", 
+mil_pavlik_clone_respawn      = "ui_npc_u_stalker_sv_rukzak_1", 
+mil_lukash_clone_respawn      = "ui_npc_u_stalker_sv_leader", 
+mil_max_clone_respawn         = "ui_npc_u_stalker_sv_max", 
+mil_cook_clone_respawn        = "ui_npc_u_stalker_sv_cook",
+mil_kep_clone_respawn         = "ui_npc_u_stalker_sv_balon_10",
+mil_ara_clone_respawn         = "ui_npc_u_stalker_ki_informator",
+doctor_clone_respawn          = "ui_npc_u_izgoy_clone", 
+ossoznanie_clone_respawn      = "ui_npc_u_ucheniy_1_strong"
+}

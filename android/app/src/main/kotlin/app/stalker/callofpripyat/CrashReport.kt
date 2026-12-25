@@ -39,10 +39,10 @@ object CrashWatcher {
     const val JAVA_CRASH = "java_crash.txt"
     @Volatile private var started = false
 
-    fun start(activity: Activity) {
+    fun start(activity: Activity, root: File, game: Game) {
         if (started) return
         started = true
-        val dir = activity.getExternalFilesDir(null) ?: return
+        val dir = root
         val flag = File(dir, FLAG)
         runCatching { flag.delete() }
         val app = activity.applicationContext
@@ -55,8 +55,10 @@ object CrashWatcher {
                 if (flag.exists()) {
                     runCatching { flag.delete() }
                     runCatching {
-                        app.startActivity(Intent(app, CrashReportActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+                        app.startActivity(Intent(app, CrashReportActivity::class.java)
+                            .putExtra(CrashReportActivity.EXTRA_GAME, game.id)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION))
                     }.onFailure { Log.w(TAG, "не удалось открыть окно вылета", it) }
                     break
                 }
@@ -75,21 +77,21 @@ object CrashWatcher {
     }
 
     /** Отчёт: сведения об устройстве, стек вылета и ошибки перед ним из xr_events.log текущего запуска. */
-    fun buildReport(context: Context): String {
+    fun buildReport(context: Context, game: Game = Game.COP): String {
         val out = StringBuilder()
         val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
-        out.append("S.T.A.L.K.E.R. Call of Pripyat ").append(version ?: "?").append('\n')
+        out.append(game.reportTitle()).append(' ').append(version ?: "?").append('\n')
         out.append("Android ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT).append("), ")
             .append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n')
         out.append(SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())).append("\n\n")
 
-        val dir = context.getExternalFilesDir(null)
-        val java = dir?.let { File(it, JAVA_CRASH) }
-        if (java != null && java.isFile && System.currentTimeMillis() - java.lastModified() < 60_000) {
+        val dir = game.root(context)
+        val java = File(dir, JAVA_CRASH)
+        if (java.isFile && System.currentTimeMillis() - java.lastModified() < 60_000) {
             out.append("--- Исключение Java ---\n").append(java.readText()).append('\n')
         }
-        val events = dir?.let { File(it, "xr_events.log") }
-        if (events != null && events.isFile) {
+        val events = File(dir, "xr_events.log")
+        if (events.isFile) {
             val lines = tailLines(events, 3L shl 20)
             var session = lines.indexOfLast { it.startsWith("===== XR_SESSION") }
             if (session < 0) session = 0
@@ -179,10 +181,14 @@ private object CrashTexts {
 }
 
 class CrashReportActivity : Activity() {
+    private val game: Game by lazy {
+        Game.byId(intent?.getStringExtra(EXTRA_GAME)) ?: Game.COP
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setFinishOnTouchOutside(false)
-        val report = runCatching { CrashWatcher.buildReport(this) }.getOrElse { "Report failed: $it" }
+        val report = runCatching { CrashWatcher.buildReport(this, game) }.getOrElse { "Report failed: $it" }
         val dp = resources.displayMetrics.density
         val pad = (14 * dp).toInt()
 
@@ -232,9 +238,13 @@ class CrashReportActivity : Activity() {
             clipboard.setPrimaryClip(ClipData.newPlainText("crash", report))
             Toast.makeText(this, CrashTexts.copied, Toast.LENGTH_SHORT).show()
         }
-        button(CrashTexts.send) { runCatching { LogShare.send(this) } }
+        button(CrashTexts.send) { runCatching { LogShare.send(this, game) } }
         button(CrashTexts.close) { finishAndRemoveTask() }
         root.addView(row)
         setContentView(root)
+    }
+
+    companion object {
+        const val EXTRA_GAME = "game"
     }
 }

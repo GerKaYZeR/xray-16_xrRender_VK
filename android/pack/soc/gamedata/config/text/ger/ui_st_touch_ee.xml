@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="windows-1252"?>
+<!-- Item and task strings from S.T.A.L.K.E.R. Shadow of Chornobyl Enhanced Edition. -->
+<string_table>
+	<string id="st_guitar_name">
+		<text>Gitarre</text>
+	</string>
+	<string id="st_guitar_descr">
+		<text>Die gute, alte Gitarre.</text>
+	</string>
+	<string id="st_hand_radio_name">
+		<text>Funkgerät</text>
+	</string>
+	<string id="st_hand_radio_descr">
+		<text>Handfunkgerät.</text>
+	</string>
+	<string id="st_harmonica_name">
+		<text>Mundharmonika</text>
+	</string>
+	<string id="st_harmonica_descr">
+		<text>Für alle, die den Blues im Blut haben.</text>
+	</string>
+	<string id="st_dynamite">
+		<text>Dynamit</text>
+	</string>
+	<string id="af-dummy-dummy">
+		<text>Muschel</text>
+	</string>
+	<string id="ecolog_find_item_1_descr">
+		<text>Der ungewöhnlichen Anzug aus dem Untergrundlabor X16 muss beschafft werden.</text>
+	</string>
+	<string id="energy_drink_name">
+		<text>„NON STOP“-Energydrink</text>
+	</string>
+	<string id="energy_drink_short_name">
+		<text>„NON STOP“-Energydrink</text>
+	</string>
+	<string id="freedom_defend_lager_1_descr">
+		<text>Wehren Sie den Angriff der Söldner auf das Stalkercamp in den Armeelagerhäusern ab.</text>
+	</string>
+	<string id="bar_resque_scientific_information_2">
+		<text>Professor Kruglow</text>
+	</string>
+	<string id="bar_bring_pda_lucky">
+		<text>PDA dem Barkeeper geben</text>
+	</string>
+	<string id="bar_kill_crazy_veterans_pda">
+		<text>Den PDA des Veteranenanführers nehmen</text>
+	</string>
+	<string id="bar_dolg_win_on_arena">
+		<text>Auf der Arena gewinnen</text>
+	</string>
+	<string id="bar_dolg_return_to_ivancov">
+		<text>Zu Hauptmann Iwanzow zurückkehren</text>
+	</string>
+	<string id="bar_dolg_tiran_pda">
+		<text>Den PDA des Tyrannen nehmen</text>
+	</string>
+	<string id="bar_dolg_svoboda_leader_kill_return">
+		<text>Zu General Woronin zurückkehren</text>
+	</string>
+	<string id="mil_svoboda_leader_kill">
+		<text>Den Anführer der Freiheit töten</text>
+	</string>
+	<string id="mil_svoboda_leader_stripe">
+		<text>Das Abzeichen des Freiheit-Anführers nehmen</text>
+	</string>
+	<string id="bar_dolg_test_quest">
+		<text>Prüfung der Pflicht</text>
+	</string>
+	<string id="bar_dolg_svoboda_leader_kill_quest">
+		<text>Den Anführer der Freiheit töten</text>
+	</string>
+	<string id="escape_dinamit">
+		<text>Banditen in der Fabrik</text>
+	</string>
+	<string id="mil_dolg_task_report">
+		<text>Bei Schädel Bericht erstatten</text>
+	</string>
+	<string id="sar_monolith_hint">
+		<text>Der Wunscherfüller</text>
+	</string>
+	<string id="sar_secret_door_hint">
+		<text>Geheimtür</text>
+	</string>
+	<string id="sar_warlab_hint">
+		<text>Die Drahtzieher hinter dem Monolith</text>
+	</string>
+</string_table>

@@ -21,42 +21,20 @@ import java.util.Locale
  * patches/, mp/, localization/ (язык -- подпапкой: localization/rus/xrussian.db; так движок находит языки).
  * Установка с ПК раскладывает языки плоско (Localization/xrussian.db) -- при копировании они переносятся в подпапки.
  */
-class GameFiles(context: Context, private val root: File) {
-    enum class Game { SOC, CS, COP }
-
+class GameFiles(@Suppress("UNUSED_PARAMETER") context: Context, private val root: File, val game: Game) {
     enum class State { OK, MISSING, OLD_VERSION }
 
     class Progress(val doneBytes: Long, val totalBytes: Long, val name: String)
 
     class NoSpaceException(val needBytes: Long, val freeBytes: Long) : IOException("no space")
 
-    val game: Game = when {
-        context.packageName.endsWith("shadowofchernobyl") -> Game.SOC
-        context.packageName.endsWith("callofpripyat") -> Game.COP
-        else -> Game.CS
-    }
-
-    val version: String = when (game) {
-        Game.SOC -> "1.0006"
-        Game.CS -> "1.5.10"
-        Game.COP -> "1.6.02"
-    }
+    val version: String = game.version
 
     /** Без чего игра не запустится (базовые архивы любой версии). */
-    private val base: List<String> = when (game) {
-        Game.SOC -> (0..9).map { "gamedata.db$it" } + listOf("gamedata.dba", "gamedata.dbb")
-        Game.CS -> listOf("resources/configs.db") + (0..2).map { "resources/resources.db$it" } +
-            (0..2).map { "levels/levels.db$it" }
-        Game.COP -> listOf("resources/configs.db") + (0..4).map { "resources/resources.db$it" } +
-            (0..1).map { "levels/levels.db$it" }
-    }
+    private val base: List<String> = game.baseArchives
 
     /** Архивы последнего патча: по ним видно, что версия -- нужная, а не ниже. */
-    private val patch: List<String> = when (game) {
-        Game.SOC -> listOf("gamedata.dbc", "gamedata.dbd")
-        Game.CS -> listOf("patches/xpatch_10.db")
-        Game.COP -> listOf("patches/xpatch_02.db")
-    }
+    private val patch: List<String> = game.patchArchives
 
     private fun present(list: List<String>, have: (String) -> Boolean) = list.all(have)
 
@@ -299,11 +277,7 @@ class GameFiles(context: Context, private val root: File) {
     }
 
     /** Название части для сообщений игроку. */
-    fun title(ru: Boolean): String = when (game) {
-        Game.SOC -> if (ru) "S.T.A.L.K.E.R.: Тень Чернобыля" else "S.T.A.L.K.E.R.: Shadow of Chernobyl"
-        Game.CS -> if (ru) "S.T.A.L.K.E.R.: Чистое небо" else "S.T.A.L.K.E.R.: Clear Sky"
-        Game.COP -> if (ru) "S.T.A.L.K.E.R.: Зов Припяти" else "S.T.A.L.K.E.R.: Call of Pripyat"
-    }
+    fun title(ru: Boolean): String = game.title(ru)
 
     /** Подсказка, какую папку выбрать. */
     fun folderHint(ru: Boolean): String = when (game) {

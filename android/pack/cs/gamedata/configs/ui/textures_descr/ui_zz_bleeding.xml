@@ -1,0 +1,5 @@
+<w>
+    <file name="ui\ui_hud_bleeding">
+    <texture id="ui_hud_bleeding_drop" x="0" y="0" width="44" height="64" />
+    </file>
+</w>

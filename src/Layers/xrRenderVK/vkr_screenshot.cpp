@@ -154,7 +154,7 @@ static void screenshot_normal()
             g_pGameLevel ? g_pGameLevel->name().c_str() : "mainmenu");
 
         // На Android $screenshots$ лежит в папке данных игрока (при включённых модах --
-        // «STALKER Call of Pripyat» в общей памяти) и синхронизируется со второй папкой
+        // STALKER/<игра> в общей памяти) и синхронизируется со второй папкой
         // (решение пользователя 3.10).
         IWriter* fs = FS.w_open("$screenshots$", buf);
         if (!fs)

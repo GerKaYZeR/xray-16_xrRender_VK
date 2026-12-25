@@ -26,7 +26,10 @@ import java.io.File
  * unchanged -- it receives the resource root the same way it would on a desktop
  * command line.
  */
-class MainActivity : SDLActivity() {
+abstract class BaseGameActivity : SDLActivity() {
+
+    /** Игра, которую обслуживает этот процесс (:soc / :cs / :cop). */
+    abstract val game: Game
 
     /**
      * Отдаём клавишу «назад» игре.
@@ -154,7 +157,7 @@ class MainActivity : SDLActivity() {
     // переносит их в свой журнал (android_poll_diag в AndroidOverride.cpp).
     private fun diag(text: String) {
         try {
-            val dir = getExternalFilesDir(null) ?: return
+            val dir = resourceRoot().apply { mkdirs() }
             val stamp = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
             File(dir, "android_diag.txt").appendText("$stamp $text\n")
         } catch (e: Exception) {
@@ -170,10 +173,13 @@ class MainActivity : SDLActivity() {
         try {
             val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
             val prefs = getSharedPreferences("diag", MODE_PRIVATE)
-            val seen = prefs.getLong("last_exit_ts", 0L)
-            val exits = am.getHistoricalProcessExitReasons(packageName, 0, 5).filter { it.timestamp > seen }
+            val key = "last_exit_ts_${game.id}"
+            val seen = prefs.getLong(key, 0L)
+            val process = game.processName(this)
+            val exits = am.getHistoricalProcessExitReasons(packageName, 0, 20)
+                .filter { it.processName == process && it.timestamp > seen }
             if (exits.isEmpty()) return
-            prefs.edit().putLong("last_exit_ts", exits.maxOf { it.timestamp }).apply()
+            prefs.edit().putLong(key, exits.maxOf { it.timestamp }).apply()
             val stampFmt = java.text.SimpleDateFormat("dd.MM HH:mm:ss", java.util.Locale.US)
             for (e in exits.sortedBy { it.timestamp }) {
                 val reason = when (e.reason) {
@@ -201,7 +207,7 @@ class MainActivity : SDLActivity() {
                 if (e.reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE ||
                     e.reason == android.app.ApplicationExitInfo.REASON_ANR) {
                     val bytes = e.traceInputStream?.use { it.readBytes() } ?: continue
-                    File(resourceRoot(), "prev_exit_trace.bin").writeBytes(bytes)
+                    File(resourceRoot().apply { mkdirs() }, "prev_exit_trace.bin").writeBytes(bytes)
                     val strings = ArrayList<String>()
                     val sb = StringBuilder()
                     for (b in bytes) {
@@ -430,10 +436,9 @@ class MainActivity : SDLActivity() {
     override fun getArguments(): Array<String> = arrayOf(
         "-xrpath", resourceRoot().absolutePath,
 
-        // Call of Pripyat is the engine's own game mode. It is still named
-        // explicitly, so a stray openxray.ltx [compatibility] game_mode from
-        // a mod cannot switch the port to Clear Sky or SoC rules.
-        "-cop",
+        // Режим игры передаётся явно (-soc / -cs / -cop), чтобы
+        // openxray.ltx [compatibility] game_mode из мода не мог его подменить.
+        game.engineFlag,
 
         // Skip the intro movie. Video playback does work now that libtheora
         // is built for Android, so this is a convenience rather than a
@@ -458,15 +463,12 @@ class MainActivity : SDLActivity() {
      * App-private external storage: no runtime permission needed, survives app
      * updates, and reachable over adb for pushing the game data:
      *
-     *   adb push fsgame.ltx /sdcard/Android/data/app.stalker.callofpripyat/files/
+     *   adb push fsgame.ltx /sdcard/Android/data/app.stalker.launch/files/cop/
      *
-     * The full Call of Pripyat data set is several gigabytes. It stays out of
-     * the APK during development and is packed in only for the final release.
+     * The licensed game archives are several gigabytes. They stay out of the
+     * APK and are copied by the launcher from a game installation on the device.
      */
-    private fun resourceRoot(): File {
-        val external = getExternalFilesDir(null)
-        return external ?: filesDir
-    }
+    private fun resourceRoot(): File = game.root(this)
 
     /**
      * Имя устройства, как его назвал владелец («Об устройстве» -> имя), для
@@ -521,8 +523,10 @@ class MainActivity : SDLActivity() {
         }
 
         reportPreviousExit()
-        // Журналы прошлого запуска (xr_events.log и др.) -- в общую папку, пока движок их не переименовал (21.10).
-        copyAppLogsToPublic(this)
+        // Журналы прошлого запуска (xr_events.log и др.) -- в общую папку выбранной игры, пока движок их не переименовал (21.10).
+        copyAppLogsToPublic(this, root, game)
+        // Общая папка игрока: gamedata (моды) и logs.
+        StartupAccess.ensureGameFolders(game)
 
         // Say plainly whether the data is there. Without this, a missing
         // fsgame.ltx surfaces much later as an engine-level fatal error whose
@@ -557,16 +561,16 @@ class MainActivity : SDLActivity() {
         }
 
         hideCutout = readHideCutout()
-        DriverAutoLoader.apply(this)
+        DriverAutoLoader.apply(this, game)
         super.onCreate(savedInstanceState)
-        SiteLink.check(this) // обновление с сайта: окно рисует игра в главном меню (update_poll / update_cmd)
-        CrashWatcher.start(this)
+        SiteLink.check(this, game) // обновление с сайта: окно рисует игра в главном меню (update_poll / update_cmd)
+        CrashWatcher.start(this, root, game)
         registerBackCallback()
         updateRecentsScreenshot()
         diag("запуск: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, " +
             "окно защищено=${(window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE) != 0}; ${memoryState()}")
         try {
-            startForegroundService(android.content.Intent(this, KeepAliveService::class.java))
+            startForegroundService(android.content.Intent(this, game.keepAliveServiceClass))
         } catch (e: Exception) {
             Log.w(TAG, "Keep-alive service did not start: $e")
         }
@@ -715,7 +719,7 @@ class MainActivity : SDLActivity() {
     override fun onPause() {
         SiteLink.pause()
         thermalGuard.stop()
-        copyAppLogsToPublic(this)
+        copyAppLogsToPublic(this, resourceRoot(), game)
         releaseNetworkLocks()
         abandonAudioFocus()
         super.onPause()
@@ -723,7 +727,7 @@ class MainActivity : SDLActivity() {
 
     override fun onResume() {
         super.onResume()
-        SiteLink.resume(this)
+        SiteLink.resume(this, game)
         thermalGuard.start()
         acquireNetworkLocks()
         requestAudioFocus()
@@ -768,16 +772,17 @@ class MainActivity : SDLActivity() {
 
     fun exitAnimated() {
         runOnUiThread {
-            moveTaskToBack(true)
+            // Лаунчер остаётся в back stack: закрываем только игру, не всю задачу. Когда процесс игры
+            // завершится, система вернёт игрока на экран выбора игры.
+            finish()
             window.decorView.postDelayed({
-                finishAndRemoveTask()
                 android.os.Process.killProcess(android.os.Process.myPid())
             }, EXIT_ANIMATION_MS)
         }
     }
 
-    /** Player/mods folder: "STALKER Call of Pripyat" in the root of shared storage, like the game folder on a PC. */
-    private fun modsRoot(): File = File(Environment.getExternalStorageDirectory(), MODS_FOLDER)
+    /** Папка игрока выбранной игры (сейвы, логи, моды, user.ltx) в корне общей памяти. */
+    private fun modsRoot(): File = game.publicRoot
 
     /** Вызывается и из игры через JNI. */
     fun hasModsAccess(): Boolean =
@@ -937,7 +942,7 @@ class MainActivity : SDLActivity() {
 
     /** «Отправить логи» (вкладка «Игра»): вызывается из игры через JNI (android_send_logs). */
     fun sendLogs() {
-        Thread { LogShare.send(this) }.start()
+        Thread { LogShare.send(this, game) }.start()
     }
 
     fun requestModsAccess() {
@@ -1171,7 +1176,6 @@ class MainActivity : SDLActivity() {
         const val REQUEST_LAYOUT_IMPORT = 4102
         const val REQUEST_MOD_ARCHIVE = 4103
         const val REQUEST_MOD_FOLDER = 4104
-        const val MODS_FOLDER = "STALKER Call of Pripyat"
         const val PREFS = "mods"
         const val KEY_DENIED = "access_denied"
         const val REQUEST_STORAGE = 7301
