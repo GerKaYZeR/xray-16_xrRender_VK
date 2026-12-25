@@ -22,10 +22,10 @@ If your work is being used in our project and you are not mentioned here or in t
 
 Готовые сборки лежат в [Releases](https://github.com/GerKaYZeR/xray-16_xrRender_VK/releases/latest):
 
-- **Android (arm64):** `xray-16-xrRender_VK-1.6.02.002.25-OBT-38-android-arm64.apk`
-  - Требования: Android 9+ (arm64) и лицензионная S.T.A.L.K.E.R.: Зов Припяти 1.6.02.
-  - В APK входят движок, интерфейс и `gamedata` порта (шейдеры, скрипты, конфиги). Лицензионные архивы игры (`resources`, `levels`, `patches`, `mp`, `localization`) в APK не входят: при первом запуске лаунчер найдёт установленную CoP в памяти/на карте или попросит выбрать папку с игрой и скопирует архивы сам.
-  - Для Vulkan-рендерера приложение автоматически подхватывает драйвер Turnip, если он лежит в `gamedata/drivers`; иначе используется системный Vulkan.
+- **Android (arm64):** `xray-16-xrRender_VK-1.6.02.002.25-OBT-39-android-arm64.apk`
+  - Единый APK `app.stalker.launch` с выбором игры: «Тень Чернобыля» (1.0006), «Чистое небо» (1.5.10), «Зов Припяти» (1.6.02). Требования: Android 9+ (arm64) и лицензионные архивы выбранной игры.
+  - В APK входят движок, интерфейс и `gamedata` порта (общая основа + оверлеи игр: шейдеры, скрипты, конфиги, UI). Лицензионные архивы игры (`.db`) в APK не входят: при первом запуске лаунчер найдёт установленную игру в памяти/на карте или попросит выбрать папку и скопирует архивы в `Android/data/app.stalker.launch/files/<soc|cs|cop>/`.
+  - Сохранения, моды и логи каждой игры лежат в `/storage/emulated/0/STALKER/<игра>` (`Shadow of Chernobyl`, `Clear Sky`, `Call of Pripyat`), общий пул Vulkan-драйверов — в `/storage/emulated/0/STALKER/drivers`. Драйвер загружается zip-архивом в приложении; при его отсутствии или отключении используется системный Vulkan.
 - **PC (Linux x86_64):** `xray-16-xrRender_VK-1.6.02.002.25-linux-x86_64.tar.gz`
   - В архиве: `xr_3da`, все `xr*.so`, исправленные `gamedata`, `fsgame.ltx`, утилита `xrdb_astc` и краткий `README.txt`.
   - Нужна лицензионная CoP 1.6.02. Распакуйте архив в папку с игрой (рядом с `resources`, `levels`, `patches`) или скопируйте содержимое архива туда.
