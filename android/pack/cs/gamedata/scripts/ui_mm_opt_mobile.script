@@ -1,16 +1,14 @@
 -- Опции > Игра: то, что есть только в мобильной версии.
 --
 -- «Язык текста» и «Язык озвучки» -- под «Сложностью» (android_text_lang,
--- android_voice_lang; действуют со следующего запуска). «Обновления» --
--- Telegram-канал порта. «Счётчик FPS» -- обычная настройка (rs_fps). «Моды» -- переключатель с
+-- android_voice_lang; действуют со следующего запуска). «Счётчик FPS» -- обычная настройка (rs_fps). «Моды» -- переключатель с
 -- доступом к общей памяти: моды лежат в папке «STALKER/<игра>», как папка
 -- игры на ПК. Без доступа переключатель не включается: игра показывает окно,
 -- по «ОК» открывает запрос доступа, а когда игрок вернётся с разрешением --
 -- включает моды сама. Действуют моды со следующего запуска: файлы игры
 -- подключаются при старте.
 --
--- Вызывается из mobile_adapt.script: add_gameplay -- из вкладки «Игра»,
--- update -- из Update окна опций.
+-- Вызывается из mobile_adapt.script: add_gameplay -- из вкладки «Игра».
 
 local function console()
 	return get_console()
@@ -163,34 +161,36 @@ local function add_languages(wnd, xml, handler)
 	handler:AddCallback("list_voice_lang", ui_events.LIST_ITEM_SELECT, on_lang_changed, handler)
 end
 
-local function on_updates(handler)
-	console():execute("open_url https://t.me/mobile_stalker")
+-- «Отправить логи» (24.10): кнопка внизу вкладки (место -- из ui_mm_opt_touch.xml),
+-- окно -- ui_mobile_notice («logs»).
+function add_send_logs(wnd, handler, node)
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_mm_opt_touch.xml")
+	local btn = xml:Init3tButton(node, wnd)
+	handler:Register(btn, "btn_send_logs")
+	handler:AddCallback("btn_send_logs", ui_events.BUTTON_CLICKED, function()
+		get_console():execute("android_send_logs")
+	end, handler)
+	return btn
 end
 
--- «Обновления». У «Повелителя Зоны» во вкладке три кнопки поля зрения:
--- «Установить (FOV 75)», «Установить (FOV 90)», «По умолчанию». Вторая
--- убирается, «По умолчанию» встаёт на её место, «Обновления» -- на место
--- «По умолчанию». В оригинальной вкладке своя кнопка обновлений уже есть
--- (ведёт туда же -- mobile_adapt.script).
-local function add_updates(wnd, xml, handler)
-	if wnd:FindChild("btn_check_updates") ~= nil then
+-- У «Повелителя Зоны» во вкладке три кнопки поля зрения: «Установить (FOV 75)»,
+-- «Установить (FOV 90)», «По умолчанию». Вторая убирается, «По умолчанию»
+-- встаёт на её место, «Отправить логи» -- слева от него.
+local function layout_bottom_buttons(wnd, logs)
+	if logs == nil then
 		return
 	end
-	local btn = xml:Init3tButton(gameplay_node() .. ":btn_updates", wnd)
-	handler.btn_mobile_updates = btn
-	handler:Register(btn, "btn_mobile_updates")
-	handler:AddCallback("btn_mobile_updates", ui_events.BUTTON_CLICKED, on_updates, handler)
-
 	local fov75 = wnd:FindChild("btn_fov_75")
 	local fov90 = wnd:FindChild("btn_fov_90")
 	local fov_def = wnd:FindChild("btn_fov_default")
 	if fov90 ~= nil and fov_def ~= nil then
-		-- Ряд кнопок -- на прежнюю высоту (y 290 у мода плюс 8): вся вкладка
-		-- сдвинута ради языков, а ниже рамка и «Применить».
-		local y = btn:GetWndPos().y
+		-- Ряд кнопок -- на прежнюю высоту: вся вкладка сдвинута ради языков,
+		-- а ниже рамка и «Применить».
+		local y = logs:GetWndPos().y
 		local def_x = fov_def:GetWndPos().x
 		fov_def:SetWndPos(vector2():set(fov90:GetWndPos().x, y))
-		btn:SetWndPos(vector2():set(def_x, y))
+		logs:SetWndPos(vector2():set(def_x - logs:GetWidth() - 6, y))
 		if fov75 ~= nil then
 			fov75:SetWndPos(vector2():set(fov75:GetWndPos().x, y))
 		end
@@ -200,24 +200,7 @@ local function add_updates(wnd, xml, handler)
 	end
 end
 
--- «Отправить логи» (24.10): кнопка слева от кнопки обновлений вкладки (ref), окно -- ui_mobile_notice («logs»).
-function add_send_logs(wnd, ref, handler, node)
-	if ref == nil then
-		return
-	end
-	local xml = CScriptXmlInit()
-	xml:ParseFile("ui_mm_opt_touch.xml")
-	local btn = xml:Init3tButton(node, wnd)
-	local pos = ref:GetWndPos()
-	btn:SetWndPos(vector2():set(pos.x - btn:GetWidth() - 6, pos.y))
-	btn:SetWndSize(vector2():set(btn:GetWidth(), ref:GetHeight()))
-	handler:Register(btn, "btn_send_logs")
-	handler:AddCallback("btn_send_logs", ui_events.BUTTON_CLICKED, function()
-		get_console():execute("android_send_logs")
-	end, handler)
-end
-
--- Вкладка «Игра» ЧН и ТЧ -- со скроллбаром: строки (всё выше нижних кнопок «Отправить логи» и «Обновления») переезжают на
+-- Вкладка «Игра» ЧН и ТЧ -- со скроллбаром: строки (всё выше нижней кнопки «Отправить логи») переезжают на
 -- страницу внутри прокручиваемого списка, остаются на своих местах и ползут вместе с ним, когда не помещаются.
 local function make_scrollable(wnd, xml, handler)
 	local node = gameplay_node()
@@ -237,6 +220,14 @@ function add_gameplay(wnd, handler)
 	local xml = CScriptXmlInit()
 	xml:ParseFile("ui_mm_opt_touch.xml")
 	xml:InitCheck(gameplay_node() .. ":check_fps", wnd)
+	-- Штатная кнопка проверки обновлений в оригинальной вкладке не нужна:
+	-- обновления проверяет только лаунчер. Прячем (не Show(false): вкладка
+	-- при показе включает всех детей обратно).
+	local updates = wnd:FindChild("btn_check_updates")
+	if updates ~= nil then
+		updates:SetWndPos(vector2():set(-10000, -10000))
+		updates:Enable(false)
+	end
 
 	handler.mods_check = xml:InitCheck(gameplay_node() .. ":check_mods", wnd)
 	handler:Register(handler.mods_check, "check_mods")
@@ -316,8 +307,7 @@ function add_gameplay(wnd, handler)
 
 	-- После «Счётчика FPS» и «Модов»: они сдвигаются вместе с остальным.
 	add_languages(wnd, xml, handler)
-	add_updates(wnd, xml, handler)
-	add_send_logs(wnd, handler.btn_mobile_updates or wnd:FindChild("btn_check_updates"), handler, gameplay_node() .. ":btn_send_logs")
+	layout_bottom_buttons(wnd, add_send_logs(wnd, handler, gameplay_node() .. ":btn_send_logs"))
 	add_fov(wnd, xml, handler)
 	make_scrollable(wnd, xml, handler)
 end
@@ -326,7 +316,7 @@ end
 -- вкладки, над кнопками внизу (решение пользователя 24.10). Число следит за ползунком (sync_video_rows).
 function add_fov(wnd, xml, handler)
 	local node = gameplay_node()
-	-- Нижние кнопки вкладки (y >= 280: «Обновления», поле зрения «Повелителя») -- не строки.
+	-- Нижние кнопки вкладки (y >= 280: «Отправить логи», поле зрения «Повелителя») -- не строки.
 	-- «Установить мод» / «Удалить моды» -- отдельным рядом под всеми строками (раньше лежали под флажками, 12.11).
 	local ib, db = handler.mods_install_btn, handler.mods_delete_btn
 	local y = wnd:ChildrenBottom(280) + 6

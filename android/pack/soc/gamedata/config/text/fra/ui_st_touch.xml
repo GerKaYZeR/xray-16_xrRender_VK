@@ -230,9 +230,6 @@
 	<string id="renderer_vk_r4">
 		<text>Éclairage dynamique complet amélioré v3</text>
 	</string>
-	<string id="ui_mm_updates">
-		<text>Mises à jour</text>
-	</string>
 	<string id="ui_mm_text_lang">
 		<text>Langue du texte</text>
 	</string>
@@ -935,21 +932,6 @@
 	<string id="ui_mm_touch_gyro">
 		<text>Gyroscope</text>
 	</string>
-	<string id="ui_mobile_welcome_text">
-		<text>Bienvenue dans le test ouvert de Mobile S.T.A.L.K.E.R !\nLe jeu est en bêta, des erreurs sont possibles : signalez-les via « Envoyer les journaux » (Options - Jeu). Nouveautés - sur la chaîne Telegram du développeur :</text>
-	</string>
-	<string id="ui_mobile_welcome_link">
-		<text>t.me/mobile_stalker</text>
-	</string>
-	<string id="ui_mobile_dont_show">
-		<text>Ne plus afficher</text>
-	</string>
-	<string id="ui_mobile_btn_telegram">
-		<text>Telegram</text>
-	</string>
-	<string id="ui_mobile_btn_site">
-		<text>Notre site</text>
-	</string>
 	<string id="ui_mobile_btn_ok">
 		<text>OK</text>
 	</string>
@@ -1064,9 +1046,6 @@
 	<string id="st_thanks_beta">
 		<text>Remerciements particuliers aux testeurs de la bêta fermée de Mobile S.T.A.L.K.E.R.</text>
 	</string>
-	<string id="ui_mm_check_updates">
-		<text>Mises à jour</text>
-	</string>
 	<string id="ui_touch_btn_low_crouch">
 		<text>Accroupi bas</text>
 	</string>
@@ -1109,9 +1088,6 @@
 	<string id="ui_mm_npc_grenades">
 		<text>Les PNJ lancent des grenades</text>
 	</string>
-	<string id="ui_mobile_btn_support">
-		<text>Soutenir l'auteur</text>
-	</string>
 	<string id="ui_mobile_crash_text">
 		<text>Un plantage a été détecté avant le démarrage du jeu. Le bouton « Mods » a été désactivé automatiquement. Si le jeu démarre normalement, réactivez les mods dans Options, onglet Jeu. Si le plantage se répète, supprimez les mods avec le bouton « Supprimer les mods ».</text>
 	</string>
@@ -1126,36 +1102,6 @@
 	</string>
 	<string id="ui_mm_vid_custom_wh">
 		<text>Taille</text>
-	</string>
-	<string id="ui_mobile_update_new">
-		<text>Update available:</text>
-	</string>
-	<string id="ui_mobile_update_size">
-		<text>Size:</text>
-	</string>
-	<string id="ui_mobile_mb">
-		<text>MB</text>
-	</string>
-	<string id="ui_mobile_update_ask">
-		<text>Update now? The patch will be downloaded and installed over the current version; your saves stay.</text>
-	</string>
-	<string id="ui_mobile_btn_update">
-		<text>Update</text>
-	</string>
-	<string id="ui_mobile_btn_later">
-		<text>Later</text>
-	</string>
-	<string id="ui_mobile_btn_close">
-		<text>Close</text>
-	</string>
-	<string id="ui_mobile_update_down">
-		<text>Downloading the patch:</text>
-	</string>
-	<string id="ui_mobile_update_inst">
-		<text>Patch downloaded. Confirm the installation in the Android window.</text>
-	</string>
-	<string id="ui_mobile_update_err">
-		<text>Update failed:</text>
 	</string>
 	<string id="ui_mm_zone_master">
 		<text>Mod “Zone Master”</text>

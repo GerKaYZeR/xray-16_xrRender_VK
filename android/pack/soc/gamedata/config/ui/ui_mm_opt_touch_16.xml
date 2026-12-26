@@ -405,13 +405,8 @@
 			<list_font_s r="240" g="217" b="182"/>
 			<list_font r="216" g="186" b="140" font="letterica16"/>
 		</list_voice_lang>
-		<!-- «Обновления» -- Telegram-канал порта. Если во вкладке есть кнопки
-		     поля зрения («Повелитель Зоны»), встаёт на место крайней из них. -->
-		<btn_updates x="270" y="298" width="111" height="29">
-			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_updates</text>
-			<texture>ui_button_ordinary</texture>
-		</btn_updates>
-		<btn_send_logs x="270" y="298" width="125" height="29">
+		<!-- «Отправить логи» (24.10): внизу вкладки, окно -- ui_mobile_notice («logs»). -->
+		<btn_send_logs x="139" y="298" width="125" height="29">
 			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_send_logs</text>
 			<texture>ui_button_ordinary</texture>
 		</btn_send_logs>
@@ -499,11 +494,8 @@
 			<list_font_s r="240" g="217" b="182"/>
 			<list_font r="216" g="186" b="140" font="letterica16"/>
 		</list_voice_lang>
-		<btn_updates x="342" y="290" width="111" height="29">
-			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_updates</text>
-			<texture>ui_button_ordinary</texture>
-		</btn_updates>
-		<btn_send_logs x="342" y="290" width="125" height="29">
+		<!-- «Отправить логи» (24.10): внизу вкладки, окно -- ui_mobile_notice («logs»). -->
+		<btn_send_logs x="211" y="290" width="125" height="29">
 			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_send_logs</text>
 			<texture>ui_button_ordinary</texture>
 		</btn_send_logs>

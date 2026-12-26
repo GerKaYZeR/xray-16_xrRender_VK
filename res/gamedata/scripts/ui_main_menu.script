@@ -275,8 +275,6 @@ function main_menu:OnButton_multiplayer_clicked()
     self:HideDialog()
 	self:Show(false)
 
-	local console			= get_console()
-	console:execute			("check_for_updates 0")
 end
 
 function main_menu:OnButton_logout_clicked()
@@ -300,8 +298,6 @@ function main_menu:OnButton_internet_clicked()
 	self:HideDialog()
 	self:Show(false)
 
-	local console			= get_console()
-	console:execute			("check_for_updates 0")
 end
 
 function main_menu:OnButton_localnet_clicked()
@@ -316,8 +312,6 @@ function main_menu:OnButton_localnet_clicked()
 	self:HideDialog()
 	self:Show(false)
 
-	local console			= get_console()
-	console:execute			("check_for_updates 0")
 end
 
 function main_menu:Dispatch(cmd, param)  --virtual function

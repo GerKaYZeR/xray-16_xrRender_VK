@@ -9,7 +9,6 @@ import android.content.pm.PackageInstaller
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
@@ -19,42 +18,40 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.Charset
 import java.security.KeyFactory
-import java.security.SecureRandom
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Связь с сайтом mobilestalker.ru: сигнал «играет сейчас», обновление игры, окна для главного меню, отчёты.
+ * Связь с сайтом mobilestalker.ru (окна для главного меню, отчёты) и обновление игры с GitHub.
  *
- * На сайт уходит только случайный идентификатор установки (не связан с человеком и устройством) и ключ игры.
- * Подробности -- в политике конфиденциальности на сайте. Сигнал отключается флагом `sitelink_ping` в
- * SharedPreferences "sitelink" (по умолчанию включено).
+ * Канал связи с сайтом. Сначала https, при неудаче -- http (у части игроков не из России https к хостингу не открывается:
+ * провайдер или VPN обрывает соединение). Ответы про окна подписаны ключом сайта (ECDSA P-256), открытый ключ зашит
+ * ниже: подменить их по дороге нельзя, так что канал значения не имеет. Установку обновления проверяет сам Android:
+ * патч должен быть подписан тем же ключом, что и установленная игра.
  *
- * Канал связи. Сначала https, при неудаче -- http (у части игроков не из России https к хостингу не открывается:
- * провайдер или VPN обрывает соединение). Ответы про версию и окна подписаны ключом сайта (ECDSA P-256), открытый
- * ключ зашит ниже: подменить их по дороге нельзя, так что канал значения не имеет. Установку обновления проверяет
- * сам Android: патч должен быть подписан тем же ключом, что и установленная игра.
- *
- * Обновление: [check] / [checkNow] спрашивают сайт о новой версии. Перед запуском игры окно показывает лаунчер
- * (LauncherActivity.preLaunchUpdate, обычное окно Android), в главном меню -- игра (ui_mobile_notice.script) через
- * [status] (консоль: update_poll -> update_state) и [command] (update_cmd): start / cancel / later / ack.
+ * Обновление: [checkNow] (лаунчер перед запуском игры) читает версию из ветки [BRANCH] на GitHub
+ * (android/app/build.gradle.kts) и ищет подходящий релиз с arm64 APK. [check] (запуск игры) только загружает
+ * окна и титры с сайта -- окно обновления рисует лаунчер (LauncherActivity.preLaunchUpdate), а не игра.
  * Окна с сайта (админ-панель): [noticeStatus] (notice_poll -> notice_state) и [noticeCommand] (notice_cmd).
- * Проверка окна без повышения версии на сайте: пустой файл `update_test` в папке игры
- * (Android/data/<пакет>/files/) -- тогда любая версия с сайта считается новой.
+ * Проверка окна без повышения версии: пустой файл `update_test` в папке игры (Android/data/<пакет>/files/).
  */
 object SiteLink {
     private const val GAME = "cop"
+    private const val REPO = "GerKaYZeR/xray-16_xrRender_VK"
+    private const val BRANCH = "main"
+    const val RELEASES_URL = "https://github.com/GerKaYZeR/xray-16_xrRender_VK/releases"
+    private const val RAW_GRADLE = "https://raw.githubusercontent.com/GerKaYZeR/xray-16_xrRender_VK/main/android/app/build.gradle.kts"
+    private const val API_RELEASES = "https://api.github.com/repos/GerKaYZeR/xray-16_xrRender_VK/releases?per_page=20"
     val HOSTS = listOf("https://mobilestalker.ru", "http://mobilestalker.ru")
-    private const val PING_MS = 150_000L
     private const val NOTICE_MS = 45_000L
     private const val POSTPONE_MS = 24L * 60 * 60 * 1000
     private const val PUBKEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEu9rD8RQ2ZDt/rX08/k/zsVtNCjC1Tg3Wc144ygyJP9lnLQ0WXTGxBrVDHkkPQ5rZBzfYr/IQhLyPDBZkdN58EQ=="
 
     private val main = Handler(Looper.getMainLooper())
-    private var pingContext: Context? = null
-    @Volatile private var pingGame: Game = Game.COP
+    private var activeContext: Context? = null
+    @Volatile private var activeGame: Game = Game.COP
 
     private fun prefs(c: Context) = c.getSharedPreferences("sitelink", Context.MODE_PRIVATE)
 
@@ -68,6 +65,31 @@ object SiteLink {
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "StalkerMobile/$GAME")
         }
+
+    /** Соединение с абсолютным адресом (GitHub: ветка, API, файл релиза); редиректы разрешены. */
+    private fun openAbsolute(url: String, connectMs: Int, readMs: Int, accept: String = "*/*"): HttpURLConnection =
+        (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = connectMs
+            readTimeout = readMs
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "StalkerMobile/$GAME")
+            setRequestProperty("Accept", accept)
+        }
+
+    private fun isAbsolute(url: String): Boolean = url.startsWith("https://") || url.startsWith("http://")
+
+    /** GET по абсолютному адресу: тело ответа при 200, иначе null. */
+    private fun getAbsolute(url: String, connectMs: Int, readMs: Int, accept: String = "*/*"): String? {
+        try {
+            val conn = openAbsolute(url, connectMs, readMs, accept)
+            val code = conn.responseCode
+            val body = if (code == 200) conn.inputStream.bufferedReader().readText() else null
+            conn.disconnect()
+            return body
+        } catch (_: Exception) {
+            return null
+        }
+    }
 
     /** Ответ сайта на GET: перебираем адреса, пока кто-то не ответит 200. null -- не ответил никто. */
     fun get(path: String, connectMs: Int = 3000, readMs: Int = 4000): String? {
@@ -106,82 +128,29 @@ object SiteLink {
         }
     }
 
-    // ---- «Играет сейчас» ----------------------------------------------------------------
-
-    fun installId(c: Context): String {
-        val p = prefs(c)
-        p.getString("id", null)?.let { if (it.length >= 16) return it }
-        val b = ByteArray(16).also { SecureRandom().nextBytes(it) }
-        val id = b.joinToString("") { "%02x".format(it) }
-        p.edit().putString("id", id).apply()
-        return id
-    }
-
-    /**
-     * Общий номер устройства для всех частей (17.11): случайный hex в файле .mobile_stalker/uid в общей памяти. Нужен только затем,
-     * чтобы сайт считал человека с несколькими частями один раз. Если файла нет, он создаётся из номера установки этой части
-     * (поэтому у первой запустившейся части общий номер совпадает с её собственным). Нет доступа к общей памяти -- пустая строка.
-     */
-    fun deviceId(c: Context): String {
-        return try {
-            val f = File(Environment.getExternalStorageDirectory(), ".mobile_stalker/uid")
-            val ok = Regex("^[a-f0-9]{16,64}$")
-            if (f.isFile) {
-                val t = f.readText().trim().lowercase(Locale.ROOT)
-                if (ok.matches(t)) return t
-            }
-            val id = installId(c).lowercase(Locale.ROOT)
-            f.parentFile?.mkdirs()
-            f.writeText(id)
-            id
-        } catch (_: Exception) {
-            ""
-        }
-    }
-
-    private val pingTask = object : Runnable {
-        override fun run() {
-            val c = pingContext ?: return
-            sendPing(c)
-            main.postDelayed(this, PING_MS)
-        }
-    }
-
     // Окна с сайта приходят и пока игра запущена (12.11): раз в 45 с спрашиваем список, если окна в запасе нет.
     private val noticeTask = object : Runnable {
         override fun run() {
-            val c = pingContext ?: return
+            val c = activeContext ?: return
             if (phase != "check")
                 Thread({
                     try { if (notice == null) fetchNotices(c, 3000, 4000) } catch (_: Exception) {}
-                    try { if (System.currentTimeMillis() - lastDonors > 240_000L) fetchDonors(c, 3000, 4000, pingGame) } catch (_: Exception) {}
+                    try { if (System.currentTimeMillis() - lastDonors > 240_000L) fetchDonors(c, 3000, 4000, activeGame) } catch (_: Exception) {}
                 }, "sitelink-notices").start()
             main.postDelayed(this, NOTICE_MS)
         }
     }
 
-    private fun sendPing(c: Context) {
-        val id = installId(c)
-        Thread({
-            val u = deviceId(c)
-            get("/api/ping.php?id=$id&g=$GAME" + (if (u.isNotEmpty()) "&u=$u" else "") + "&v=" + java.net.URLEncoder.encode(installedName(c), "UTF-8"), 4000, 4000)
-        }, "sitelink-ping").start()
-    }
-
-    /** Игра на экране: раз в несколько минут сообщаем сайту, что она запущена. */
+    /** Игра на экране: опрашиваем сайт об окнах для главного меню. */
     fun resume(c: Context, game: Game = Game.COP) {
-        if (!prefs(c).getBoolean("sitelink_ping", true)) return
-        pingContext = c.applicationContext
-        pingGame = game
-        main.removeCallbacks(pingTask)
-        main.post(pingTask)
+        activeContext = c.applicationContext
+        activeGame = game
         main.removeCallbacks(noticeTask)
         main.postDelayed(noticeTask, NOTICE_MS)
     }
 
     /** Игра свернута или закрыта. */
     fun pause() {
-        main.removeCallbacks(pingTask)
         main.removeCallbacks(noticeTask)
     }
 
@@ -217,26 +186,68 @@ object SiteLink {
         true
     }
 
-    // Узнать версию и окна один раз за запуск процесса. Блокирующая: вызывать из фонового потока.
-    private fun doCheck(app: Context, connectMs: Int, readMs: Int, game: Game) {
+    private class BranchVersion(val code: Long, val name: String)
+
+    private class ReleaseAsset(val notes: String, val size: Long, val url: String)
+
+    /** Версия из ветки: appVersionCode / appVersionName в android/app/build.gradle.kts. */
+    private fun fetchBranchVersion(connectMs: Int, readMs: Int): BranchVersion? {
+        val src = getAbsolute(RAW_GRADLE, connectMs, readMs, "text/plain") ?: return null
+        val code = Regex("appVersionCode\\s*=\\s*(\\d+)").find(src)?.groupValues?.get(1)?.toLongOrNull() ?: return null
+        val name = Regex("appVersionName\\s*=\\s*\"([^\"]+)\"").find(src)?.groupValues?.get(1)?.trim().orEmpty()
+        if (code <= 0L || name.isEmpty()) return null
+        return BranchVersion(code, name)
+    }
+
+    /** Нечерновой релиз ветки [BRANCH] с arm64 APK, в имени которого есть версия и код сборки. */
+    private fun fetchRelease(connectMs: Int, readMs: Int, code: Long, versionName: String): ReleaseAsset? {
+        val body = getAbsolute(API_RELEASES, connectMs, readMs, "application/vnd.github+json") ?: return null
+        return try {
+            val arr = org.json.JSONArray(body)
+            for (i in 0 until arr.length()) {
+                val r = arr.optJSONObject(i) ?: continue
+                if (r.optBoolean("draft")) continue
+                if (r.optString("target_commitish") != BRANCH) continue
+                val assets = r.optJSONArray("assets") ?: continue
+                for (k in 0 until assets.length()) {
+                    val a = assets.optJSONObject(k) ?: continue
+                    val an = a.optString("name")
+                    val low = an.lowercase(Locale.ROOT)
+                    if (!low.endsWith(".apk")) continue
+                    if (!low.contains("arm64") && !low.contains("aarch64")) continue
+                    if (!an.contains(versionName) || !an.contains("-$code-")) continue
+                    val url = a.optString("browser_download_url")
+                    if (!url.startsWith("https://github.com/")) continue
+                    return ReleaseAsset(r.optString("body").trim(), a.optLong("size", 0L), url)
+                }
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    // Узнать новую версию (только лаунчер) и окна один раз за запуск процесса. Блокирующая: из фонового потока.
+    private fun doCheck(app: Context, connectMs: Int, readMs: Int, game: Game, checkUpdate: Boolean) {
         var next = "none"
-        try {
-            val info = getSigned("/api/version.php?g=$GAME&s=1", connectMs, readMs)
-            if (info != null) {
-                val code = info.optLong("code", 0L)
-                val forced = try { File(app.getExternalFilesDir(null), "update_test").exists() } catch (_: Exception) { false }
-                val remoteName = info.optString("name").trim()
-                // Код на сайте мог разойтись с кодом APK; та же версия по имени -- не обновление (14.11).
-                val sameName = remoteName.isNotEmpty() && remoteName.equals(installedName(app).trim(), ignoreCase = true)
-                val newer = code > 0 && (forced || (code > installedCode(app) && !sameName))
-                val postponed = !forced && prefs(app).getLong("later_$code", 0L) > System.currentTimeMillis()
+        if (checkUpdate) try {
+            val forced = try { File(app.getExternalFilesDir(null), "update_test").exists() } catch (_: Exception) { false }
+            val ver = fetchBranchVersion(connectMs, readMs)
+            if (ver != null) {
+                // Код в ветке мог разойтись с кодом APK; та же версия по имени -- не обновление (14.11).
+                val sameName = ver.name.equals(installedName(app).trim(), ignoreCase = true)
+                val newer = forced || (ver.code > installedCode(app) && !sameName)
+                val postponed = !forced && prefs(app).getLong("later_${ver.code}", 0L) > System.currentTimeMillis()
                 if (newer && !postponed) {
-                    latest = code
-                    name = info.optString("name").replace('|', ' ')
-                    size = info.optLong("size", 0L)
-                    path = info.optString("url")
-                    notes = info.optString("notes")
-                    next = "avail"
+                    val rel = fetchRelease(connectMs, readMs, ver.code, ver.name)
+                    if (rel != null) {
+                        latest = ver.code
+                        name = ver.name.replace('|', ' ')
+                        size = rel.size
+                        path = rel.url
+                        notes = rel.notes
+                        next = "avail"
+                    }
                 }
             }
         } catch (_: Exception) {
@@ -247,7 +258,7 @@ object SiteLink {
         phase = next
     }
 
-    /** Один раз за запуск процесса: спросить сайт о новой версии и окнах. Работает в фоне (окно в главном меню). */
+    /** Один раз за запуск процесса: загрузить окна и титры с сайта. Работает в фоне. */
     @Synchronized
     fun check(c: Context, game: Game = Game.COP) {
         if (checked) return
@@ -256,12 +267,13 @@ object SiteLink {
         cleanupPart(app)
         if (!hasNetwork(app)) return
         phase = "check"
-        Thread({ doCheck(app, 3000, 4000, game) }, "sitelink-version").start()
+        Thread({ doCheck(app, 3000, 4000, game, false) }, "sitelink-notices").start()
     }
 
     /**
-     * То же, но ждёт ответа (до [ms] миллисекунд суммарно): перед запуском игры. Возвращает true, если нашлась новая
-     * версия, которую ещё не откладывали (имя и размер -- [updateName], [updateSizeMb]).
+     * То же, но ждёт ответа (до [ms] миллисекунд суммарно) и проверяет новую версию в ветке GitHub: перед запуском
+     * игры. Возвращает true, если нашлась новая версия, которую ещё не откладывали (имя и размер -- [updateName],
+     * [updateSizeMb]).
      */
     fun checkNow(c: Context, ms: Int, game: Game = Game.COP): Boolean {
         synchronized(this) {
@@ -272,7 +284,7 @@ object SiteLink {
         cleanupPart(app)
         if (!hasNetwork(app)) return false
         phase = "check"
-        val t = Thread({ doCheck(app, ms / 2, ms / 2, game) }, "sitelink-version")
+        val t = Thread({ doCheck(app, ms / 2, ms / 2, game, true) }, "sitelink-version")
         t.start()
         t.join(ms.toLong() * 2)
         return phase == "avail"
@@ -286,32 +298,20 @@ object SiteLink {
     val updatePhase: String get() = phase
     val updateError: String get() = err
 
-    /**
-     * Состояние для игры (update_poll -> update_state): "none", "check", "avail|имя|МБ", "down|сделано МБ|всего МБ|%",
-     * "pause|то же" (загрузка остановилась, ждёт «Продолжить»), "net|то же" (пропала сеть, ждёт «Повторить»), "inst",
-     * "err|код|подробности" (код -- строка ui_mobile_update_err_<код>, перевод делает игра).
-     */
-    fun status(): String = when (phase) {
-        "avail" -> "avail|$name|${size shr 20}"
-        "down", "pause", "net" -> "$phase|${done shr 20}|${total shr 20}|${if (total > 0) done * 100 / total else 0}"
-        "err" -> "err|${updateErrorCode}|${updateErrorDetail}"
-        else -> phase
-    }
-
-    /** Код ошибки (до двоеточия) и подробности (после; только ASCII, без «|») -- для окон игры и лаунчера. */
+    /** Код ошибки (до двоеточия) и подробности (после; только ASCII, без «|») -- для лаунчера. */
     val updateErrorCode: String get() = err.substringBefore(':').ifEmpty { "unknown" }
     val updateErrorDetail: String get() =
         err.substringAfter(':', "").filter { it.code in 32..126 && it != '|' }.take(60)
 
-    /** Понятный игроку текст ошибки (лаунчер; игра берёт те же тексты из ui_st_touch.xml по коду). */
+    /** Понятный игроку текст ошибки обновления (лаунчер). */
     fun errText(ru: Boolean, code: String = updateErrorCode, detail: String = updateErrorDetail): String {
         val d = if (detail.isNotEmpty()) " ($detail)" else ""
         return if (ru) when (code) {
-            "unreach" -> "Не удаётся связаться с сайтом mobilestalker.ru. Проверьте интернет или отключите VPN."
+            "unreach" -> "Не удаётся связаться с GitHub. Проверьте интернет или отключите VPN."
             "nonet" -> "Нет подключения к интернету."
             "timeout" -> "Сервер слишком долго не отвечает."
             "ssl" -> "Не удалось установить защищённое соединение. Проверьте дату и время на устройстве или отключите VPN."
-            "http404" -> "Файл обновления не найден на сервере."
+            "http404" -> "Файл обновления не найден в релизе GitHub."
             "http" -> "Сервер ответил ошибкой$d."
             "short" -> "Файл скачался не полностью."
             "norange" -> "Сервер не поддерживает докачку файла."
@@ -324,11 +324,11 @@ object SiteLink {
             "io" -> "Ошибка при загрузке файла$d."
             else -> "Неизвестная ошибка$d."
         } else when (code) {
-            "unreach" -> "Cannot reach mobilestalker.ru. Check your internet connection or turn off the VPN."
+            "unreach" -> "Cannot reach GitHub. Check your internet connection or turn off the VPN."
             "nonet" -> "No internet connection."
             "timeout" -> "The server is taking too long to respond."
             "ssl" -> "Could not set up a secure connection. Check the date and time on the device or turn off the VPN."
-            "http404" -> "The update file was not found on the server."
+            "http404" -> "The update file was not found in the GitHub release."
             "http" -> "The server returned an error$d."
             "short" -> "The file was not downloaded completely."
             "norange" -> "The server does not support resuming the download."
@@ -379,7 +379,7 @@ object SiteLink {
     @Volatile private var waiting = false
     @Volatile private var resumed = false
 
-    /** Команды игры (update_cmd): start, cancel, later, ack, retry («Продолжить» / «Повторить»). */
+    /** Команды окна обновления лаунчера: start, cancel, later, ack, retry («Продолжить» / «Повторить»). */
     fun command(c: Context, cmd: String) {
         when (cmd.trim()) {
             "start" -> if (phase == "avail") startDownload(c.applicationContext)
@@ -442,7 +442,7 @@ object SiteLink {
             if (!f.exists()) return
             val code = prefs(app).getLong("part_code", 0L)
             val stale = System.currentTimeMillis() - f.lastModified() > 7L * 24 * 60 * 60 * 1000
-            // update_test (проверка окна без новой версии на сайте): версия «новее» по условию, кусок не трогаем.
+            // update_test (проверка окна без новой версии): версия «новее» по условию, кусок не трогаем.
             val forced = try { File(app.getExternalFilesDir(null), "update_test").exists() } catch (_: Exception) { false }
             if (code <= 0L || (code <= installedCode(app) && !forced) || stale) forgetPart(app)
         } catch (_: Exception) {
@@ -456,6 +456,12 @@ object SiteLink {
         cancelled.set(false)
         total = size
         phase = "down"
+        // Ссылка из релиза GitHub абсолютная; старый сайт отдавал путь от HOSTS.
+        val absolute = isAbsolute(path)
+        val hosts = if (absolute) listOf("") else HOSTS
+        val order = hosts.indices.sortedBy { if (!absolute && it == goodHost) 0 else 1 }
+        fun connectAt(host: String, connectMs: Int, readMs: Int): HttpURLConnection =
+            if (host.isEmpty()) openAbsolute(path, connectMs, readMs) else open(host, path, connectMs, readMs)
         Thread({
             var session: PackageInstaller.Session? = null
             val installer = app.packageManager.packageInstaller
@@ -468,7 +474,7 @@ object SiteLink {
             }
             val part = partFile(app)
             try {
-                // Проверка окон ошибок без сбоев на сайте: файл update_test_fail в папке игры с текстом
+                // Проверка окон ошибок без реального сбоя: файл update_test_fail в папке игры с текстом
                 // (unreach, nonet, timeout, "http 404", pause ...) один раз имитирует эту ошибку и удаляется.
                 run {
                     val f = File(app.getExternalFilesDir(null), "update_test_fail")
@@ -504,16 +510,16 @@ object SiteLink {
                     var lastEx: Exception? = null
                     for (attempt in 0..1) {
                         lastHttp = 0
-                        for (i in HOSTS.indices.sortedBy { if (it == goodHost) 0 else 1 }) {
+                        for (i in order) {
                             try {
-                                val cc = open(HOSTS[i], path, 10_000, 20_000)
+                                val cc = connectAt(hosts[i], 10_000, 20_000)
                                 if (offset > 0) cc.setRequestProperty("Range", "bytes=$offset-")
                                 val code = cc.responseCode
-                                if (code == 206 && offset > 0) { conn = cc; goodHost = i; break }
+                                if (code == 206 && offset > 0) { conn = cc; if (!absolute) goodHost = i; break }
                                 if (code == 200) {
                                     // Сервер отдаёт файл целиком (Range не понял): начинаем с нуля.
                                     if (offset > 0) { offset = 0; done = 0; part.delete() }
-                                    conn = cc; goodHost = i; break
+                                    conn = cc; if (!absolute) goodHost = i; break
                                 }
                                 lastHttp = code
                                 cc.disconnect()
@@ -555,15 +561,15 @@ object SiteLink {
                                     Thread.sleep(250)
                                     waited += 250
                                 }
-                                for (i in HOSTS.indices.sortedBy { if (it == goodHost) 0 else 1 }) {
+                                for (i in order) {
                                     try {
-                                        val cc = open(HOSTS[i], path, 10_000, 20_000)
+                                        val cc = connectAt(hosts[i], 10_000, 20_000)
                                         cc.setRequestProperty("Range", "bytes=$done-")
                                         val code = cc.responseCode
                                         if (code == 206) {
                                             cur = cc
                                             inp = cc.inputStream
-                                            goodHost = i
+                                            if (!absolute) goodHost = i
                                             return true
                                         }
                                         cc.disconnect()

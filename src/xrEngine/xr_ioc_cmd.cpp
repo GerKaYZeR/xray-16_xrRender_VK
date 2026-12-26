@@ -1669,8 +1669,8 @@ void CCC_Register()
         CMD1(CCC_LangList, "android_langs");
         CMD3(CCC_LangPick, "android_text_lang", g_android_text_lang, sizeof(g_android_text_lang));
         CMD3(CCC_LangPick, "android_voice_lang", g_android_voice_lang, sizeof(g_android_voice_lang));
-        // Открыть ссылку в браузере или приложении (кнопка «Обновления» ведёт в
-        // Telegram-канал порта). Только https, чтобы скрипт не открыл что попало.
+        // Открыть ссылку в браузере или приложении (кнопки окна с сайта).
+        // Только https, чтобы скрипт не открыл что попало.
         class CCC_OpenURL final : public IConsole_Command
         {
         public:
@@ -1882,10 +1882,7 @@ void CCC_Register()
             void Save(IWriter*) override {}
         };
         CMD1(CCC_SendLogs, "android_send_logs");
-        // Окно приветствия открытого тестирования: 1 -- больше не показывать (ui_mobile_notice.script, 24.10).
-        static int s_welcome_hidden = 0;
-        CMD4(CCC_Integer, "android_welcome_hidden", &s_welcome_hidden, 0, 1);
-        // 1 -- SSAO уже один раз принудительно выключен у этого игрока (25.10; ui_mobile_notice.script, try_welcome).
+        // 1 -- SSAO уже один раз принудительно выключен у этого игрока (25.10; ui_mobile_notice.script, try_start).
         static int s_ssao_reset = 0;
         CMD4(CCC_Integer, "android_ssao_reset", &s_ssao_reset, 0, 1);
         // 1 -- показ рук уже один раз включён у этого игрока (18.11).
@@ -1905,33 +1902,8 @@ void CCC_Register()
         CMD1(CCC_ModsInstCmd, "mods_inst_cmd");
         CMD1(CCC_ModsInstPoll, "mods_inst_poll");
         CMD3(CCC_String, "mods_inst_state", s_mods_inst_state, sizeof(s_mods_inst_state));
-        // Обновление игры с сайта (SiteLink.kt): окно «Вышло обновление» в главном меню (ui_mobile_notice.script).
-        // update_cmd start|cancel|later|ack -> updateCommand(); update_poll -> updateStatus() -> update_state.
-        static string256 s_update_state = "none";
-        class CCC_UpdateCmd final : public IConsole_Command
-        {
-        public:
-            CCC_UpdateCmd(pcstr name) : IConsole_Command(name) { bEmptyArgsHandled = false; }
-            void Execute(pcstr args) override { android_activity_call_str("updateCommand", args); }
-            void Save(IWriter*) override {}
-        };
-        class CCC_UpdatePoll final : public IConsole_Command
-        {
-        public:
-            CCC_UpdatePoll(pcstr name) : IConsole_Command(name) { bEmptyArgsHandled = true; }
-            void Execute(pcstr) override
-            {
-                string256 buf;
-                if (android_activity_get_str("updateStatus", buf, sizeof(buf)))
-                    xr_strcpy(s_update_state, buf);
-            }
-            void Save(IWriter*) override {}
-        };
-        CMD1(CCC_UpdateCmd, "update_cmd");
-        CMD1(CCC_UpdatePoll, "update_poll");
-        CMD3(CCC_String, "update_state", s_update_state, sizeof(s_update_state));
         // Окна с сайта (админ-панель, SiteLink.kt, ui_mobile_remote.script): notice_poll -> noticeStatus() -> notice_state;
-        // notice_cmd shown|url N -> noticeCommand(). Буфер больше, чем у update_state: в окне есть текст и три кнопки.
+        // notice_cmd shown|url N -> noticeCommand(). В окне есть текст и три кнопки, поэтому буфер большой.
         static char s_notice_state[4096] = "none";
         // Скрипт читает значение консольной строки через GetStatus, а в нём всего 256 знаков (TStatus): длинное окно
         // приходило пустым. Поэтому то же состояние ещё и кусками по 250 знаков: notice_p0 .. notice_p15 (12.11).

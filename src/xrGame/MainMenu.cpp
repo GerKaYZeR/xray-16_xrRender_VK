@@ -54,7 +54,6 @@ constexpr cpcstr ErrMsgBoxTemplate[] =
     "message_box_different_version",
     "message_box_gs_service_not_available",
     "message_box_sb_master_server_connect_failed",
-    "msg_box_no_new_patch",
     "msg_box_connect_to_master_server",
     "msg_box_kicked_by_server",
     "msg_box_error_loading",
@@ -945,24 +944,6 @@ void CMainMenu::DestroyInternal(bool bForce)
         m_startDialog->HideDialog();
         xr_delete(m_startDialog);
     }
-}
-
-void CMainMenu::OnPatchCheck(bool success)
-{
-    if (!success)
-    {
-#if !defined(XR_PLATFORM_ANDROID)
-        if (m_pMB_ErrDlgs[NoNewPatch])
-            m_pMB_ErrDlgs[NoNewPatch]->ShowDialog(false);
-#else
-        // На Android обновления приходят через Telegram-канал (кнопка открывает его),
-        // окно "Нет новых патчей" не показываем.
-        // m_pMB_ErrDlgs[NoNewPatch]->ShowDialog(false);
-#endif
-        return;
-    }
-    if (m_sPDProgress.IsInProgress)
-        return;
 }
 
 #if defined(XR_PLATFORM_ANDROID)

@@ -1,23 +1,15 @@
 -- Окна мобильной версии (24.10):
---  «welcome» -- приветствие открытого тестирования при первом входе в меню: текст, ссылка на Telegram-канал
---   (жёлтая, подчёркнутая, нажимается), флажок «Больше не показывать», кнопки «Telegram» и «OK». Окно больше
---   не показывается, только если нажать «OK» с флажком (android_welcome_hidden 1); «Telegram» флажок не применяет.
 --  «logs» -- «Отправить логи» (вкладка «Игра»): объяснение и кнопки «Отправить» / «Отмена»; «Отправить» --
 --   android_send_logs (архив журналов -- в Telegram разработчика, LogShare.kt).
+--  «crash» -- окно вылета до главного меню.
 -- Разметка -- ui_mobile_notice.xml (рамка и кнопки -- текстуры окон сообщений самой игры).
 
-local CHANNEL = "https://t.me/mobile_stalker"
-local SITE = "https://mobilestalker.ru"
-local DONATE = "https://www.donationalerts.com/r/nxvvsx"
-
-local update_open = false
 local remote_done = false
 -- Окно с сайта (ui_mobile_remote.script) открыто?
 local function remote_is_open()
 	local ok, r = pcall(ui_mobile_remote.is_open)
 	return ok and r
 end
-local update_done = false
 
 class "mobile_notice" (CUIScriptWnd)
 
@@ -29,39 +21,16 @@ function mobile_notice:__init(kind) super()
 	xml:InitStatic("notice:background", self)
 	local text = xml:InitStatic("notice:text", self)
 	self.text = text
-	-- Приветствие: свои четыре кнопки (w_btn_*), ряд рассчитан в XML под ширину тёмной области рамки.
-	local pre = (kind == "welcome") and "w_" or ""
-	local btn1 = xml:Init3tButton("notice:" .. pre .. "btn_1", self)
-	local btn2 = xml:Init3tButton("notice:" .. pre .. "btn_2", self)
-	local btn3 = xml:Init3tButton("notice:" .. pre .. "btn_3", self)
-	local btn4 = xml:Init3tButton("notice:w_btn_4", self)
-	self:Register(btn4, "btn_4")
-	self:AddCallback("btn_4", ui_events.BUTTON_CLICKED, self.on_site, self)
-	btn4:Show(kind == "welcome")
+	local btn1 = xml:Init3tButton("notice:btn_1", self)
+	local btn2 = xml:Init3tButton("notice:btn_2", self)
+	local btn3 = xml:Init3tButton("notice:btn_3", self)
 	self:Register(btn3, "btn_3")
-	self:AddCallback("btn_3", ui_events.BUTTON_CLICKED, self.on_support, self)
 	self:Register(btn1, "btn_1")
 	self:Register(btn2, "btn_2")
 	self:AddCallback("btn_1", ui_events.BUTTON_CLICKED, self.on_btn_1, self)
 	self:AddCallback("btn_2", ui_events.BUTTON_CLICKED, self.on_btn_2, self)
-	btn3:Show(kind == "welcome")
-	if kind == "welcome" then
-		text:TextControl():SetText(game.translate_string("ui_mobile_welcome_text"))
-		self:fit_text(293, 78)
-		local link = xml:Init3tButton("notice:link", self)
-		xml:InitStatic("notice:link_line", self)
-		self:Register(link, "link")
-		self:AddCallback("link", ui_events.BUTTON_CLICKED, self.on_telegram, self)
-		-- Флажок слева, подпись -- отдельной статикой справа (как в окнах игры); у флажка с текстом внутри рисовался
-		-- лишний значок слева, и «рабочим» оказывался правый (бетатестеры, 25.10).
-		self.check = xml:InitCheck("notice:check", self)
-		xml:InitStatic("notice:check_cap", self)
-		self.check:SetCheck(false)
-	elseif kind == "update" then
-		-- Вышло обновление (SiteLink.kt): «Обновить» / «Позже»; дальше текст и кнопки меняются по состоянию.
-		self.btn1, self.btn2 = btn1, btn2
-		self:refresh_update()
-	elseif kind == "crash" then
+	btn3:Show(false)
+	if kind == "crash" then
 		-- Вылет до главного меню: моды выключены автоматически (5.11); одна кнопка «OK» по центру.
 		text:TextControl():SetText(game.translate_string("ui_mobile_crash_text"))
 		self:fit_text(303, 108)
@@ -94,145 +63,29 @@ function mobile_notice:fit_text(top, max_h)
 end
 
 function mobile_notice:close()
-	if self.kind == "update" then
-		update_open = false
-	end
 	self:GetHolder():start_stop_menu(self, true)
 end
 
-function mobile_notice:on_support()
-	get_console():execute("open_url " .. DONATE)
-end
-
-function mobile_notice:on_site()
-	get_console():execute("open_url " .. SITE)
-end
-
-function mobile_notice:on_telegram()
-	get_console():execute("open_url " .. CHANNEL)
-end
-
--- Левая кнопка: «Telegram» / «Отправить».
+-- Левая кнопка: «Отправить».
 function mobile_notice:on_btn_1()
-	if self.kind == "update" then
-		self:update_btn(1)
-		return
-	end
-	if self.kind == "welcome" then
-		self:on_telegram()
-	else
-		get_console():execute("android_send_logs")
-		self:close()
-	end
+	get_console():execute("android_send_logs")
+	self:close()
 end
 
 -- Правая кнопка: «OK» / «Отмена».
 function mobile_notice:on_btn_2()
-	if self.kind == "update" then
-		self:update_btn(2)
-		return
-	end
-	if self.kind == "welcome" and self.check ~= nil and self.check:GetCheck() then
-		get_console():execute("android_welcome_hidden 1")
-		get_console():execute("cfg_save")
-	end
 	self:close()
 end
 
 function mobile_notice:OnKeyboard(dik, keyboard_action)
 	CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
 	if keyboard_action == ui_events.WINDOW_KEY_PRESSED and dik == DIK_keys.DIK_ESCAPE then
-		if self.kind == "update" then
-			self:update_btn(2)
-		else
-			self:close()
-		end
+		self:close()
 	end
 	return true
 end
 
--- Окно «Вышло обновление» (SiteLink.kt): состояние читаем из консоли (update_poll -> update_state), окно живёт
--- на Update(). Формат состояния: none | check | avail|имя|МБ | down|сделано МБ|всего МБ|% | inst | err|текст.
-function mobile_notice:refresh_update()
-	local c = get_console()
-	c:execute("update_poll")
-	local f = {}
-	for part in string.gmatch(c:get_string("update_state") or "", "[^|]+") do
-		f[#f + 1] = part
-	end
-	local s = f[1] or "none"
-	if s == self.upd_state and s ~= "down" then
-		return
-	end
-	self.upd_state = s
-	local tr = game.translate_string
-	local btn1, btn2 = self.btn1, self.btn2
-	if s == "avail" then
-		self.text:TextControl():SetText(tr("ui_mobile_update_new") .. " " .. (f[2] or "") .. "\n" .. tr("ui_mobile_update_size") .. " " ..
-			(f[3] or "?") .. " " .. tr("ui_mobile_mb") .. "\n\n" .. tr("ui_mobile_update_ask"))
-		btn1:Show(true)
-		btn1:TextControl():SetText(tr("ui_mobile_btn_update"))
-		btn2:SetWndPos(vector2():set(651, 440))
-		btn2:TextControl():SetText(tr("ui_mobile_btn_later"))
-	elseif s == "down" then
-		self.text:TextControl():SetText(tr("ui_mobile_update_down") .. " " .. (f[4] or "0") .. "%\n" .. (f[2] or "0") .. " / " ..
-			(f[3] or "?") .. " " .. tr("ui_mobile_mb"))
-		btn1:Show(false)
-		btn2:SetWndPos(vector2():set(512 - btn2:GetWidth() / 2, 440))
-		btn2:TextControl():SetText(tr("ui_mobile_btn_cancel"))
-	elseif s == "inst" then
-		self.text:TextControl():SetText(tr("ui_mobile_update_inst"))
-		btn1:Show(false)
-		btn2:SetWndPos(vector2():set(512 - btn2:GetWidth() / 2, 440))
-		btn2:TextControl():SetText(tr("ui_mobile_btn_close"))
-	elseif s == "err" then
-		self.text:TextControl():SetText(tr("ui_mobile_update_err") .. "\n" .. (f[2] or ""))
-		btn1:Show(false)
-		btn2:SetWndPos(vector2():set(512 - btn2:GetWidth() / 2, 440))
-		btn2:TextControl():SetText(tr("ui_mobile_btn_ok"))
-	else
-		-- «none»: скачивание отменено или предложение пропало -- закрываем окно
-		self:close()
-		return
-	end
-	self:fit_text(303, 108)
-end
-
-function mobile_notice:Update(delta)
-	CUIScriptWnd.Update(self, delta)
-	if self.kind ~= "update" then
-		return
-	end
-	local t = time_global()
-	if self.poll_t ~= nil and t - self.poll_t < 400 then
-		return
-	end
-	self.poll_t = t
-	self:refresh_update()
-end
-
--- Кнопки окна обновления: which = 1 («Обновить») / 2 («Позже» / «Отмена» / «Закрыть» / «OK»; зависит от состояния).
-function mobile_notice:update_btn(which)
-	local s = self.upd_state
-	if which == 1 then
-		if s == "avail" then
-			get_console():execute("update_cmd start")
-			self.upd_state = nil
-			self.poll_t = nil
-		end
-		return
-	end
-	if s == "avail" then
-		get_console():execute("update_cmd later")
-	elseif s == "down" then
-		get_console():execute("update_cmd cancel")
-	elseif s == "err" then
-		get_console():execute("update_cmd ack")
-	end
-	self:close()
-end
-
--- Меню на верхнем уровне (не открыты настройки и другие вкладки): окно обновления показываем только здесь.
+-- Меню на верхнем уровне (не открыты настройки и другие вкладки): окна с сайта показываем только здесь.
 local function menu_on_top(menu)
 	local ok, res = pcall(function()
 		local top = menu:GetHolder():MainInputReceiver()
@@ -248,14 +101,13 @@ function show(owner, kind)
 	return dlg
 end
 
--- Приветствие -- один раз за запуск, пока его не скрыли насовсем.
-local welcome_done = false
+-- Служебные окна при первом показе главного меню за запуск: вылет после автоотключения модов и окна с сайта.
+local started = false
 local launch_ok_sent = false
 local crash_pending = false
-local welcome_ticks = 0
 local remote_next = nil
-local welcome_t0 = nil
-function try_welcome(menu)
+local start_t = nil
+function try_start(menu)
 	-- Дошли до главного меню: снять метку «запуск не завершён»; узнать, выключили ли мы моды после вылета.
 	if not launch_ok_sent then
 		launch_ok_sent = true
@@ -269,10 +121,10 @@ function try_welcome(menu)
 		get_console():execute("android_ssao_reset 1")
 		get_console():execute("cfg_save")
 	end
-	if welcome_done then
-		-- Окна с сайта, выставленные, пока игра уже запущена: тоже в главном меню (не в паузе -- её вызов вне try_welcome),
+	if started then
+		-- Окна с сайта, выставленные, пока игра уже запущена: тоже в главном меню (не в паузе -- её вызов вне try_start),
 		-- раз в 5 с и только если меню наверху и другие окна закрыты (12.11).
-		if not update_open and not remote_is_open() and time_global() >= (remote_next or 0) then
+		if not remote_is_open() and time_global() >= (remote_next or 0) then
 			remote_next = time_global() + 5000
 			get_console():execute("notice_cmd refresh")
 			if menu_on_top(menu) then
@@ -284,20 +136,17 @@ function try_welcome(menu)
 	-- Окно -- вскоре после появления главного меню (7.11): раньше ждали 90 кадров и 6 с. Замеры на Poco X4 GT (ЧН): без
 	-- задержки рамка и кнопки окна не рисовались в 7 запусках из 10, при 1 с -- в 7 из 8, при 2 с -- ни разу из 8
 	-- (в первые секунды движок ещё готовит текстуры интерфейса). Берём 3 с с запасом на более медленные телефоны.
-	if welcome_t0 == nil then
-		welcome_t0 = time_global()
+	if start_t == nil then
+		start_t = time_global()
 	end
-	if time_global() - welcome_t0 < 3000 then
+	if time_global() - start_t < 3000 then
 		return
 	end
-	-- Окно обновления -- перед приветствием и только в главном меню (не в настройках). Пока оно открыто или меню занято
-	-- другой вкладкой, приветствие ждёт. Проверку версии делает SiteLink.kt при запуске (до 6 с, пока состояние «check»).
-	if update_open or remote_is_open() then
+	-- Пока открыто окно с сайта или меню занято другой вкладкой, окно с сайта и вылет ждут.
+	if remote_is_open() then
 		return
 	end
-	-- Окно «Вышло обновление» показывает только лаунчер перед запуском; здесь оно не появляется (14.11).
-	update_done = true
-	-- Окна, выставленные в админ-панели сайта: после окна обновления, перед приветствием (12.11).
+	-- Окна, выставленные в админ-панели сайта: до окна вылета (12.11).
 	if not remote_done then
 		if not menu_on_top(menu) then
 			return
@@ -308,14 +157,10 @@ function try_welcome(menu)
 			return
 		end
 	end
-	welcome_done = true
+	started = true
 	if crash_pending then
 		get_console():execute("android_mods_autooff_ack")
 		show(menu, "crash")
 		return
 	end
-	if get_console():get_integer("android_welcome_hidden") == 1 then
-		return
-	end
-	show(menu, "welcome")
 end

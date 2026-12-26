@@ -563,7 +563,7 @@ abstract class BaseGameActivity : SDLActivity() {
         hideCutout = readHideCutout()
         DriverAutoLoader.apply(this, game)
         super.onCreate(savedInstanceState)
-        SiteLink.check(this, game) // обновление с сайта: окно рисует игра в главном меню (update_poll / update_cmd)
+        SiteLink.check(this, game) // окна и титры с сайта (окно рисует игра в главном меню)
         CrashWatcher.start(this, root, game)
         registerBackCallback()
         updateRecentsScreenshot()
@@ -812,15 +812,6 @@ abstract class BaseGameActivity : SDLActivity() {
     // состояние (mods_inst_poll -> modStatus()). Системным остаётся только окно выбора файла (Android не даёт другого).
 
     fun modStatus(): String = ModUi.status()
-
-    /** Состояние обновления с сайта (update_poll -> updateStatus()). */
-    fun updateStatus(): String = SiteLink.status()
-
-    /** Команды окна обновления (update_cmd): start, cancel, later, ack. */
-    @Suppress("unused")
-    fun updateCommand(cmd: String) {
-        SiteLink.command(this, cmd)
-    }
 
     /** Окно с сайта для главного меню (notice_poll -> noticeStatus()). */
     fun noticeStatus(): String = SiteLink.noticeStatus()

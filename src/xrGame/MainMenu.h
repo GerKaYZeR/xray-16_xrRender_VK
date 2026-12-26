@@ -91,7 +91,6 @@ public:
         ErrDifferentVersion,
         ErrGSServiceFailed,
         ErrMasterServerConnectFailed,
-        NoNewPatch,
         ConnectToMasterServer,
         SessionTerminate,
         LoadingError,
@@ -180,8 +179,6 @@ public:
     bool FillDebugTree(const CUIDebugState& debugState) override;
 
     void SwitchToMultiplayerMenu();
-
-    void OnPatchCheck(bool success);
 
     void Show_DownloadMPMap(LPCSTR text, LPCSTR url);
     void OnDownloadMPMap_CopyURL(CUIWindow*, void*);

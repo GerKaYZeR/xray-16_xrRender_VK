@@ -230,9 +230,6 @@
 	<string id="renderer_vk_r4">
 		<text>Покращене повне динамічне освітлення v3</text>
 	</string>
-	<string id="ui_mm_updates">
-		<text>Оновлення</text>
-	</string>
 	<string id="ui_mm_text_lang">
 		<text>Мова тексту</text>
 	</string>
@@ -938,21 +935,6 @@
 	<string id="ui_mm_touch_gyro">
 		<text>Гіроскоп</text>
 	</string>
-	<string id="ui_mobile_welcome_text">
-		<text>Ласкаво просимо до відкритого тестування Mobile S.T.A.L.K.E.R!\nГра в бета-версії, можливі помилки: повідомляйте про них через «Надіслати логи» (Опції - Гра). Новини - у Telegram-каналі розробника:</text>
-	</string>
-	<string id="ui_mobile_welcome_link">
-		<text>t.me/mobile_stalker</text>
-	</string>
-	<string id="ui_mobile_dont_show">
-		<text>Більше не показувати</text>
-	</string>
-	<string id="ui_mobile_btn_telegram">
-		<text>Telegram</text>
-	</string>
-	<string id="ui_mobile_btn_site">
-		<text>Наш сайт</text>
-	</string>
 	<string id="ui_mobile_btn_ok">
 		<text>OK</text>
 	</string>
@@ -1067,9 +1049,6 @@
 	<string id="st_thanks_beta">
 		<text>Окрема подяка учасникам ЗБТ Mobile S.T.A.L.K.E.R.</text>
 	</string>
-	<string id="ui_mm_check_updates">
-		<text>Оновлення</text>
-	</string>
 	<string id="ui_touch_btn_sprint">
 		<text>Біг</text>
 	</string>
@@ -1112,9 +1091,6 @@
 	<string id="ui_mm_npc_grenades">
 		<text>НПС кидають гранати</text>
 	</string>
-	<string id="ui_mobile_btn_support">
-		<text>Підтримати автора</text>
-	</string>
 	<string id="ui_mobile_crash_text">
 		<text>Зафіксовано вилет до запуску гри. Кнопку «Моди» вимкнено автоматично. Якщо гра запускається нормально, знову ввімкніть моди в налаштуваннях, на вкладці «Гра». Якщо вилет повториться, видаліть моди кнопкою «Видалити моди».</text>
 	</string>
@@ -1129,36 +1105,6 @@
 	</string>
 	<string id="ui_mm_vid_custom_wh">
 		<text>Розмір</text>
-	</string>
-	<string id="ui_mobile_update_new">
-		<text>Вийшло оновлення:</text>
-	</string>
-	<string id="ui_mobile_update_size">
-		<text>Розмір:</text>
-	</string>
-	<string id="ui_mobile_mb">
-		<text>МБ</text>
-	</string>
-	<string id="ui_mobile_update_ask">
-		<text>Оновити зараз? Патч завантажиться й встановиться поверх поточної версії, збереження не зникнуть.</text>
-	</string>
-	<string id="ui_mobile_btn_update">
-		<text>Оновити</text>
-	</string>
-	<string id="ui_mobile_btn_later">
-		<text>Пізніше</text>
-	</string>
-	<string id="ui_mobile_btn_close">
-		<text>Закрити</text>
-	</string>
-	<string id="ui_mobile_update_down">
-		<text>Завантаження патча:</text>
-	</string>
-	<string id="ui_mobile_update_inst">
-		<text>Патч завантажено. Підтвердьте встановлення у вікні Android.</text>
-	</string>
-	<string id="ui_mobile_update_err">
-		<text>Не вдалося оновити:</text>
 	</string>
 	<string id="ui_mm_zone_master">
 		<text>Mod “Zone Master”</text>

@@ -462,8 +462,8 @@
 	<!-- Опции > Игра, мобильные строки в стиле Зова Припяти (список прокручивается, строки -- по шаблону
 	     tab_gameplay:templ_item). Строит их ui_mm_opt_gameplay.script через ui_mm_opt_mobile. -->
 	<opt_gameplay_mobile>
-		<!-- «Отправить логи» (24.10): место -- слева от «Проверить обновления», ставит ui_mm_opt_mobile.add_send_logs. -->
-		<btn_send_logs x="0" y="0" width="100" height="24" stretch="1">
+		<!-- «Отправить логи» (24.10): кнопка внизу вкладки; место -- здесь, создаёт ui_mm_opt_mobile.add_send_logs. -->
+		<btn_send_logs x="164" y="322" width="100" height="24" stretch="1">
 			<text align="c" font="letterica16">ui_mm_send_logs</text>
 			<texture>ui_inGame2_button</texture>
 			<text_color>

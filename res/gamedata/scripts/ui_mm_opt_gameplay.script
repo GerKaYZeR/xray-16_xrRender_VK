@@ -24,20 +24,30 @@ function opt_gameplay:InitControls(x, y, xml, handler)
 	xml:InitComboBox("tab_gameplay:list_difficulty", _st)
 	self.scroll_v:AddWindow(_st, true)
     
-	_st = xml:InitStatic("tab_gameplay:templ_item", nil)
-	xml:InitStatic("tab_gameplay:cap_localization", _st)
-	xml:InitComboBox("tab_gameplay:list_localization", _st)
-	self.scroll_v:AddWindow(_st, true)
+	if is_touch_input ~= nil then
+		-- Мобильная версия: язык выбирается «Языком текста» и «Языком озвучки» (в них собраны
+		-- и языки прежнего списка «Язык»); «Стиль интерфейса» скрыт.
+		ui_mm_opt_mobile.add_languages(self.scroll_v, xml, handler)
+	else
+		_st = xml:InitStatic("tab_gameplay:templ_item", nil)
+		xml:InitStatic("tab_gameplay:cap_localization", _st)
+		xml:InitComboBox("tab_gameplay:list_localization", _st)
+		self.scroll_v:AddWindow(_st, true)
 
-	_st = xml:InitStatic("tab_gameplay:templ_item", nil)
-	xml:InitStatic("tab_gameplay:cap_ui_style", _st)
-	xml:InitComboBox("tab_gameplay:list_ui_style", _st)
-	self.scroll_v:AddWindow(_st, true)
+		_st = xml:InitStatic("tab_gameplay:templ_item", nil)
+		xml:InitStatic("tab_gameplay:cap_ui_style", _st)
+		xml:InitComboBox("tab_gameplay:list_ui_style", _st)
+		self.scroll_v:AddWindow(_st, true)
+	end
 	
-	_st = xml:InitStatic("tab_gameplay:templ_item", nil)
-	xml:InitStatic("tab_gameplay:cap_fov", _st)
-	xml:InitTrackBar("tab_gameplay:track_fov", _st)
-	self.scroll_v:AddWindow(_st, true)
+	-- Поле зрения на мобильном -- ползунком под всеми флажками (ui_mm_opt_mobile.add_fps_mods, 24.10): 45-90,
+	-- посередине -- 67.5. Здесь его нет, чтобы не было двух ползунков.
+	if is_touch_input == nil then
+		_st = xml:InitStatic("tab_gameplay:templ_item", nil)
+		xml:InitStatic("tab_gameplay:cap_fov", _st)
+		xml:InitTrackBar("tab_gameplay:track_fov", _st)
+		self.scroll_v:AddWindow(_st, true)
+	end
 
 	_st = xml:InitStatic("tab_gameplay:templ_item", nil)
 	xml:InitStatic("tab_gameplay:cap_hud_fov", _st)
@@ -74,6 +84,10 @@ function opt_gameplay:InitControls(x, y, xml, handler)
 	xml:InitCheck("tab_gameplay:check_important_save", _st)
 	self.scroll_v:AddWindow(_st, true)
 
+	if is_touch_input ~= nil then
+		ui_mm_opt_mobile.add_autosave(self.scroll_v, xml, handler)
+	end
+
 	_st = xml:InitStatic("tab_gameplay:templ_item", nil)
 	xml:InitStatic("tab_gameplay:cap_check_crouch_toggle", _st)
 	xml:InitCheck("tab_gameplay:check_crouch_toggle", _st)
@@ -108,7 +122,8 @@ function opt_gameplay:InitControls(x, y, xml, handler)
 	xml:InitCheck("tab_gameplay:unload_after_pickup", _st)
 	self.scroll_v:AddWindow(_st, true)
 
-	local btn
-	btn = xml:Init3tButton	("tab_gameplay:btn_check_updates", self)
-	handler:Register		(btn, "btn_check_updates")
+	if is_touch_input ~= nil then
+		ui_mm_opt_mobile.add_fps_mods(self.scroll_v, xml, handler)
+		ui_mm_opt_mobile.add_send_logs(self, nil, handler, "opt_gameplay_mobile:btn_send_logs")
+	end
 end

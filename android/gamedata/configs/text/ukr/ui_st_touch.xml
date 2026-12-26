@@ -245,9 +245,6 @@
 	<string id="renderer_vk_r4">
 		<text>Покращене повне динамічне освітлення v3</text>
 	</string>
-	<string id="ui_mm_updates">
-		<text>Оновлення</text>
-	</string>
 	<string id="ui_mm_text_lang">
 		<text>Мова тексту</text>
 	</string>
@@ -485,21 +482,6 @@
 	<string id="ui_mm_touch_gyro">
 		<text>Гіроскоп</text>
 	</string>
-	<string id="ui_mobile_welcome_text">
-		<text>Ласкаво просимо до відкритого тестування Mobile S.T.A.L.K.E.R!\nГра в бета-версії, можливі помилки: повідомляйте про них через «Надіслати логи» (Опції - Гра). Новини - у Telegram-каналі розробника:</text>
-	</string>
-	<string id="ui_mobile_welcome_link">
-		<text>t.me/mobile_stalker</text>
-	</string>
-	<string id="ui_mobile_dont_show">
-		<text>Більше не показувати</text>
-	</string>
-	<string id="ui_mobile_btn_telegram">
-		<text>Telegram</text>
-	</string>
-	<string id="ui_mobile_btn_site">
-		<text>Наш сайт</text>
-	</string>
 	<string id="ui_mobile_btn_ok">
 		<text>OK</text>
 	</string>
@@ -613,9 +595,6 @@
 	</string>
 	<string id="st_thanks_beta">
 		<text>Окрема подяка учасникам ЗБТ Mobile S.T.A.L.K.E.R.</text>
-	</string>
-	<string id="ui_mm_check_updates">
-		<text>Оновлення</text>
 	</string>
 	<string id="ui_touch_btn_low_crouch">
 		<text>Завжди присівши</text>
@@ -787,9 +766,6 @@
 	</string>
 	<string id="st_pad_act_quit">
 		<text>Головне меню</text>
-	</string>
-	<string id="ui_mobile_btn_support">
-		<text>Підтримати автора</text>
 	</string>
 	<string id="ui_mobile_crash_text">
 		<text>Зафіксовано виліт до запуску гри, в головному меню або в паузі. Кнопку «Моди» вимкнено автоматично. Якщо гра запускається нормально, знову ввімкніть моди в налаштуваннях, на вкладці «Гра». Якщо вилет повториться, видаліть моди кнопкою «Видалити моди».</text>
@@ -1136,36 +1112,6 @@
 	<string id="ui_mm_vid_custom_wh">
 		<text>Розмір</text>
 	</string>
-	<string id="ui_mobile_update_new">
-		<text>Вийшло оновлення:</text>
-	</string>
-	<string id="ui_mobile_update_size">
-		<text>Розмір:</text>
-	</string>
-	<string id="ui_mobile_mb">
-		<text>МБ</text>
-	</string>
-	<string id="ui_mobile_update_ask">
-		<text>Оновити зараз? Патч завантажиться й встановиться поверх поточної версії, збереження не зникнуть.</text>
-	</string>
-	<string id="ui_mobile_btn_update">
-		<text>Оновити</text>
-	</string>
-	<string id="ui_mobile_btn_later">
-		<text>Пізніше</text>
-	</string>
-	<string id="ui_mobile_btn_close">
-		<text>Закрити</text>
-	</string>
-	<string id="ui_mobile_update_down">
-		<text>Завантаження патча:</text>
-	</string>
-	<string id="ui_mobile_update_inst">
-		<text>Патч завантажено. Підтвердьте встановлення у вікні Android.</text>
-	</string>
-	<string id="ui_mobile_update_err">
-		<text>Не вдалося оновити:</text>
-	</string>
 	<string id="ui_mm_zone_master">
 		<text>Mod “Zone Master”</text>
 	</string>
@@ -1231,78 +1177,6 @@
 	</string>
 	<string id="ui_touch_color_state_default">
 		<text>Рідні кольори стилю</text>
-	</string>
-	<string id="ui_mobile_btn_retry">
-		<text>Повторити</text>
-	</string>
-	<string id="ui_mobile_btn_continue">
-		<text>Продовжити</text>
-	</string>
-	<string id="ui_mobile_btn_dl_site">
-		<text>Завантажити з сайту</text>
-	</string>
-	<string id="ui_mobile_btn_dl_tg">
-		<text>Завантажити з Telegram</text>
-	</string>
-	<string id="ui_mobile_update_paused">
-		<text>Завантаження зупинилося. Натисніть «Продовжити», воно піде далі з того самого місця.</text>
-	</string>
-	<string id="ui_mobile_update_nonet">
-		<text>Зникло підключення до інтернету. Перевірте мережу й натисніть «Повторити», завантаження продовжиться з того самого місця.</text>
-	</string>
-	<string id="ui_mobile_update_err_alt">
-		<text>Завантажте оновлення вручну: з сайту mobilestalker.ru або з Telegram-каналу.</text>
-	</string>
-	<string id="ui_mobile_update_err_unreach">
-		<text>Не вдається зв'язатися із сайтом mobilestalker.ru. Перевірте інтернет або вимкніть VPN.</text>
-	</string>
-	<string id="ui_mobile_update_err_nonet">
-		<text>Немає підключення до інтернету.</text>
-	</string>
-	<string id="ui_mobile_update_err_timeout">
-		<text>Сервер надто довго не відповідає.</text>
-	</string>
-	<string id="ui_mobile_update_err_ssl">
-		<text>Не вдалося встановити захищене з'єднання. Перевірте дату й час на пристрої або вимкніть VPN.</text>
-	</string>
-	<string id="ui_mobile_update_err_http404">
-		<text>Файл оновлення не знайдено на сервері.</text>
-	</string>
-	<string id="ui_mobile_update_err_http">
-		<text>Сервер відповів помилкою.</text>
-	</string>
-	<string id="ui_mobile_update_err_short">
-		<text>Файл завантажено не повністю.</text>
-	</string>
-	<string id="ui_mobile_update_err_norange">
-		<text>Сервер не підтримує докачування файлу.</text>
-	</string>
-	<string id="ui_mobile_update_err_space">
-		<text>Недостатньо вільного місця на пристрої.</text>
-	</string>
-	<string id="ui_mobile_update_err_conflict">
-		<text>Оновлення не підходить до встановленої гри (інший підпис застосунку).</text>
-	</string>
-	<string id="ui_mobile_update_err_incompat">
-		<text>Оновлення не підходить до цього пристрою.</text>
-	</string>
-	<string id="ui_mobile_update_err_aborted">
-		<text>Встановлення скасовано.</text>
-	</string>
-	<string id="ui_mobile_update_err_blocked">
-		<text>Встановлення заблоковано системою.</text>
-	</string>
-	<string id="ui_mobile_update_err_invalid">
-		<text>Файл оновлення пошкоджено.</text>
-	</string>
-	<string id="ui_mobile_update_err_io">
-		<text>Помилка під час завантаження файлу.</text>
-	</string>
-	<string id="ui_mobile_update_err_unknown">
-		<text>Невідома помилка.</text>
-	</string>
-	<string id="ui_mobile_update_err_space_more">
-		<text>Мало місця, додатково потрібно:</text>
 	</string>
 	<string id="ui_touch_btn_nobg">
 		<text>Без тла</text>

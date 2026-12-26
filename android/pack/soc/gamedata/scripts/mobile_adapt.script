@@ -6,7 +6,7 @@
 -- mobile_adapt.<имя>() (xrScriptEngine/script_engine.cpp), а здесь методы
 -- уже определённых классов оборачиваются: сначала выполняется то, что есть в
 -- игре или в моде, потом -- мобильное. Так вкладка «Мобильное управление»,
--- «Счётчик FPS», «Моды» и кнопка «Обновления» остаются на месте, чей бы
+-- «Счётчик FPS» и «Моды» остаются на месте, чей бы
 -- скрипт меню ни был загружен.
 
 local function mobile()
@@ -69,7 +69,7 @@ function ui_mm_opt_gameplay(ns)
 	end)
 end
 
--- ui_mm_opt_main: вкладка мобильного управления, её кнопки, «Обновления».
+-- ui_mm_opt_main: вкладка мобильного управления и её кнопки.
 function ui_mm_opt_main(ns)
 	local cls = ns.options_dialog
 	if not mobile() or cls == nil then
@@ -214,12 +214,6 @@ function ui_mm_opt_main(ns)
 		self.touch_editor:Reopen()
 		self:GetHolder():start_stop_menu(self.touch_editor, true)
 		self:GetHolder():start_stop_menu(self, true)
-	end
-
-	-- Обновления порта выходят в Telegram-канале; проверка патчей GameSpy
-	-- (и окно «Нет новых патчей») на телефоне не нужна.
-	function cls:OnBtnCheckUpdates()
-		get_console():execute("open_url https://t.me/mobile_stalker")
 	end
 end
 
@@ -495,7 +489,7 @@ function ui_main_menu(ns)
 		return
 	end
 
-	-- Окно приветствия открытого тестирования -- при первом показе меню за запуск, вне игры (24.10).
+	-- Служебные окна порта (вылет после автоотключения модов, окна с сайта, сброс SSAO) -- при первом показе меню за запуск, вне игры (24.10).
 	-- У меню игры своего Update нет: без него вызывается Update окна (CUIScriptWnd), иначе окно бы не жило.
 	local base_update = cls.Update
 	function cls:Update()
@@ -505,7 +499,7 @@ function ui_main_menu(ns)
 			CUIScriptWnd.Update(self)
 		end
 		if not level.present() then
-			ui_mobile_notice.try_welcome(self)
+			ui_mobile_notice.try_start(self)
 		else
 			refresh_zone_master_button(self)
 		end

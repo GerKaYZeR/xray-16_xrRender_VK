@@ -245,9 +245,6 @@
 	<string id="renderer_vk_r4">
 		<text>Enhanced Full Dynamic Lighting v3</text>
 	</string>
-	<string id="ui_mm_updates">
-		<text>Updates</text>
-	</string>
 	<string id="ui_mm_text_lang">
 		<text>Text language</text>
 	</string>
@@ -485,21 +482,6 @@
 	<string id="ui_mm_touch_gyro">
 		<text>Gyroscope</text>
 	</string>
-	<string id="ui_mobile_welcome_text">
-		<text>Welcome to the open beta of Mobile S.T.A.L.K.E.R!\nThe game is in beta, bugs are possible: report them with "Send logs" (Options - Game). News - in the developer's Telegram channel:</text>
-	</string>
-	<string id="ui_mobile_welcome_link">
-		<text>t.me/mobile_stalker</text>
-	</string>
-	<string id="ui_mobile_dont_show">
-		<text>Don't show again</text>
-	</string>
-	<string id="ui_mobile_btn_telegram">
-		<text>Telegram</text>
-	</string>
-	<string id="ui_mobile_btn_site">
-		<text>Our website</text>
-	</string>
 	<string id="ui_mobile_btn_ok">
 		<text>OK</text>
 	</string>
@@ -613,9 +595,6 @@
 	</string>
 	<string id="st_thanks_beta">
 		<text>Special thanks to the closed beta testers of Mobile S.T.A.L.K.E.R.</text>
-	</string>
-	<string id="ui_mm_check_updates">
-		<text>Updates</text>
 	</string>
 	<string id="ui_touch_btn_low_crouch">
 		<text>Low crouch</text>
@@ -787,9 +766,6 @@
 	</string>
 	<string id="st_pad_act_quit">
 		<text>Main menu</text>
-	</string>
-	<string id="ui_mobile_btn_support">
-		<text>Support the author</text>
 	</string>
 	<string id="ui_mobile_crash_text">
 		<text>A crash was detected before the game started, in the main menu or in the pause menu. The Mods button was turned off automatically. If the game starts normally now, turn mods back on in Options, on the Game tab. If the crash repeats, remove the mods with the Remove mods button.</text>
@@ -1136,36 +1112,6 @@
 	<string id="ui_mm_vid_custom_wh">
 		<text>Size</text>
 	</string>
-	<string id="ui_mobile_update_new">
-		<text>Update available:</text>
-	</string>
-	<string id="ui_mobile_update_size">
-		<text>Size:</text>
-	</string>
-	<string id="ui_mobile_mb">
-		<text>MB</text>
-	</string>
-	<string id="ui_mobile_update_ask">
-		<text>Update now? The patch will be downloaded and installed over the current version; your saves stay.</text>
-	</string>
-	<string id="ui_mobile_btn_update">
-		<text>Update</text>
-	</string>
-	<string id="ui_mobile_btn_later">
-		<text>Later</text>
-	</string>
-	<string id="ui_mobile_btn_close">
-		<text>Close</text>
-	</string>
-	<string id="ui_mobile_update_down">
-		<text>Downloading the patch:</text>
-	</string>
-	<string id="ui_mobile_update_inst">
-		<text>Patch downloaded. Confirm the installation in the Android window.</text>
-	</string>
-	<string id="ui_mobile_update_err">
-		<text>Update failed:</text>
-	</string>
 	<string id="ui_mm_zone_master">
 		<text>Mod “Zone Master”</text>
 	</string>
@@ -1231,78 +1177,6 @@
 	</string>
 	<string id="ui_touch_color_state_default">
 		<text>Style's own colors</text>
-	</string>
-	<string id="ui_mobile_btn_retry">
-		<text>Retry</text>
-	</string>
-	<string id="ui_mobile_btn_continue">
-		<text>Resume</text>
-	</string>
-	<string id="ui_mobile_btn_dl_site">
-		<text>Download from website</text>
-	</string>
-	<string id="ui_mobile_btn_dl_tg">
-		<text>Download from Telegram</text>
-	</string>
-	<string id="ui_mobile_update_paused">
-		<text>The download has stopped. Press Resume to continue from the same place.</text>
-	</string>
-	<string id="ui_mobile_update_nonet">
-		<text>The internet connection was lost. Check your network and press Retry; the download will continue from the same place.</text>
-	</string>
-	<string id="ui_mobile_update_err_alt">
-		<text>Download the update manually from the mobilestalker.ru website or the Telegram channel.</text>
-	</string>
-	<string id="ui_mobile_update_err_unreach">
-		<text>Cannot reach mobilestalker.ru. Check your internet connection or turn off the VPN.</text>
-	</string>
-	<string id="ui_mobile_update_err_nonet">
-		<text>No internet connection.</text>
-	</string>
-	<string id="ui_mobile_update_err_timeout">
-		<text>The server is taking too long to respond.</text>
-	</string>
-	<string id="ui_mobile_update_err_ssl">
-		<text>Could not set up a secure connection. Check the date and time on the device or turn off the VPN.</text>
-	</string>
-	<string id="ui_mobile_update_err_http404">
-		<text>The update file was not found on the server.</text>
-	</string>
-	<string id="ui_mobile_update_err_http">
-		<text>The server returned an error.</text>
-	</string>
-	<string id="ui_mobile_update_err_short">
-		<text>The file was not downloaded completely.</text>
-	</string>
-	<string id="ui_mobile_update_err_norange">
-		<text>The server does not support resuming the download.</text>
-	</string>
-	<string id="ui_mobile_update_err_space">
-		<text>Not enough free space on the device.</text>
-	</string>
-	<string id="ui_mobile_update_err_conflict">
-		<text>The update does not match the installed game (different app signature).</text>
-	</string>
-	<string id="ui_mobile_update_err_incompat">
-		<text>The update is not compatible with this device.</text>
-	</string>
-	<string id="ui_mobile_update_err_aborted">
-		<text>The installation was cancelled.</text>
-	</string>
-	<string id="ui_mobile_update_err_blocked">
-		<text>The installation was blocked by the system.</text>
-	</string>
-	<string id="ui_mobile_update_err_invalid">
-		<text>The update file is damaged.</text>
-	</string>
-	<string id="ui_mobile_update_err_io">
-		<text>Download error.</text>
-	</string>
-	<string id="ui_mobile_update_err_unknown">
-		<text>Unknown error.</text>
-	</string>
-	<string id="ui_mobile_update_err_space_more">
-		<text>Not enough space, additionally needed:</text>
 	</string>
 	<string id="ui_touch_btn_nobg">
 		<text>No background</text>

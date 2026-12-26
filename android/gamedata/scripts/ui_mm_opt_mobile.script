@@ -1,16 +1,14 @@
 -- Опции > Игра: то, что есть только в мобильной версии.
 --
 -- «Язык текста» и «Язык озвучки» -- под «Сложностью» (android_text_lang,
--- android_voice_lang; действуют со следующего запуска). «Обновления» --
--- Telegram-канал порта. «Счётчик FPS» -- обычная настройка (rs_fps). «Моды» -- переключатель с
+-- android_voice_lang; действуют со следующего запуска). «Счётчик FPS» -- обычная настройка (rs_fps). «Моды» -- переключатель с
 -- доступом к общей памяти: моды лежат в папке «STALKER/Call of Pripyat», как папка
 -- игры на ПК. Без доступа переключатель не включается: игра показывает окно,
 -- по «ОК» открывает запрос доступа, а когда игрок вернётся с разрешением --
 -- включает моды сама. Действуют моды со следующего запуска: файлы игры
 -- подключаются при старте.
 --
--- Вызывается из mobile_adapt.script: add_gameplay -- из вкладки «Игра»,
--- update -- из Update окна опций.
+-- Вызывается из скрипта вкладки «Игра».
 
 local function console()
 	return get_console()
@@ -270,7 +268,7 @@ function add_fps_mods(scroll, xml, handler)
 	ui_touch_numbox.hook(handler, box, "edit_fov")
 	gameplay_numboxes = { box }
 
-	-- Пустая строка в конце: область прокрутки тянется под кнопки «Отправить логи» и «Обновления», без отступа
+	-- Пустая строка в конце: область прокрутки тянется под кнопку «Отправить логи», без отступа
 	-- нижняя строка (поле зрения) при прокрутке донизу оставалась под ними, и ползунок был виден не целиком.
 	row(scroll, xml)
 end
@@ -475,17 +473,17 @@ function update(handler)
 	end
 end
 
--- «Отправить логи» (24.10): кнопка слева от кнопки обновлений вкладки (ref), окно -- ui_mobile_notice («logs»).
+-- «Отправить логи» (24.10): кнопка внизу вкладки «Игра» (место -- из ui_mm_opt_touch.xml; ref -- ориентир),
+-- окно -- ui_mobile_notice («logs»).
 function add_send_logs(wnd, ref, handler, node)
-	if ref == nil then
-		return
-	end
 	local xml = CScriptXmlInit()
 	xml:ParseFile("ui_mm_opt_touch.xml")
 	local btn = xml:Init3tButton(node, wnd)
-	local pos = ref:GetWndPos()
-	btn:SetWndPos(vector2():set(pos.x - btn:GetWidth() - 6, pos.y))
-	btn:SetWndSize(vector2():set(btn:GetWidth(), ref:GetHeight()))
+	if ref ~= nil then
+		local pos = ref:GetWndPos()
+		btn:SetWndPos(vector2():set(pos.x - btn:GetWidth() - 6, pos.y))
+		btn:SetWndSize(vector2():set(btn:GetWidth(), ref:GetHeight()))
+	end
 	handler:Register(btn, "btn_send_logs")
 	handler:AddCallback("btn_send_logs", ui_events.BUTTON_CLICKED, function()
 		get_console():execute("android_send_logs")

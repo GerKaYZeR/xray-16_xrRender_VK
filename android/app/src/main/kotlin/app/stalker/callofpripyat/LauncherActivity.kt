@@ -530,7 +530,6 @@ class LauncherActivity : Activity() {
             .setCancelable(false)
             .setNegativeButton(if (ruText) "Отмена" else "Cancel", null)
             .setPositiveButton(if (ruText) "Повторить" else "Retry", null)
-            .setNeutralButton(if (ruText) "Скачать с Telegram" else "Download from Telegram", null)
             .create()
         var finished = false
         var speedT = 0L
@@ -550,7 +549,6 @@ class LauncherActivity : Activity() {
             when (SiteLink.updatePhase) {
                 "down" -> {
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.visibility = View.GONE
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.visibility = View.GONE
                     dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.text = if (ruText) "Отмена" else "Cancel"
                     val t = SiteLink.updateTotal
                     val done = SiteLink.updateDone
@@ -601,21 +599,19 @@ class LauncherActivity : Activity() {
                         else "The download has stopped. Press Resume to continue from the same place."
                     }) + "\n" + (done shr 20) + " / " + (t shr 20) + " " + (if (ruText) "МБ" else "MB")
                     dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.text = if (ruText) "Отмена" else "Cancel"
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.visibility = View.GONE
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
                         this.text = if (net) (if (ruText) "Повторить" else "Retry") else (if (ruText) "Продолжить" else "Resume")
                         this.visibility = View.VISIBLE
                     }
                 }
                 "err" -> {
-                    // Ошибку не гасим сразу: понятный текст и выбор -- скачать вручную с сайта или из Telegram, либо отмена (15.11).
+                    // Ошибку не гасим сразу: понятный текст и выбор -- открыть релизы на GitHub или отмена (15.11).
                     text.text = (if (ruText) "Не удалось обновить.\n" else "Update failed.\n") + SiteLink.errText(ruText) + "\n\n" +
-                        (if (ruText) "Скачайте обновление вручную: с сайта mobilestalker.ru или из Telegram-канала."
-                         else "Download the update manually from the mobilestalker.ru website or the Telegram channel.")
+                        (if (ruText) "Скачайте обновление вручную на странице релизов GitHub."
+                         else "Download the update manually from the GitHub releases page.")
                     dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.text = if (ruText) "Отмена" else "Cancel"
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.visibility = View.VISIBLE
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
-                        this.text = if (ruText) "Скачать с сайта" else "Download from website"
+                        this.text = if (ruText) "Открыть GitHub" else "Open GitHub"
                         this.visibility = View.VISIBLE
                     }
                 }
@@ -631,7 +627,7 @@ class LauncherActivity : Activity() {
             this.visibility = View.GONE
             setOnClickListener {
                 if (SiteLink.updatePhase == "err") {
-                    openUrl("https://mobilestalker.ru/download/")
+                    openUrl(SiteLink.RELEASES_URL)
                 } else {
                     this.visibility = View.GONE
                     speedT = 0L
@@ -639,10 +635,6 @@ class LauncherActivity : Activity() {
                     SiteLink.command(this@LauncherActivity, "retry")
                 }
             }
-        }
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).apply {
-            this.visibility = View.GONE
-            setOnClickListener { openUrl("https://t.me/stalker_mobile_chat/135360") }
         }
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
             val ph = SiteLink.updatePhase

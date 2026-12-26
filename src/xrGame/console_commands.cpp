@@ -1928,42 +1928,6 @@ public:
     virtual void Execute(LPCSTR) { Level().Objects.dump_all_objects(); }
 };
 
-class CCC_GSCheckForUpdates : public IConsole_Command
-{
-    bool m_informNoPatch = true;
-
-    void SetupCallParams(pcstr args)
-    {
-        m_informNoPatch = true;
-        if (args && *args)
-        {
-            int bInfo = 1;
-            sscanf(args, "%d", &bInfo);
-            m_informNoPatch = (bInfo != 0);
-        }
-    }
-
-public:
-    CCC_GSCheckForUpdates(LPCSTR N) : IConsole_Command(N)
-    {
-        bEmptyArgsHandled = true;
-    };
-
-    virtual void Execute(LPCSTR arguments)
-    {
-        auto mm = MainMenu();
-        if (mm == nullptr)
-            return;
-
-        SetupCallParams(arguments);
-
-        if (m_informNoPatch)
-        {
-            mm->OnPatchCheck(false);
-        }
-    }
-};
-
 class CCC_Net_SV_GuaranteedPacketMode : public CCC_Integer
 {
 protected:
@@ -2732,7 +2696,6 @@ void CCC_RegisterCommands()
         Fvector().set(1000, 1000, 1000));
 #endif // MASTER_GOLD
 
-    CMD1(CCC_GSCheckForUpdates, "check_for_updates");
 #ifdef DEBUG
     CMD1(CCC_Crash, "crash");
     CMD1(CCC_DumpObjects, "dump_all_objects");
