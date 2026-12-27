@@ -141,6 +141,8 @@ void CBlender_Model_EbB::CompileProgrammable(CBlender_Compile& C) const
         C.r_Sampler("s_base", C.L_textures[0]);
         C.r_Sampler("s_env", oT2_Name, false, D3DTADDRESS_CLAMP);
         C.r_Sampler_clf("s_lmap", "$user$projector", true);
+        if (ps_r1p)
+            C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
         C.r_End();
         break;
     case SE_R1_NORMAL_LQ:
@@ -151,6 +153,8 @@ void CBlender_Model_EbB::CompileProgrammable(CBlender_Compile& C) const
             C.r_Pass(vsname, psname, TRUE);
         C.r_Sampler("s_base", C.L_textures[0]);
         C.r_Sampler("s_env", oT2_Name, false, D3DTADDRESS_CLAMP);
+        if (ps_r1p)
+            C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
         C.r_End();
         break;
     case SE_R1_LPOINT:
@@ -160,6 +164,8 @@ void CBlender_Model_EbB::CompileProgrammable(CBlender_Compile& C) const
         C.r_Sampler("s_base", C.L_textures[0]);
         C.r_Sampler_clf("s_lmap", TEX_POINT_ATT);
         C.r_Sampler_clf("s_att", TEX_POINT_ATT);
+        if (ps_r1p)
+            C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
         C.r_End();
         break;
     case SE_R1_LSPOT:
@@ -169,6 +175,8 @@ void CBlender_Model_EbB::CompileProgrammable(CBlender_Compile& C) const
         C.r_Sampler("s_base", C.L_textures[0]);
         C.r_Sampler_clf("s_lmap", "internal" DELIMITER "internal_light_att", true);
         C.r_Sampler_clf("s_att", TEX_SPOT_ATT);
+        if (ps_r1p)
+            C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
         C.r_End();
         break;
     case SE_R1_LMODELS:

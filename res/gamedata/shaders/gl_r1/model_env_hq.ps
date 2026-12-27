@@ -7,6 +7,10 @@ struct 	v2p
  	half2	tc2;	// TEXCOORD2	// lmap
   	half3	c0;	// COLOR0		// sun
   	half4	c1;	// COLOR1		// lq-color + factor
+#ifdef R1P
+	half4	norm_w;	// TEXCOORD3	// мировая нормаль (xyz, w=0)
+	half4	pos_w;	// TEXCOORD4	// мировая позиция (xyz, w=1)
+#endif
 };
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -20,7 +24,25 @@ half4 	_main	( v2p I )
 	// lighting
 	half3 	l_base 	= t_lmap.rgb;				// base light-map (lmap color, ambient, hemi, etc - inside)
 	half3 	l_sun 	= I.c0*t_lmap.a;			// sun color
-	half3	light	= lerp	(l_base + l_sun, I.c1.rgb, I.c1.w);
+	half3	lq	= I.c1.rgb;
+#ifdef R1P
+	// Пер-пиксельная нормаль из карты bump (через TBN); солнце пересчитываем,
+	// статическую карту и LQ-часть модулируем рельефом нормали.
+	half3	bump_n	= unpack_bump_normal(I.tc0);
+	half3	N	= r1p_world_normal(I.norm_w.xyz, I.pos_w.xyz, I.tc0, bump_n);
+	half	relief	= r1p_bump_relief(N, I.norm_w.xyz);
+	l_sun		= L_sun_color * max(dot(N, -L_sun_dir_w), 0.0) * t_lmap.a;
+	l_base	       *= mix(1.0, relief, 0.8);
+	lq	       *= mix(1.0, relief, 0.75);
+#endif
+	half3	light	= lerp	(l_base + l_sun, lq, I.c1.w);
+#ifdef R1P
+	// Спекуляр от солнца, затухающий вместе с солнечным членом при переходе на LQ.
+	half3	view_dir  = normalize(eye_position - I.pos_w.xyz);
+	half3	light_dir = normalize(-L_sun_dir_w);
+	half	spec	  = calc_specular(N, view_dir, light_dir, 32.0, 0.6);
+	light		  += L_sun_color * (spec * t_lmap.a * (1.0 - I.c1.w));
+#endif
 
 	// final-color
 	half3 	base 	= lerp	(t_env.rgb,t_base.rgb,t_base.a);
@@ -34,6 +56,10 @@ half4 	_main	( v2p I )
 layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
 layout(location = TEXCOORD1)	in vec4	r1_v_TEXCOORD1;
 layout(location = TEXCOORD2)	in vec4	r1_v_TEXCOORD2;
+#ifdef R1P
+layout(location = TEXCOORD3)	in vec4	r1_v_TEXCOORD3;
+layout(location = TEXCOORD4)	in vec4	r1_v_TEXCOORD4;
+#endif
 layout(location = COLOR0)	in vec4	r1_v_COLOR0;
 layout(location = COLOR1)	in vec4	r1_v_COLOR1;
 layout(location = FOG)	in vec4	r1_v_FOG;
@@ -45,6 +71,10 @@ void main()
 	I.tc1 = r1_v_TEXCOORD1.xyz;
 	// координаты проектора перспективные: в DX9 ps_1_1 их делил текстурный этап (D3DTTFF_PROJECTED)
 	I.tc2 = r1_v_TEXCOORD2.xy / r1_v_TEXCOORD2.w;
+#ifdef R1P
+	I.norm_w = r1_v_TEXCOORD3;
+	I.pos_w = r1_v_TEXCOORD4;
+#endif
 	I.c0 = r1_v_COLOR0.xyz;
 	I.c1 = r1_v_COLOR1;
 	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);

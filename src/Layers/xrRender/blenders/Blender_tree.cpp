@@ -137,6 +137,8 @@ void CBlender_Tree::CompileProgrammable(CBlender_Compile& C) const
                 C.r_Pass(tsv, tsp, TRUE, TRUE, TRUE, TRUE, D3DBLEND_ONE, D3DBLEND_ZERO, TRUE, tree_aref);
             C.r_Sampler("s_base", C.L_textures[0]);
             C.r_Sampler("s_detail", C.detail_texture);
+            if (ps_r1p)
+                C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
             C.r_End();
         }
         else
@@ -152,6 +154,8 @@ void CBlender_Tree::CompileProgrammable(CBlender_Compile& C) const
                         tree_aref);
                 C.r_Sampler("s_base", C.L_textures[0]);
                 C.r_Sampler("s_detail", C.detail_texture);
+                if (ps_r1p)
+                    C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
                 C.r_End();
             }
             else
@@ -164,6 +168,8 @@ void CBlender_Tree::CompileProgrammable(CBlender_Compile& C) const
                         "tree_w", "vert", TRUE, TRUE, TRUE, TRUE, D3DBLEND_ONE, D3DBLEND_ZERO, TRUE, tree_aref);
                 C.r_Sampler("s_base", C.L_textures[0]);
                 C.r_Sampler("s_detail", C.detail_texture);
+                if (ps_r1p)
+                    C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
                 C.r_End();
             }
         }
@@ -176,6 +182,9 @@ void CBlender_Tree::CompileProgrammable(CBlender_Compile& C) const
         else
             C.r_Pass("tree_s", "vert", TRUE, TRUE, TRUE, TRUE, D3DBLEND_ONE, D3DBLEND_ZERO, TRUE, tree_aref);
         C.r_Sampler("s_base", C.L_textures[0]);
+        // Улучшенный R1 (renderer_vk_r1p): привязка карты bump для пер-пиксельных нормалей.
+        if (ps_r1p)
+            C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
         C.r_End();
         break;
     case SE_R1_LPOINT:
@@ -184,6 +193,8 @@ void CBlender_Tree::CompileProgrammable(CBlender_Compile& C) const
         C.r_Sampler("s_base", C.L_textures[0]);
         C.r_Sampler_clf("s_lmap", TEX_POINT_ATT);
         C.r_Sampler_clf("s_att", TEX_POINT_ATT);
+        if (ps_r1p)
+            C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
         C.r_End();
         break;
     case SE_R1_LSPOT:
@@ -192,6 +203,8 @@ void CBlender_Tree::CompileProgrammable(CBlender_Compile& C) const
         C.r_Sampler("s_base", C.L_textures[0]);
         C.r_Sampler_clf("s_lmap", "internal" DELIMITER "internal_light_att", true);
         C.r_Sampler_clf("s_att", TEX_SPOT_ATT);
+        if (ps_r1p)
+            C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
         C.r_End();
         break;
     case SE_R1_LMODELS:

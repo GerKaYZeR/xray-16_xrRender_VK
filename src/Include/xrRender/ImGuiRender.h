@@ -16,6 +16,11 @@ public:
     virtual void OnDeviceDestroy() = 0;
     virtual void OnDeviceResetBegin() = 0;
     virtual void OnDeviceResetEnd() = 0;
+
+    // Есть ли у рендера бэкенд отрисовки ImGui. На Vulkan его нет: окна
+    // (консоль, редактор) считаются, но не рисуются -- движок показывает
+    // консоль своей накладкой через UIRender/шрифт игры.
+    virtual bool HasRenderer() const { return true; }
 };
 
 inline IImGuiRender::~IImGuiRender() = default;

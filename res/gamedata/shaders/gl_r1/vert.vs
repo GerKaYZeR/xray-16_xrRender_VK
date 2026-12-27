@@ -12,6 +12,15 @@ struct vf
 	float3	c0;	// COLOR0		// all lighting
 #endif
 	float	fog;	// FOG
+#ifdef R1P
+#ifndef T_DETAILS
+	float4	norm_w;	// TEXCOORD1	// мировая нормаль (xyz, w=0)
+	float4	pos_w;	// TEXCOORD2	// мировая позиция (xyz, w=1)
+#else
+	float4	norm_w;	// TEXCOORD2	// мировая нормаль (xyz, w=0)
+	float4	pos_w;	// TEXCOORD3	// мировая позиция (xyz, w=1)
+#endif
+#endif
 };
 
 vf _main (v_vert v)
@@ -36,6 +45,11 @@ vf _main (v_vert v)
 #endif
 	o.fog 		= calc_fogging(v.P);					// fog, input in world coords
 
+#ifdef R1P
+	o.norm_w	= float4(normalize(N), 0.0);		// мировая нормаль
+	o.pos_w		= float4(v.P.xyz, 1.0);			// мировая позиция (v.P уже в мире)
+#endif
+
 	return o;
 }
 
@@ -51,8 +65,16 @@ layout(location = TEXCOORD0)	out vec4	r1_v_TEXCOORD0;
 layout(location = TEXCOORD1)	out vec4	r1_v_TEXCOORD1;
 layout(location = COLOR0)	out vec4	r1_v_COLOR0;
 layout(location = COLOR1)	out vec4	r1_v_COLOR1;
+#ifdef R1P
+layout(location = TEXCOORD2)	out vec4	r1_v_TEXCOORD2;
+layout(location = TEXCOORD3)	out vec4	r1_v_TEXCOORD3;
+#endif
 #else
 layout(location = COLOR0)	out vec4	r1_v_COLOR0;
+#ifdef R1P
+layout(location = TEXCOORD1)	out vec4	r1_v_TEXCOORD1;
+layout(location = TEXCOORD2)	out vec4	r1_v_TEXCOORD2;
+#endif
 #endif
 layout(location = FOG)	out vec4	r1_v_FOG;
 void r1_vs_out(vf o)
@@ -63,8 +85,16 @@ void r1_vs_out(vf o)
 	r1_v_TEXCOORD1 = r1_pad(o.tcd);
 	r1_v_COLOR0 = saturate(r1_pad(o.c0));
 	r1_v_COLOR1 = saturate(r1_pad(o.c1));
+#ifdef R1P
+	r1_v_TEXCOORD2 = r1_pad(o.norm_w);
+	r1_v_TEXCOORD3 = r1_pad(o.pos_w);
+#endif
 #else
 	r1_v_COLOR0 = saturate(r1_pad(o.c0));
+#ifdef R1P
+	r1_v_TEXCOORD1 = r1_pad(o.norm_w);
+	r1_v_TEXCOORD2 = r1_pad(o.pos_w);
+#endif
 #endif
 	r1_v_FOG = r1_pad(o.fog);
 }

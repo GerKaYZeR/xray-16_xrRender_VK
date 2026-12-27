@@ -12,6 +12,10 @@ struct vf
 	float3	c0;	// COLOR0		// sun-color
 	float4	c1;	// COLOR1		// lq-color + factor
 	float	fog;	// FOG
+#ifdef R1P
+	float4	norm_w;	// TEXCOORD3	// мировая нормаль (xyz, w=0)
+	float4	pos_w;	// TEXCOORD4	// мировая позиция (xyz, w=1)
+#endif
 };
 
 vf 	_main (v_model v)
@@ -34,6 +38,10 @@ vf 	_main (v_model v)
 	o.c1.rgb	*= v.rgb_tint;
 	o.c1.w		= 1.0;
 #endif
+#ifdef R1P
+	o.norm_w	= float4(norm_w, 0.0);
+	o.pos_w		= pos_w4;
+#endif
 	return o;
 }
 
@@ -44,6 +52,10 @@ vf 	_main (v_model v)
 layout(location = TEXCOORD0)	out vec4	r1_v_TEXCOORD0;
 layout(location = TEXCOORD1)	out vec4	r1_v_TEXCOORD1;
 layout(location = TEXCOORD2)	out vec4	r1_v_TEXCOORD2;
+#ifdef R1P
+layout(location = TEXCOORD3)	out vec4	r1_v_TEXCOORD3;
+layout(location = TEXCOORD4)	out vec4	r1_v_TEXCOORD4;
+#endif
 layout(location = COLOR0)	out vec4	r1_v_COLOR0;
 layout(location = COLOR1)	out vec4	r1_v_COLOR1;
 layout(location = FOG)	out vec4	r1_v_FOG;
@@ -53,6 +65,10 @@ void r1_vs_out(vf o)
 	r1_v_TEXCOORD0 = r1_pad(o.tc0);
 	r1_v_TEXCOORD1 = r1_pad(o.tc1);
 	r1_v_TEXCOORD2 = r1_pad(o.tc2);
+#ifdef R1P
+	r1_v_TEXCOORD3 = r1_pad(o.norm_w);
+	r1_v_TEXCOORD4 = r1_pad(o.pos_w);
+#endif
 	r1_v_COLOR0 = saturate(r1_pad(o.c0));
 	r1_v_COLOR1 = saturate(r1_pad(o.c1));
 	r1_v_FOG = r1_pad(o.fog);

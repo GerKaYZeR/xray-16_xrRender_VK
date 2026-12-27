@@ -36,6 +36,10 @@ vf_spot _main (av v)
 	o.hpos		= mul		(m_VP, f_pos);
 	o.tc0		= (v.misc * consts).xy;
 	o.color		= calc_spot 	(o.tc1,o.tc2,f_pos,f_N);
+#ifdef R1P
+	o.pos_w		= float4(f_pos.xyz, 1.0);
+	o.norm_w	= float4(f_N, 0.0);
+#endif
 
 	return o;
 }
@@ -46,9 +50,6 @@ vf_spot _main (av v)
 layout(location = POSITION)	in vec4	r1_in_pos;
 layout(location = NORMAL)	in vec4	r1_in_nc;
 layout(location = TEXCOORD0)	in vec4	r1_in_misc;
-#ifdef DL_DETAILS
-layout(location = TEXCOORD3)	out vec4	r1_v_TEXCOORD3;
-#endif
 void main()
 {
 	av v;

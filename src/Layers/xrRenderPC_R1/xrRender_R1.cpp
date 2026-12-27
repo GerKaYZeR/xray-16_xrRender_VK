@@ -22,8 +22,12 @@ constexpr pcstr RENDERER_VK_LITE_MODE = "renderer_vk_lite";
 // «Для очень слабых устройств» (решение пользователя 18.10) -- тот же R1 с ещё более жёсткими урезками:
 // ps_vk_lite == 2 (текстуры, дальность, трава, свет, мелкие объекты -- всё на минимуме).
 constexpr pcstr RENDERER_VK_LITE2_MODE = "renderer_vk_lite2";
+// Улучшенный R1 с пер-пиксельными нормалями, специкуляром, картой теней солнца и динамическими источниками:
+// id 6 (после r4=5), не ломает существующие режимы и UI-предикаты.
+constexpr pcstr RENDERER_VK_R1P_MODE = "renderer_vk_r1p";
 
 u32 ps_vk_lite = 0;
+u32 ps_r1p = 0;
 
 BOOL xrRender_test_hw(); // ../xrRenderPC_VK/vk_test_hw.cpp
 
@@ -41,6 +45,7 @@ public:
             modes.emplace_back(RENDERER_VK_LITE2_MODE, -3);
             modes.emplace_back(RENDERER_VK_LITE_MODE, -2);
             modes.emplace_back(RENDERER_VK_R1_MODE, 0);
+            modes.emplace_back(RENDERER_VK_R1P_MODE, 6);
         }
         return modes;
     }
@@ -60,9 +65,10 @@ public:
     {
         ZoneScoped;
         R_ASSERT3(mode && (0 == xr_strcmp(mode, RENDERER_VK_R1_MODE) || 0 == xr_strcmp(mode, RENDERER_VK_LITE_MODE) ||
-            0 == xr_strcmp(mode, RENDERER_VK_LITE2_MODE)),
+            0 == xr_strcmp(mode, RENDERER_VK_LITE2_MODE) || 0 == xr_strcmp(mode, RENDERER_VK_R1P_MODE)),
             "Wrong mode passed to xrRender_VK_R1", mode);
         ps_vk_lite = 0 == xr_strcmp(mode, RENDERER_VK_LITE2_MODE) ? 2 : (0 == xr_strcmp(mode, RENDERER_VK_LITE_MODE) ? 1 : 0);
+        ps_r1p = 0 == xr_strcmp(mode, RENDERER_VK_R1P_MODE) ? 1 : 0;
         // Патч 1 (28.10) снял с этих режимов сокращённую дальность, мелкие объекты и туман, и у игроков на слабых
         // устройствах начались нагрев, троттлинг и падение FPS (жалобы после патча 001; в патче 000 было так, как ниже).
         // Дальность по-прежнему меняется настройкой «Дальность прорисовки» (rs_vis_distance) -- множитель действует поверх неё.

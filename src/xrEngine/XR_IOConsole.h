@@ -122,11 +122,10 @@ public:
     void Show();
     void Hide();
     void OnTouchTap(); // касание экрана при открытой консоли (Android: снова открыть клавиатуру)
-#if defined(XR_PLATFORM_ANDROID)
     // На Vulkan нет отрисовки ImGui, а консоль -- окно ImGui: без этого она
-    // работает (ввод, команды), но её не видно. Рисуется своими средствами.
-    void AndroidOverlay();
-#endif
+    // работает (ввод, команды), но её не видно. Рисуется своими средствами
+    // через UIRender и шрифт игры (Android -- TouchOverlay, ПК -- своя накладка).
+    void DrawOverlay();
 
     void Execute(pcstr cmd);
     void ExecuteScript(pcstr str);

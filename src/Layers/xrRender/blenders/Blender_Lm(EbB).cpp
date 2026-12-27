@@ -251,6 +251,10 @@ void CBlender_LmEbB::CompileProgrammable(CBlender_Compile& C) const
         C.r_Sampler_clf("s_hemi", C.L_textures[2].c_str());
         C.r_Sampler("s_env", oT2_Name, false, D3DTADDRESS_CLAMP);
 #endif
+#if RENDER == R_R1
+        if (ps_r1p)
+            C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
+#endif
         C.r_End();
         break;
 #if RENDER == R_R1
@@ -259,6 +263,8 @@ void CBlender_LmEbB::CompileProgrammable(CBlender_Compile& C) const
         C.r_Sampler("s_base", C.L_textures[0]);
         C.r_Sampler_clf("s_lmap", TEX_POINT_ATT);
         C.r_Sampler_clf("s_att", TEX_POINT_ATT);
+        if (ps_r1p)
+            C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
         C.r_End();
         break;
     case SE_R1_LSPOT:
@@ -266,6 +272,8 @@ void CBlender_LmEbB::CompileProgrammable(CBlender_Compile& C) const
         C.r_Sampler("s_base", C.L_textures[0]);
         C.r_Sampler_clf("s_lmap", "internal" DELIMITER "internal_light_att", true);
         C.r_Sampler_clf("s_att", TEX_SPOT_ATT);
+        if (ps_r1p)
+            C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
         C.r_End();
         break;
     case SE_R1_LMODELS:

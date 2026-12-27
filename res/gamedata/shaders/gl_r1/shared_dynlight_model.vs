@@ -27,6 +27,11 @@ _out _main (v_model v)
 	o.tcd			= o.tc0*dt_params.xy;
 #endif
 
+#ifdef R1P
+	o.pos_w		= float4(pos_w4.xyz, 1.0);	// мировая позиция
+	o.norm_w	= float4(norm_w, 0.0);		// мировая нормаль
+#endif
+
 	return o;
 }
 

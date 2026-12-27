@@ -233,6 +233,8 @@ HRESULT CRender::shader_compile(pcstr name, IReader* fs, pcstr pFunctionName, pc
     appendShaderOption(2 == m_skinning, "SKIN_2", "1");
     appendShaderOption(3 == m_skinning, "SKIN_3", "1");
     appendShaderOption(4 == m_skinning, "SKIN_4", "1");
+    // Улучшенный R1: пер-пиксельные нормали (s_bump), спекуляр, карта теней солнца.
+    appendShaderOption(ps_r1p, "R1P", "1");
 
     options.finish();
     sh_name.finish();

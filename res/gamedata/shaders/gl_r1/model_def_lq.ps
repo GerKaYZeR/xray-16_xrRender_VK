@@ -5,6 +5,10 @@ struct 	v2p
  	half2	tc0;	// TEXCOORD0	// base
  	half2	tc1;	// TEXCOORD1	// lmap
   	half3	c0;	// COLOR0		// sun
+#ifdef R1P
+	half4	norm_w;	// TEXCOORD1	// мировая нормаль (xyz, w=0)
+	half4	pos_w;	// TEXCOORD2	// мировая позиция (xyz, w=1)
+#endif
 };
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -14,6 +18,17 @@ half4 	_main	( v2p I )
 	half4	t_base 	= tex2D	(s_base,I.tc0);
 
 	half3	light	= I.c0;
+#ifdef R1P
+	// Пер-пиксельная нормаль из карты bump: LQ-освещение пересчитывается по ней,
+	// спекуляр от солнца масштабируется тем же коэффициентом солнца объекта.
+	half3	bump_n	= unpack_bump_normal(I.tc0);
+	half3	N	= r1p_world_normal(I.norm_w.xyz, I.pos_w.xyz, I.tc0, bump_n);
+	light		= saturate(calc_model_lq_lighting(N));
+	half3	view_dir  = normalize(eye_position - I.pos_w.xyz);
+	half3	light_dir = normalize(-L_sun_dir_w);
+	half	spec	  = calc_specular(N, view_dir, light_dir, 32.0, 0.6);
+	light		+= L_dynamic_props.xyz * L_sun_color * spec;
+#endif
 	half3	final 	= light*t_base.rgb*2.0;
 
 	// out
@@ -22,6 +37,10 @@ half4 	_main	( v2p I )
 
 // ---- r1: входы пиксельного шейдера, туман и альфа-тест (обёртка gl_r1)
 layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
+#ifdef R1P
+layout(location = TEXCOORD1)	in vec4	r1_v_TEXCOORD1;
+layout(location = TEXCOORD2)	in vec4	r1_v_TEXCOORD2;
+#endif
 layout(location = COLOR0)	in vec4	r1_v_COLOR0;
 layout(location = FOG)	in vec4	r1_v_FOG;
 out vec4 SV_Target;
@@ -30,6 +49,10 @@ void main()
 	v2p I;
 	I.tc0 = r1_v_TEXCOORD0.xy;
 	I.tc1 = vec2(0.0);	// не читается в _main
+#ifdef R1P
+	I.norm_w = r1_v_TEXCOORD1;
+	I.pos_w = r1_v_TEXCOORD2;
+#endif
 	I.c0 = r1_v_COLOR0.xyz;
 	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);
 }

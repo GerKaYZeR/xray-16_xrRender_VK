@@ -452,6 +452,13 @@ set_target_properties(xrRender_VK PROPERTIES
     PREFIX ""
 )
 
+if (BUILD_SHARED_LIBS AND UNIX)
+    # См. комментарий в xrRenderPC_R1/CMakeLists.txt: R1 и VK-модули делят статические
+    # volk/glslang/ImGui; без локальной привязки символов вызовы из одного .so
+    # перехватываются определениями из другого.
+    target_link_options(xrRender_VK PRIVATE -Wl,-Bsymbolic)
+endif()
+
 target_precompile_headers(xrRender_VK
     PRIVATE
     $<$<COMPILE_LANGUAGE:CXX>:stdafx.h>

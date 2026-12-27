@@ -299,6 +299,10 @@ public:
     [[nodiscard]]
     auto GetImGuiContext() const { return m_imgui_context; }
 
+    // Рисует ли рендер окна ImGui (консоль, редактор). У Vulkan бэкенда нет.
+    [[nodiscard]]
+    bool IsImGuiRendererAvailable() const;
+
 public:
     struct ImGuiViewportData
     {

@@ -158,6 +158,9 @@ void CBlender_Vertex::CompileProgrammable(CBlender_Compile& C) const
             {
                 C.SampledImage("s_detail", "s_detail", C.detail_texture);
             }
+            // Улучшенный R1 (renderer_vk_r1p): привязка карты bump для пер-пиксельных нормалей.
+            if (ps_r1p)
+                C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
         }
         C.PassEnd();
         break;
@@ -171,6 +174,9 @@ void CBlender_Vertex::CompileProgrammable(CBlender_Compile& C) const
             C.PassSET_LightFog(false, true);
 
             C.SampledImage("s_base", "s_base", C.L_textures[0]);
+            // Улучшенный R1 (renderer_vk_r1p): привязка карты bump для пер-пиксельных нормалей.
+            if (ps_r1p)
+                C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
         }
         C.PassEnd();
         break;
@@ -186,6 +192,8 @@ void CBlender_Vertex::CompileProgrammable(CBlender_Compile& C) const
             C.SampledImage("s_base", "s_base", C.L_textures[0]);
             C.SampledImage("smp_rtlinear", "s_lmap", TEX_POINT_ATT);
             C.SampledImage("smp_rtlinear", "s_att", TEX_POINT_ATT);;
+            if (ps_r1p)
+                C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
         }
         C.PassEnd();
         break;
@@ -204,6 +212,8 @@ void CBlender_Vertex::CompileProgrammable(CBlender_Compile& C) const
                 C.i_Projective(stage, true);
             }
             C.SampledImage("smp_rtlinear", "s_att", TEX_SPOT_ATT);
+            if (ps_r1p)
+                C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
         }
         C.PassEnd();
         break;

@@ -12,12 +12,10 @@
 #include "xr_ioc_cmd.h"
 
 #include <imgui_internal.h>
-#if defined(XR_PLATFORM_ANDROID)
 #include "Include/xrRender/UIRender.h"
 #include "Include/xrRender/UIShader.h"
 #include "GameFont.h"
 #include "xrCore/Text/StringConversion.hpp"
-#endif
 
 static u32 const cmd_history_max = 64;
 
@@ -56,6 +54,25 @@ static Fcolor const tips_select_color  = color_rgba(90, 90, 140, 230);
 static Fcolor const tips_word_color    = color_rgba(5, 100, 56, 200);
 
 ENGINE_API CConsole* Console = NULL;
+
+#if !defined(XR_PLATFORM_ANDROID)
+namespace
+{
+// Накладка консоли для ПК, когда рендер не умеет рисовать ImGui (Vulkan):
+// консоль по-прежнему получает ввод через ImGui, но показывает журнал и
+// строку ввода сама, шрифтом и UIRender игры.
+class CConsoleOverlayRenderer final : public pureRender
+{
+public:
+    void OnRender() override
+    {
+        if (Console && !Device.IsImGuiRendererAvailable())
+            Console->DrawOverlay();
+    }
+};
+CConsoleOverlayRenderer g_console_overlay;
+} // namespace
+#endif
 
 extern char const* const ioc_prompt;
 char const* const ioc_prompt = ">>>";
@@ -131,6 +148,9 @@ void CConsole::Initialize()
     reset_selected_tip();
 
     eConsole = Engine.Event.Handler_Attach("KERNEL:console", this);
+#if !defined(XR_PLATFORM_ANDROID)
+    Device.seqRender.Add(&g_console_overlay, -4);
+#endif
 
     // Commands
     extern void CCC_Register();
@@ -147,6 +167,9 @@ void CConsole::Destroy()
 {
     ZoneScoped;
 
+#if !defined(XR_PLATFORM_ANDROID)
+    Device.seqRender.Remove(&g_console_overlay);
+#endif
     Commands.clear();
     Engine.Event.Handler_Detach(eConsole, this);
 }
@@ -921,8 +944,7 @@ void CConsole::select_for_filter(pcstr filter_str, const vecTips& in_v, vecTipsE
     } // for
 }
 
-#if defined(XR_PLATFORM_ANDROID)
-void CConsole::AndroidOverlay()
+void CConsole::DrawOverlay()
 {
     if (!bVisible || !GEnv.UIRender)
         return;
@@ -989,12 +1011,17 @@ void CConsole::AndroidOverlay()
         ++n;
     }
 
-    // Строка ввода.
+    // Строка ввода. ImGui InputText держит текст в UTF-8, шрифт игры -- cp1251.
     font->SetColor(color_rgba(255, 220, 120, 255));
     const bool cursor = (Device.dwTimeContinual / 400) % 2 == 0;
-    font->OutI(2.f * 8.f / w - 1.f, 2.f * (bottom - line_h * 1.25f) / h - 1.f, "%s%s%s", ioc_prompt, m_edit_string,
+#if defined(XR_PLATFORM_ANDROID)
+    const char* edit = m_edit_string;
+#else
+    const xr_string edit_cp = Utf8ToCp1251(m_edit_string);
+    const char* edit = edit_cp.c_str();
+#endif
+    font->OutI(2.f * 8.f / w - 1.f, 2.f * (bottom - line_h * 1.25f) / h - 1.f, "%s%s%s", ioc_prompt, edit,
         cursor ? "_" : "");
     font->OnRender();
 }
-#endif
 

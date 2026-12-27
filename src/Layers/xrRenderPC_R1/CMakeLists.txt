@@ -365,6 +365,16 @@ set_target_properties(xrRender_VK_R1 PROPERTIES
     PREFIX ""
 )
 
+if (BUILD_SHARED_LIBS AND UNIX)
+    # На Linux оба рендерера (xrRender_VK и xrRender_VK_R1) линкуют статические volk/glslang/ImGui
+    # и экспортируют одинаковые символы (volkInitialize и т.п.). Так как xrRender_VK.so грузится
+    # раньше, вызов volkInitialize() из R1-модуля попадал в копию из xrRender_VK, указатели
+    # Vulkan в R1 оставались пустыми, проверка xrRender_test_hw() падала, и режимы R1
+    # (renderer_vk_r1 / lite / lite2 / r1p) вообще не попадали в список рендереров.
+    # -Bsymbolic привязывает ссылки внутри .so к собственным определениям.
+    target_link_options(xrRender_VK_R1 PRIVATE -Wl,-Bsymbolic)
+endif()
+
 target_precompile_headers(xrRender_VK_R1
     PRIVATE
     $<$<COMPILE_LANGUAGE:CXX>:stdafx.h>

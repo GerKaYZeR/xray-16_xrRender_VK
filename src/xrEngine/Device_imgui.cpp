@@ -238,6 +238,11 @@ void CRenderDevice::InitializeImGui()
         io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
 }
 
+bool CRenderDevice::IsImGuiRendererAvailable() const
+{
+    return m_imgui_render && m_imgui_render->HasRenderer();
+}
+
 void CRenderDevice::DestroyImGui()
 {
     if (!m_imgui_context)

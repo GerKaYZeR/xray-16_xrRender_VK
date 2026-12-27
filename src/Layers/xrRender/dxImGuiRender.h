@@ -18,5 +18,7 @@ public:
     void OnDeviceDestroy() override;
     void OnDeviceResetBegin() override;
     void OnDeviceResetEnd() override;
+
+    bool HasRenderer() const override;
 };
 } // namespace xray::render::RENDER_NAMESPACE

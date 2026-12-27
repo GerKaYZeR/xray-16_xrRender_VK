@@ -58,6 +58,11 @@ _out _main (_in v)
 	o.color = o.color * dt.x + dt.y;
 #endif
 
+#ifdef R1P
+	o.pos_w		= float4(P.xyz, 1.0);	// мировая позиция
+	o.norm_w	= float4(N, 0.0);		// мировая нормаль
+#endif
+
 	return o;
 }
 // ---- r1: выходы (обёртка gl_r1)

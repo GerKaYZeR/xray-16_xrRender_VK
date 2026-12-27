@@ -52,8 +52,25 @@
 namespace xray::render::RENDER_NAMESPACE
 {
 extern u32 ps_vk_lite; // «Для слабых устройств» (xrRender_R1.cpp)
+extern u32 ps_r1p;     // Улучшенный R1 (renderer_vk_r1p): пер-пиксельные нормали, спекуляр, тени (xrRender_R1.cpp)
 }
 #include "FStaticRender.h"
+
+namespace xray::render::RENDER_NAMESPACE
+{
+// Имя карты bump для renderer_vk_r1p. Если у базовой текстуры bump не задан,
+// возвращается нейтральная ed_dummy_bump: несвязанный s_bump в Vulkan даёт
+// белую заглушку и портит пер-пиксельную нормаль. При ps_r1p == 0 -- пустая строка.
+inline shared_str r1p_bump_texture(const shared_str& base)
+{
+    if (!ps_r1p)
+        return shared_str();
+    shared_str bump = base.empty() ? shared_str() : RImplementation.Resources->m_textures_description.GetBumpName(base);
+    if (bump.empty())
+        bump = "ed" DELIMITER "ed_dummy_bump";
+    return bump;
+}
+} // namespace xray::render::RENDER_NAMESPACE
 
 #define TEX_POINT_ATT "internal" DELIMITER "internal_light_attpoint"
 #define TEX_SPOT_ATT "internal" DELIMITER "internal_light_attclip"

@@ -124,4 +124,13 @@ void dxImGuiRender::OnDeviceResetEnd()
     ImGui_ImplOpenGL3_CreateDeviceObjects();
 #endif
 }
+
+bool dxImGuiRender::HasRenderer() const
+{
+#if defined(USE_VK)
+    return false;
+#else
+    return true;
+#endif
+}
 } // namespace xray::render::RENDER_NAMESPACE

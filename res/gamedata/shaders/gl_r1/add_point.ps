@@ -6,19 +6,43 @@ half4 _main(vf_point I)
 	half4 t_att1 		= tex2D(s_lmap,I.tc1);	// point-att
 	half4 t_att2 		= tex2D(s_att, I.tc2);	// point-att
 	half4 t_att 		= t_att1*t_att2;
-	
+
+#ifdef R1P
+	// Пер-пиксельная нормаль из bump-карты (в world через TBN): по ней
+	// пересчитывается и diffuse (N·L), и спекуляр (Blinn-Phong) источника.
+	half3	bump_n		= unpack_bump_normal(I.tc0);
+	half3	N		= r1p_world_normal(I.norm_w.xyz, I.pos_w.xyz, I.tc0, bump_n);
+	half3	light_dir	= normalize(L_dynamic_pos.xyz - I.pos_w.xyz);
+	half3	light_col	= r1p_dynamic_color(N, light_dir, I.pos_w.xyz);
+#else
+	half3	light_col	= I.color.rgb;
+#endif
+
 #ifdef R1_SOC
 	// Тень Чернобыля: свет лампы гасится альфой основной текстуры, детальной нет.
-	half4 final 		= t_base*t_att*I.color;
+	half4 final 		= t_base*t_att*half4(light_col, 1.0);
 		  final.rgb    *= t_base.a;
 		  final        *= 2.0;
 #else
-	half4 final 		= t_base*t_att*I.color*2.0;
+	half4 final 		= t_base*t_att*half4(light_col, 1.0)*2.0;
 #endif
 #if defined(DL_DETAILS) && !defined(R1_SOC)
 	half3 t_dt 			= tex2D(s_detail,I.tcd).rgb;
 		  final.rgb    *= t_dt*2.0;
 #endif
+
+#ifdef R1P
+	half3	view_dir	= normalize(eye_position - I.pos_w.xyz);
+	half	spec		= calc_specular(N, view_dir, light_dir, 16.0, 0.5);
+
+	half3	sp		= L_dynamic_color.rgb * spec * t_base.rgb * t_att.rgb;
+	sp		       *= saturate(calc_fogging(I.pos_w));
+#ifdef R1_SOC
+	sp		       *= t_base.a;
+#endif
+	final.rgb	       += sp * 2.0;
+#endif
+
 	// Альфа -- только для альфа-теста вырезанных поверхностей (плакаты, сетки): та же, что у основного прохода.
 	// Произведение с удвоением пропускало свет вокруг вырезки -- светлая ступенчатая кайма под фонарём (22.10).
 	final.a = t_base.a;
@@ -33,6 +57,10 @@ layout(location = TEXCOORD2)	in vec4	r1_v_TEXCOORD2;
 #ifdef DL_DETAILS
 layout(location = TEXCOORD3)	in vec4	r1_v_TEXCOORD3;
 #endif
+#ifdef R1P
+layout(location = TEXCOORD4)	in vec4	r1_v_TEXCOORD4;
+layout(location = TEXCOORD5)	in vec4	r1_v_TEXCOORD5;
+#endif
 layout(location = COLOR0)	in vec4	r1_v_COLOR0;
 layout(location = FOG)	in vec4	r1_v_FOG;
 out vec4 SV_Target;
@@ -44,6 +72,10 @@ void main()
 	I.tc2 = r1_v_TEXCOORD2.xy;
 #ifdef DL_DETAILS
 	I.tcd = r1_v_TEXCOORD3.xy;
+#endif
+#ifdef R1P
+	I.pos_w = r1_v_TEXCOORD4;
+	I.norm_w = r1_v_TEXCOORD5;
 #endif
 	I.color = r1_v_COLOR0;
 	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);

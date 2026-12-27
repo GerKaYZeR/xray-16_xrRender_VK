@@ -48,6 +48,84 @@ float3 	calc_reflection	(float3 pos_w, float3 norm_w)
 {
     return reflect(normalize(pos_w-eye_position), norm_w);
 }
+#ifdef R1P
+// Спекуляр (Blinn-Phong): нормаль, направление на камеру, направление на свет.
+// Учитывает N·L (нет блика на неосвещённой стороне) и защищён от вырожденного half-вектора.
+float	calc_specular	(half3 norm_w, half3 view_dir, half3 light_dir, half power, half intensity)	{
+	half	n_dot_l	= saturate(dot(norm_w, light_dir));
+	half3	h	= light_dir + view_dir;
+	half	h_len_sq = dot(h, h);
+	if (n_dot_l <= 0.0 || h_len_sq < 1e-8)
+		return 0.0;
+	h *= inversesqrt(h_len_sq);
+	half	spec = pow(saturate(dot(norm_w, h)), power);
+	return	intensity * n_dot_l * spec;
+}
+
+#ifdef R1_PS
+// Мировая пер-пиксельная нормаль через производные мировой позиции и UV:
+// канонический базис TBN (T = dP/du, B = dP/dv), без дополнительных varyings,
+// одинаково работает для уровней (packed T/B), моделей и деревьев.
+// Нормаль из bump-карты задана в tangent space и переводится в world через TBN.
+half3	r1p_world_normal	(half3 geom_n, half3 pos_w, half2 uv, half3 bump_n)	{
+	half3	N	= normalize(geom_n);
+	half3	dp1	= dFdx(pos_w);
+	half3	dp2	= dFdy(pos_w);
+	half2	duv1	= dFdx(uv);
+	half2	duv2	= dFdy(uv);
+	// dP и dUV пропорциональны размеру пикселя в мире, поэтому вплотную к
+	// поверхности T/B (произведение dp*duv) падают на порядки и проверка
+	// m > 1e-12 отбрасывала bump -- вблизи рельеф пропадал, чуть отойдёшь
+	// появлялся. Масштаб на направление TBN не влияет: нормируем dP и dUV
+	// общим для пары множителем, чтобы T/B всегда были порядка единицы.
+	half	p_len	= max(length(dp1), length(dp2));
+	if (p_len > 1e-20)	{
+		dp1	/= p_len;
+		dp2	/= p_len;
+	}
+	half	uv_len	= max(length(duv1), length(duv2));
+	if (uv_len > 1e-20)	{
+		duv1	/= uv_len;
+		duv2	/= uv_len;
+	}
+	half3	dp2perp	= cross(dp2, N);
+	half3	dp1perp	= cross(N, dp1);
+	half3	T	= dp2perp * duv1.x + dp1perp * duv2.x;
+	half3	B	= dp2perp * duv1.y + dp1perp * duv2.y;
+	half	m	= max(dot(T, T), dot(B, B));
+	if (m > 1e-12)	{
+		half	invmax	= inversesqrt(m);
+		half3	Nw	= T * invmax * bump_n.x + B * invmax * bump_n.y + N * bump_n.z;
+		return	normalize(Nw);
+	}
+	return	N;
+}
+
+// Рельеф рассеянного/статического света: наклон пер-пиксельной нормали
+// относительно геометрической модулирует полусферический свет (небо/земля).
+// Для плоской поверхности (N == Ng) возвращает 1.0.
+half	r1p_bump_relief	(half3 N, half3 Ng)	{
+	half	ng_up	= clamp(Ng.y, -1.0, 1.0);
+	half	n_up	= clamp(N.y, -1.0, 1.0);
+	half	ratio	= (0.5 + 0.5 * n_up) / max(0.5 + 0.5 * ng_up, 0.35);
+	return	clamp(1.0 + (ratio - 1.0) * 0.75, 0.45, 1.6);
+}
+
+// Цвет динамического источника (point/spot) по пер-пиксельной нормали:
+// повторяет calc_point/calc_spot и поправку DL_DETAILS из вершинного шейдера,
+// но N·L считается по нормали из bump-карты.
+half3	r1p_dynamic_color	(half3 N, half3 light_dir, half3 pos_w)	{
+	half	ndl	= max(dot(N, light_dir), 0.0);
+	half3	c	= L_dynamic_color.rgb * ndl * saturate(calc_fogging(float4(pos_w, 1.0)));
+#ifdef DL_DETAILS
+	half2	dt	= calc_detail(pos_w);
+	c		= c * dt.x + dt.y;
+#endif
+	return	saturate(c);
+}
+#endif // R1_PS
+#endif // R1P
+
 float4	calc_spot 	(out float4 tc_lmap, out float2 tc_att, float4 w_pos, float3 w_norm)	{
 	float4 	s_pos	= mul	(L_dynamic_xform, w_pos);
 	tc_lmap		= s_pos.xyww;			// projected in ps/ttf
@@ -120,6 +198,10 @@ struct 	vf_spot
 	float2	tcd;	// TEXCOORD3	// details
 #endif
 	float4	color;	// COLOR0
+#ifdef R1P
+	float4	pos_w;	// TEXCOORD4	// мировая позиция (xyz, w=1)
+	float4	norm_w;	// TEXCOORD5	// мировая нормаль (xyz, w=0)
+#endif
 };
 struct 	vf_point
 {
@@ -131,6 +213,10 @@ struct 	vf_point
 	float2	tcd;	// TEXCOORD3	// details
 #endif
 	float4	color;	// COLOR0
+#ifdef R1P
+	float4	pos_w;	// TEXCOORD4	// мировая позиция (xyz, w=1)
+	float4	norm_w;	// TEXCOORD5	// мировая нормаль (xyz, w=0)
+#endif
 };
 //////////////////////////////////////////////////////////////////////////////////////////
 uniform sampler2D 	s_base;
@@ -139,6 +225,18 @@ uniform sampler2D 	s_lmap;
 uniform sampler2D 	s_hemi;
 uniform sampler2D 	s_att;
 uniform sampler2D 	s_detail;
+#ifdef R1P
+uniform sampler2D 	s_bump;
+// Нормаль из карты рельефа (bump map). Упаковка STALKER:
+// R = gloss, G = normal.z, B = normal.y, A = normal.x, каналы 0.5 + 0.5*n.
+half3	unpack_bump_normal	(half2 tc)	{
+	half4	Nu	= texture(s_bump, tc);
+	half3	n	= 2.0 * Nu.wzy - 1.0;
+	n.xy		*= 1.35;	// рельеф заметнее (в R2 тот же decode, но слабый на фоне lmap)
+	n.z		*= 0.5;		// как в R2: контраст bump примерно вдвое выше
+	return	normalize(n);
+}
+#endif
 
 #define def_distort	half(0.05)	// we get -0.5 .. 0.5 range, this is -512 .. 512 for 1024, so scale it
 

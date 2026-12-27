@@ -241,7 +241,7 @@ public:
             pInput->TouchDraw();
         TouchNewGameFade();
         if (Console)
-            Console->AndroidOverlay();
+            Console->DrawOverlay();
     }
 };
 TouchOverlay g_touch_overlay;

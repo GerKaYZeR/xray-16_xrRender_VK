@@ -230,6 +230,9 @@
 	<string id="renderer_vk_r1">
 		<text>Éclairage statique</text>
 	</string>
+	<string id="renderer_vk_r1p">
+		<text>Éclairage statique amélioré</text>
+	</string>
 	<string id="renderer_vk_r2a">
 		<text>Éclairage dynamique des objets</text>
 	</string>
