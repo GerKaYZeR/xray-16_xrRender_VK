@@ -27,6 +27,7 @@ struct vf
 	float4	norm_w;	// TEXCOORD2	// мировая нормаль (xyz, w=0)
 	float4	pos_w;	// TEXCOORD3	// мировая позиция (xyz, w=1)
 #endif
+	float4	tan_w;	// TEXCOORD6	// касательная (xyz) + знак TBN (w)
 #endif
 };
 
@@ -94,6 +95,7 @@ vf _main (av v)
 #ifdef R1P
 	o.norm_w		= float4(normalize(N), 0.0);		// мировая нормаль
 	o.pos_w			= f_pos;			// мировая позиция (с учётом колыхания)
+	o.tan_w			= r1p_make_tan_auto(N);	// у деревьев нет T/B -- стабильный базис от нормали
 #endif
 
 	return o;
@@ -119,6 +121,9 @@ layout(location = TEXCOORD1)	out vec4	r1_v_TEXCOORD1;
 layout(location = TEXCOORD2)	out vec4	r1_v_TEXCOORD2;
 #endif
 #endif
+#ifdef R1P
+layout(location = TEXCOORD6)	out vec4	r1_v_TEXCOORD6;
+#endif
 layout(location = FOG)	out vec4	r1_v_FOG;
 void r1_vs_out(vf o)
 {
@@ -138,6 +143,9 @@ void r1_vs_out(vf o)
 	r1_v_TEXCOORD1 = r1_pad(o.norm_w);
 	r1_v_TEXCOORD2 = r1_pad(o.pos_w);
 #endif
+#endif
+#ifdef R1P
+	r1_v_TEXCOORD6 = r1_pad(o.tan_w);
 #endif
 	r1_v_FOG = r1_pad(o.fog);
 }

@@ -61,6 +61,7 @@ _out _main (_in v)
 #ifdef R1P
 	o.pos_w		= float4(P.xyz, 1.0);	// мировая позиция
 	o.norm_w	= float4(N, 0.0);		// мировая нормаль
+	o.tan_w		= r1p_make_tan_auto(N);
 #endif
 
 	return o;

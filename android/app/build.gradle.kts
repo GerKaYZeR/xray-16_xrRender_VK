@@ -3,8 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val appVersionCode = 40
-val appVersionName = "1.6.02.002.25CBT"
+val appVersionCode = 41
+val appVersionName = "1.6.02.002.26CBT"
 val repoRoot = rootProject.projectDir.parentFile
 val packAssetsDir = layout.buildDirectory.dir("generated/packAssets")
 val packId = "${appVersionName.replace(' ', '-')}-$appVersionCode"

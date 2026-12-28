@@ -11,6 +11,7 @@ layout(location = TEXCOORD3)	out vec4	r1_v_TEXCOORD3;
 #ifdef R1P
 layout(location = TEXCOORD4)	out vec4	r1_v_TEXCOORD4;
 layout(location = TEXCOORD5)	out vec4	r1_v_TEXCOORD5;
+layout(location = TEXCOORD6)	out vec4	r1_v_TEXCOORD6;
 #endif
 layout(location = COLOR0)	out vec4	r1_v_COLOR0;
 layout(location = FOG)		out vec4	r1_v_FOG;
@@ -27,6 +28,7 @@ void r1_vs_out(vf_point o)
 #ifdef R1P
 	r1_v_TEXCOORD4	= r1_pad(o.pos_w);
 	r1_v_TEXCOORD5	= r1_pad(o.norm_w);
+	r1_v_TEXCOORD6	= r1_pad(o.tan_w);
 #endif
 	r1_v_COLOR0	= saturate(o.color);
 	r1_v_FOG	= vec4(1.0);	// туман света уже в o.color (calc_point)
@@ -43,6 +45,7 @@ void r1_vs_out(vf_spot o)
 #ifdef R1P
 	r1_v_TEXCOORD4	= r1_pad(o.pos_w);
 	r1_v_TEXCOORD5	= r1_pad(o.norm_w);
+	r1_v_TEXCOORD6	= r1_pad(o.tan_w);
 #endif
 	r1_v_COLOR0	= saturate(o.color);
 	r1_v_FOG	= vec4(1.0);	// туман света уже в o.color (calc_spot)

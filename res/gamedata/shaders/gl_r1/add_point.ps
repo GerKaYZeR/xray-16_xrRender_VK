@@ -11,7 +11,7 @@ half4 _main(vf_point I)
 	// Пер-пиксельная нормаль из bump-карты (в world через TBN): по ней
 	// пересчитывается и diffuse (N·L), и спекуляр (Blinn-Phong) источника.
 	half3	bump_n		= unpack_bump_normal(I.tc0);
-	half3	N		= r1p_world_normal(I.norm_w.xyz, I.pos_w.xyz, I.tc0, bump_n);
+	half3	N		= r1p_world_normal(I.norm_w.xyz, I.tan_w, bump_n);
 	half3	light_dir	= normalize(L_dynamic_pos.xyz - I.pos_w.xyz);
 	half3	light_col	= r1p_dynamic_color(N, light_dir, I.pos_w.xyz);
 #else
@@ -60,6 +60,7 @@ layout(location = TEXCOORD3)	in vec4	r1_v_TEXCOORD3;
 #ifdef R1P
 layout(location = TEXCOORD4)	in vec4	r1_v_TEXCOORD4;
 layout(location = TEXCOORD5)	in vec4	r1_v_TEXCOORD5;
+layout(location = TEXCOORD6)	in vec4	r1_v_TEXCOORD6;
 #endif
 layout(location = COLOR0)	in vec4	r1_v_COLOR0;
 layout(location = FOG)	in vec4	r1_v_FOG;
@@ -76,6 +77,7 @@ void main()
 #ifdef R1P
 	I.pos_w = r1_v_TEXCOORD4;
 	I.norm_w = r1_v_TEXCOORD5;
+	I.tan_w = r1_v_TEXCOORD6;
 #endif
 	I.color = r1_v_COLOR0;
 	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);

@@ -18,6 +18,7 @@ struct 	v2p
 	half4	norm_w;	// TEXCOORD2	// мировая нормаль (xyz, w=0)
 	half4	pos_w;	// TEXCOORD3	// мировая позиция (xyz, w=1)
 #endif
+	half4	tan_w;	// TEXCOORD6	// касательная (xyz) + знак TBN (w)
 #endif
 };
 
@@ -31,7 +32,7 @@ half4 _main(v2p I)
 	// Пер-пиксельная нормаль из карты bump (через TBN); вершинное освещение
 	// модулируем рельефом относительно геометрической нормали.
 	half3	bump_n	= unpack_bump_normal(I.tc0);
-	half3	N	= r1p_world_normal(I.norm_w.xyz, I.pos_w.xyz, I.tc0, bump_n);
+	half3	N	= r1p_world_normal(I.norm_w.xyz, I.tan_w, bump_n);
 	half	relief	= r1p_bump_relief(N, I.norm_w.xyz);
 	light	       *= relief;
 #endif
@@ -74,6 +75,9 @@ layout(location = TEXCOORD1)	in vec4	r1_v_TEXCOORD1;
 layout(location = TEXCOORD2)	in vec4	r1_v_TEXCOORD2;
 #endif
 #endif
+#ifdef R1P
+layout(location = TEXCOORD6)	in vec4	r1_v_TEXCOORD6;
+#endif
 layout(location = FOG)	in vec4	r1_v_FOG;
 out vec4 SV_Target;
 void main()
@@ -94,6 +98,9 @@ void main()
 	I.norm_w = r1_v_TEXCOORD1;
 	I.pos_w = r1_v_TEXCOORD2;
 #endif
+#endif
+#ifdef R1P
+	I.tan_w = r1_v_TEXCOORD6;
 #endif
 	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);
 }

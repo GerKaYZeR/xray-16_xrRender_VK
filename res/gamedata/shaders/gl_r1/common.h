@@ -49,6 +49,32 @@ float3 	calc_reflection	(float3 pos_w, float3 norm_w)
     return reflect(normalize(pos_w-eye_position), norm_w);
 }
 #ifdef R1P
+// Запасная касательная для геометрии без атрибутов T/B (деревья) и для
+// вырожденных/отсутствующих касательных: строится только из нормали, поэтому
+// не зависит от ракурса/экрана и не может внезапно перевернуться при повороте.
+half3	r1p_fallback_tan	(half3 N)	{
+	half3	n	= normalize(N);
+	half3	axis	= abs(n.y) < 0.9 ? half3(0.0, 1.0, 0.0) : half3(1.0, 0.0, 0.0);
+	return	normalize(cross(axis, n));
+}
+
+// Упаковка мировой касательной для межстадийной передачи: xyz = T, w = знак
+// ориентации TBN (+1: T×B = N, -1: T×B = -N). В пиксельном шейдере по T и N
+// восстанавливается B, поэтому производные dFdx/dFdy не нужны.
+half4	r1p_make_tan	(half3 T, half3 B, half3 N)	{
+	half3	n	= normalize(N);
+	half	tlen	= length(T);
+	half3	t	= tlen > 1e-6 ? T / tlen : r1p_fallback_tan(n);
+	half	hand	= 1.0;
+	if (length(B) > 1e-6 && dot(cross(t, B), n) < 0.0)
+		hand	= -1.0;
+	return	half4(t, hand);
+}
+
+half4	r1p_make_tan_auto	(half3 N)	{
+	return	half4(r1p_fallback_tan(N), 1.0);
+}
+
 // Спекуляр (Blinn-Phong): нормаль, направление на камеру, направление на свет.
 // Учитывает N·L (нет блика на неосвещённой стороне) и защищён от вырожденного half-вектора.
 float	calc_specular	(half3 norm_w, half3 view_dir, half3 light_dir, half power, half intensity)	{
@@ -63,42 +89,21 @@ float	calc_specular	(half3 norm_w, half3 view_dir, half3 light_dir, half power, 
 }
 
 #ifdef R1_PS
-// Мировая пер-пиксельная нормаль через производные мировой позиции и UV:
-// канонический базис TBN (T = dP/du, B = dP/dv), без дополнительных varyings,
-// одинаково работает для уровней (packed T/B), моделей и деревьев.
-// Нормаль из bump-карты задана в tangent space и переводится в world через TBN.
-half3	r1p_world_normal	(half3 geom_n, half3 pos_w, half2 uv, half3 bump_n)	{
+// Мировая пер-пиксельная нормаль из TBN, переданного из вершинного шейдера.
+// tan_w.xyz -- мировая касательная, tan_w.w -- знак ориентации TBN.
+// Раньше базис строился через dFdx/dFdy мировых позиций и UV, но у этой схемы
+// ориентация T/B зависит от экранных производных (и от стороны обзора), из-за
+// чего нормаль могла вывернуться на некоторых ракурсах. Теперь касательная
+// берётся из атрибутов вершины, а B восстанавливается как cross(N,T)*hand.
+half3	r1p_world_normal	(half3 geom_n, half4 tan_w, half3 bump_n)	{
 	half3	N	= normalize(geom_n);
-	half3	dp1	= dFdx(pos_w);
-	half3	dp2	= dFdy(pos_w);
-	half2	duv1	= dFdx(uv);
-	half2	duv2	= dFdy(uv);
-	// dP и dUV пропорциональны размеру пикселя в мире, поэтому вплотную к
-	// поверхности T/B (произведение dp*duv) падают на порядки и проверка
-	// m > 1e-12 отбрасывала bump -- вблизи рельеф пропадал, чуть отойдёшь
-	// появлялся. Масштаб на направление TBN не влияет: нормируем dP и dUV
-	// общим для пары множителем, чтобы T/B всегда были порядка единицы.
-	half	p_len	= max(length(dp1), length(dp2));
-	if (p_len > 1e-20)	{
-		dp1	/= p_len;
-		dp2	/= p_len;
-	}
-	half	uv_len	= max(length(duv1), length(duv2));
-	if (uv_len > 1e-20)	{
-		duv1	/= uv_len;
-		duv2	/= uv_len;
-	}
-	half3	dp2perp	= cross(dp2, N);
-	half3	dp1perp	= cross(N, dp1);
-	half3	T	= dp2perp * duv1.x + dp1perp * duv2.x;
-	half3	B	= dp2perp * duv1.y + dp1perp * duv2.y;
-	half	m	= max(dot(T, T), dot(B, B));
-	if (m > 1e-12)	{
-		half	invmax	= inversesqrt(m);
-		half3	Nw	= T * invmax * bump_n.x + B * invmax * bump_n.y + N * bump_n.z;
-		return	normalize(Nw);
-	}
-	return	N;
+	half3	Traw	= tan_w.xyz - N * dot(N, tan_w.xyz);
+	half	tlen_sq	= dot(Traw, Traw);
+	half3	T	= tlen_sq > 1e-8 ? Traw * inversesqrt(tlen_sq) : r1p_fallback_tan(N);
+	half	hand	= tan_w.w < 0.0 ? -1.0 : 1.0;
+	half3	B	= cross(N, T) * hand;
+	half3	Nw	= T * bump_n.x + B * bump_n.y + N * bump_n.z;
+	return	normalize(Nw);
 }
 
 // Рельеф рассеянного/статического света: наклон пер-пиксельной нормали
@@ -201,6 +206,7 @@ struct 	vf_spot
 #ifdef R1P
 	float4	pos_w;	// TEXCOORD4	// мировая позиция (xyz, w=1)
 	float4	norm_w;	// TEXCOORD5	// мировая нормаль (xyz, w=0)
+	float4	tan_w;	// TEXCOORD6	// мировая касательная (xyz) + знак TBN (w)
 #endif
 };
 struct 	vf_point
@@ -216,6 +222,7 @@ struct 	vf_point
 #ifdef R1P
 	float4	pos_w;	// TEXCOORD4	// мировая позиция (xyz, w=1)
 	float4	norm_w;	// TEXCOORD5	// мировая нормаль (xyz, w=0)
+	float4	tan_w;	// TEXCOORD6	// мировая касательная (xyz) + знак TBN (w)
 #endif
 };
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -232,8 +239,8 @@ uniform sampler2D 	s_bump;
 half3	unpack_bump_normal	(half2 tc)	{
 	half4	Nu	= texture(s_bump, tc);
 	half3	n	= 2.0 * Nu.wzy - 1.0;
-	n.xy		*= 1.35;	// рельеф заметнее (в R2 тот же decode, но слабый на фоне lmap)
-	n.z		*= 0.5;		// как в R2: контраст bump примерно вдвое выше
+	n.xy		*= 1.15;	// рельеф заметнее, но без «чернового» перепада и наложения щелей
+	n.z		*= 0.55;	// умеренный контраст: чуть мягче, чем 1.35/0.5
 	return	normalize(n);
 }
 #endif

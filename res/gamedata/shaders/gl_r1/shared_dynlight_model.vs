@@ -30,6 +30,7 @@ _out _main (v_model v)
 #ifdef R1P
 	o.pos_w		= float4(pos_w4.xyz, 1.0);	// мировая позиция
 	o.norm_w	= float4(norm_w, 0.0);		// мировая нормаль
+	o.tan_w		= r1p_make_tan(mul(m_W, v.T), mul(m_W, v.B), norm_w);
 #endif
 
 	return o;

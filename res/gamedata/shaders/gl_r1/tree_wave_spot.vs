@@ -39,6 +39,7 @@ vf_spot _main (av v)
 #ifdef R1P
 	o.pos_w		= float4(f_pos.xyz, 1.0);
 	o.norm_w	= float4(f_N, 0.0);
+	o.tan_w		= r1p_make_tan_auto(f_N);
 #endif
 
 	return o;
