@@ -65,6 +65,11 @@ ShaderElement* CRender::rimp_select_sh_static(dxRender_Visual* pVisual, float cd
 #endif
 }
 
+void cl_r1p_parallax::setup(CBackend& cmd_list, R_constant* C)
+{
+    cmd_list.set_c(C, float(ps_r1p_parallax), 0.02f, 0.f, 0.f); // глубина -- как у R2, в долях текстуры
+}
+
 void CRender::OnDeviceCreate(pcstr shName)
 {
     o.new_shader_support = 0;
@@ -90,6 +95,7 @@ void CRender::create()
     Resources->RegisterConstantSetup("r1p_lsdepth", &r1p_lshadow_binder_depth);
     Resources->RegisterConstantSetup("r1p_lspos", &r1p_lshadow_binder_pos);
     Resources->RegisterConstantSetup("r1p_wet", &r1p_wet_binder);
+    Resources->RegisterConstantSetup("r1p_parallax", &r1p_parallax_binder);
     Resources->RegisterConstantSetup("r1p_wet_sky", &r1p_wet_sky_binder);
 
     // distortion

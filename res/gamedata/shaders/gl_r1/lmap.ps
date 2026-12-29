@@ -1,3 +1,4 @@
+#define R1P_PARALLAX
 #include "common.h"
 
 struct 	v2p
@@ -29,7 +30,19 @@ struct 	v2p
 // Pixel
 half4 _main(v2p I)
 {
+#ifdef R1P
+	// Параллакс: дальше все текстуры читаются по сдвинутым координатам.
+	float2	shift	= r1p_parallax_shift(I.tc0, I.pos_w.xyz, I.norm_w.xyz, I.tan_w);
+	I.tc0	+= shift;
+#ifdef T_DETAILS
+	I.tcd	+= shift * dt_params.xy;
+#endif
+#endif
+#ifdef R1P
+	half4	t_base 	= r1p_tex(s_base, I.tc0, float2(1.0));
+#else
 	half4	t_base 	= tex2D(s_base,I.tc0);
+#endif
 	half4	t_lmap 	= tex2D(s_lmap,I.tc1);
 
 	// lighting
@@ -67,7 +80,11 @@ half4 _main(v2p I)
 	half3	final 	= light*t_base.rgb*2.0;
 #ifdef T_DETAILS
 	// calc D-texture
+#ifdef R1P
+	half4	t_dt 	= r1p_tex(s_detail, I.tcd, dt_params.xy);
+#else
 	half4	t_dt 	= tex2D(s_detail,I.tcd);
+#endif
 	// Детальная текстура рельефа без затухания по расстоянию (просьба игрока 23.10: «мыло» вдали, даже в
 	// бинокль). Вдали её мип-уровни сами сходятся к серому 0.5, ряби нет.
 	half3 	detail	= t_dt.rgb;

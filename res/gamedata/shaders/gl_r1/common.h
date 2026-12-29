@@ -402,10 +402,28 @@ uniform sampler2D 	s_att;
 uniform sampler2D 	s_detail;
 #ifdef R1P
 uniform sampler2D 	s_bump;
+#ifdef R1P_PARALLAX
+uniform sampler2D 	s_bumpX;	// альфа -- высота
+uniform highp float4	r1p_parallax;	// x=0 нет, 1 простой, 2 с перекрытием; y=глубина в долях текстуры
+#endif
+#if defined(R1P_PARALLAX) && !defined(R1P_TERRAIN)
+// Режим 2: на краях выступов сдвиг рвётся, и по сдвинутым координатам видеочип брал бы размытый мип-уровень.
+// Поэтому там производные -- до сдвига (их ставит r1p_parallax_shift). На Adreno это дорого; в режиме 1 сдвиг
+// плавный (высота сглажена), хватает обычной выборки.
+highp float2	r1p_dx;
+highp float2	r1p_dy;
+half4	r1p_tex	(sampler2D s, float2 tc, float2 scale)	{
+	if (r1p_parallax.x < 1.5)
+		return texture(s, tc);
+	return	textureGrad(s, tc, r1p_dx * scale, r1p_dy * scale);
+}
+#else
+#define r1p_tex(s, tc, scale)	texture(s, tc)
+#endif
 // Нормаль из карты рельефа (bump map). Упаковка STALKER:
 // R = gloss, G = normal.z, B = normal.y, A = normal.x, каналы 0.5 + 0.5*n.
 half3	unpack_bump_normal	(half2 tc)	{
-	half4	Nu	= texture(s_bump, tc);
+	half4	Nu	= r1p_tex(s_bump, tc, float2(1.0));
 	half3	n	= 2.0 * Nu.wzy - 1.0;
 	n.xy		*= 1.15;	// рельеф заметнее, но без «чернового» перепада и наложения щелей
 	n.z		*= 0.55;	// умеренный контраст: чуть мягче, чем 1.35/0.5
@@ -453,6 +471,87 @@ half3	r1p_terrain_detail	(half2 tc)	{
 	return	c;
 }
 #endif
+
+#ifdef R1P_PARALLAX
+// ---- Параллакс: сдвиг текстуры по высоте рельефа. Одинаков в основном проходе и в проходах света -- иначе у края
+// пятна фонаря рисунок двоился бы. Дальше 15 м нет.
+// Взгляд в касательном базисе; w -- сила эффекта.
+float4	r1p_parallax_view	(float3 pos_w, half3 geom_n, half4 tan_w)	{
+	float3	V	= eye_position - pos_w;
+	float	dist	= length(V);
+	V		/= max(dist, 0.001);
+	half3	N	= normalize(geom_n);
+	half3	T	= tan_w.xyz - N * dot(N, tan_w.xyz);
+	half	tl	= dot(T, T);
+	if (tl < 1e-8)
+		return float4(0.0);
+	T		*= inversesqrt(tl);
+	half3	B	= cross(N, T) * (tan_w.w < 0.0 ? -1.0 : 1.0);
+	float3	v	= float3(dot(V, T), dot(V, B), dot(V, N));
+	return	float4(v, saturate(1.5 - dist * 0.1) * saturate(v.z * 5.0));
+}
+
+// Мип-уровень сглаженной высоты: по резкой сдвиг прыгал бы на каждом зерне -- трещины рвутся, текстура мылится.
+float	r1p_height_lod	(sampler2D s, float2 dx, float2 dy)	{
+	float2	sz	= float2(textureSize(s, 0));
+	dx		*= sz;
+	dy		*= sz;
+	return	max(0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-8)) + 1.0, 3.0);
+}
+
+#ifdef R1P_TERRAIN
+// У ландшафта высота -- яркость главного слоя: трещины и щели тёмные.
+float2	r1p_parallax_shift	(float2 tc, float3 pos_w, half3 geom_n, half4 tan_w)	{
+	float2	tcd	= tc * dt_params.xy;
+	float2	dx	= dFdx(tcd);
+	float2	dy	= dFdy(tcd);
+	if (r1p_parallax.x < 0.5)
+		return float2(0.0);
+	float4	v	= r1p_parallax_view(pos_w, geom_n, tan_w);
+	if (v.w <= 0.0)
+		return float2(0.0);
+	half4	m	= textureLod(s_mask, tc, 0.0);
+	half	top	= max(max(m.r, m.g), max(m.b, m.a));
+	half3	c;
+	if (m.r >= top)		c = textureLod(s_dt_r, tcd, r1p_height_lod(s_dt_r, dx, dy)).rgb;
+	else if (m.g >= top)	c = textureLod(s_dt_g, tcd, r1p_height_lod(s_dt_g, dx, dy)).rgb;
+	else if (m.b >= top)	c = textureLod(s_dt_b, tcd, r1p_height_lod(s_dt_b, dx, dy)).rgb;
+	else			c = textureLod(s_dt_a, tcd, r1p_height_lod(s_dt_a, dx, dy)).rgb;
+	half	h	= dot(c, half3(0.3333333)) - 0.5;
+	return	v.xy * (h * r1p_parallax.y * v.w) / dt_params.xy;
+}
+#else
+float2	r1p_parallax_shift	(float2 tc, float3 pos_w, half3 geom_n, half4 tan_w)	{
+	float2	dx	= dFdx(tc);
+	float2	dy	= dFdy(tc);
+	r1p_dx		= dx;
+	r1p_dy		= dy;
+	if (r1p_parallax.x < 0.5)
+		return float2(0.0);
+	float4	v	= r1p_parallax_view(pos_w, geom_n, tan_w);
+	if (v.w <= 0.0)
+		return float2(0.0);
+	if (r1p_parallax.x < 1.5)
+		return v.xy * ((textureLod(s_bumpX, tc, r1p_height_lod(s_bumpX, dx, dy)).a - 0.5) * r1p_parallax.y * v.w);
+	// Луч сквозь слой высот: выступы перекрывают впадины. Шагов больше под острым углом.
+	float2	dir	= -v.xy / max(v.z, 0.3) * (r1p_parallax.y * 1.2 * v.w);
+	int	steps	= int(mix(14.0, 6.0, v.z));
+	float	dt	= 1.0 / float(steps);
+	float	t	= 0.0;
+	float	above	= 1.0 - textureGrad(s_bumpX, tc, dx, dy).a;	// глубина поверхности под лучом
+	float	prev	= above;
+	for (int i = 0; i < steps && above > t; ++i) {
+		prev	= above - t;
+		t	+= dt;
+		above	= 1.0 - textureGrad(s_bumpX, tc + dir * t, dx, dy).a;
+	}
+	float	after	= t - above;
+	if (t > 0.0)
+		t	-= dt * after / max(after + prev, 0.001);
+	return	dir * t;
+}
+#endif
+#endif // R1P_PARALLAX
 #endif
 
 #define def_distort	half(0.05)	// we get -0.5 .. 0.5 range, this is -512 .. 512 for 1024, so scale it

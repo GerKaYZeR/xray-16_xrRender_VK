@@ -149,6 +149,7 @@ extern ECORE_API float ps_r1p_sun_dist;
 extern ECORE_API int ps_r1p_sun_period;
 extern ECORE_API int ps_r1p_torch_shadow;
 extern ECORE_API int ps_r1p_lamp_shadows;
+extern ECORE_API int ps_r1p_parallax;
 extern ECORE_API int ps_r1p_wet;
 extern ECORE_API int ps_r2_front_to_back;
 extern ECORE_API int ps_r1_vbsplit;

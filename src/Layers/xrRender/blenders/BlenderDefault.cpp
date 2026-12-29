@@ -171,14 +171,22 @@ void CBlender_default::CompileProgrammable(CBlender_Compile& C) const
             C.r_Sampler("s_base", base);
             C.r_Sampler_clf("s_lmap", "$user$projector", true);
             if (ps_r1p)
+            {
                 C.r_Sampler("s_bump", r1p_bump_texture(base));
+                if (ps_r1p_parallax)
+                    C.r_Sampler("s_bumpX", r1p_height_texture(base));
+            }
             C.r_End();
             break;
         case SE_R1_NORMAL_LQ:
             C.r_Pass("model_def_lq", "model_def_lq", TRUE);
             C.r_Sampler("s_base", base);
             if (ps_r1p)
+            {
                 C.r_Sampler("s_bump", r1p_bump_texture(base));
+                if (ps_r1p_parallax)
+                    C.r_Sampler("s_bumpX", r1p_height_texture(base));
+            }
             C.r_End();
             break;
         case SE_R1_LPOINT:
@@ -187,7 +195,11 @@ void CBlender_default::CompileProgrammable(CBlender_Compile& C) const
             C.r_Sampler_clf("s_lmap", TEX_POINT_ATT);
             C.r_Sampler_clf("s_att", TEX_POINT_ATT);
             if (ps_r1p)
+            {
                 C.r_Sampler("s_bump", r1p_bump_texture(base));
+                if (ps_r1p_parallax)
+                    C.r_Sampler("s_bumpX", r1p_height_texture(base));
+            }
             C.r_End();
             break;
         case SE_R1_LSPOT:
@@ -196,7 +208,11 @@ void CBlender_default::CompileProgrammable(CBlender_Compile& C) const
             C.r_Sampler_clf("s_lmap", "internal" DELIMITER "internal_light_att", true);
             C.r_Sampler_clf("s_att", TEX_SPOT_ATT);
             if (ps_r1p)
+            {
                 C.r_Sampler("s_bump", r1p_bump_texture(base));
+                if (ps_r1p_parallax)
+                    C.r_Sampler("s_bumpX", r1p_height_texture(base));
+            }
             C.r_End();
             break;
         case SE_R1_LMODELS:
@@ -232,7 +248,11 @@ void CBlender_default::CompileProgrammable(CBlender_Compile& C) const
             }
             // Улучшенный R1 (renderer_vk_r1p): привязка карты bump для пер-пиксельных нормалей.
             if (ps_r1p)
+            {
                 C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
+                if (ps_r1p_parallax)
+                    C.SampledImage("s_bumpX", "s_bumpX", r1p_height_texture(C.L_textures[0]));
+            }
         }
         C.PassEnd();
         break;
@@ -250,7 +270,11 @@ void CBlender_default::CompileProgrammable(CBlender_Compile& C) const
             C.SampledImage("smp_rtlinear", "s_hemi", C.L_textures[2]);
             // Улучшенный R1 (renderer_vk_r1p): привязка карты bump для пер-пиксельных нормалей.
             if (ps_r1p)
+            {
                 C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
+                if (ps_r1p_parallax)
+                    C.SampledImage("s_bumpX", "s_bumpX", r1p_height_texture(C.L_textures[0]));
+            }
         }
         C.PassEnd();
         break;
@@ -269,7 +293,11 @@ void CBlender_default::CompileProgrammable(CBlender_Compile& C) const
             C.SampledImage("smp_rtlinear", "s_lmap", TEX_POINT_ATT);
             C.SampledImage("smp_rtlinear", "s_att", TEX_POINT_ATT);
             if (ps_r1p)
+            {
                 C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
+                if (ps_r1p_parallax)
+                    C.SampledImage("s_bumpX", "s_bumpX", r1p_height_texture(C.L_textures[0]));
+            }
         }
         C.PassEnd();
         break;
@@ -292,7 +320,11 @@ void CBlender_default::CompileProgrammable(CBlender_Compile& C) const
             }
             C.SampledImage("smp_rtlinear", "s_att", TEX_SPOT_ATT);
             if (ps_r1p)
+            {
                 C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
+                if (ps_r1p_parallax)
+                    C.SampledImage("s_bumpX", "s_bumpX", r1p_height_texture(C.L_textures[0]));
+            }
         }
         C.PassEnd();
         break;

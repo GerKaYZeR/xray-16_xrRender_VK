@@ -20,7 +20,7 @@ struct vf
 	float4	norm_w;	// TEXCOORD2	// мировая нормаль (xyz, w=0)
 	float4	pos_w;	// TEXCOORD3	// мировая позиция (xyz, w=1)
 #endif
-	float4	sun;	// TEXCOORD5	// солнечная часть c0 (с учётом его насыщения); w -- видимость неба
+	float4	sun;	// TEXCOORD5	// солнечная часть c0 (с учётом его насыщения); w -- 1 + видимость неба
 	float4	tan_w;	// TEXCOORD6	// касательная (xyz) + знак TBN (w)
 #endif
 };
@@ -48,7 +48,7 @@ vf _main (v_vert v)
 	o.fog 		= calc_fogging(v.P);					// fog, input in world coords
 
 #ifdef R1P
-	o.sun		= float4(saturate(L_final) - saturate(L_final - L_sun), v.N.w);
+	o.sun		= float4(saturate(L_final) - saturate(L_final - L_sun), 1.0 + v.N.w);
 	o.norm_w	= float4(normalize(N), 0.0);		// мировая нормаль
 	o.pos_w		= float4(v.P.xyz, 1.0);			// мировая позиция (v.P уже в мире)
 	o.tan_w		= r1p_make_tan(unpack_bx2(v.T.xyz), unpack_bx2(v.B.xyz), N);

@@ -169,7 +169,11 @@ void CBlender_Vertex_aref::CompileProgrammable(CBlender_Compile& C) const
                 C.SampledImage("s_detail", "s_detail", C.detail_texture);
             }
             if (ps_r1p)
+            {
                 C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
+                if (ps_r1p_parallax)
+                    C.SampledImage("s_bumpX", "s_bumpX", r1p_height_texture(C.L_textures[0]));
+            }
         }
         C.PassEnd();
         break;
@@ -186,7 +190,11 @@ void CBlender_Vertex_aref::CompileProgrammable(CBlender_Compile& C) const
 
             C.SampledImage("s_base", "s_base", C.L_textures[0]);
             if (ps_r1p)
+            {
                 C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
+                if (ps_r1p_parallax)
+                    C.SampledImage("s_bumpX", "s_bumpX", r1p_height_texture(C.L_textures[0]));
+            }
         }
         C.PassEnd();
         break;
@@ -208,7 +216,11 @@ void CBlender_Vertex_aref::CompileProgrammable(CBlender_Compile& C) const
                 C.SampledImage("s_detail", "s_detail", C.detail_texture);
             }
             if (ps_r1p)
+            {
                 C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
+                if (ps_r1p_parallax)
+                    C.SampledImage("s_bumpX", "s_bumpX", r1p_height_texture(C.L_textures[0]));
+            }
         }
         C.PassEnd();
         break;
@@ -233,7 +245,11 @@ void CBlender_Vertex_aref::CompileProgrammable(CBlender_Compile& C) const
                 C.SampledImage("s_detail", "s_detail", C.detail_texture);
             }
             if (ps_r1p)
+            {
                 C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
+                if (ps_r1p_parallax)
+                    C.SampledImage("s_bumpX", "s_bumpX", r1p_height_texture(C.L_textures[0]));
+            }
         }
         C.PassEnd();
         break;

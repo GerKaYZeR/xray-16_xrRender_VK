@@ -1,3 +1,4 @@
+#define R1P_PARALLAX
 #include "common.h"
 
 struct 	v2p
@@ -20,7 +21,16 @@ struct 	v2p
 // Pixel
 half4 	_main	( v2p I )
 {
+#ifdef R1P
+	// Параллакс: дальше все текстуры читаются по сдвинутым координатам.
+	float2	shift	= r1p_parallax_shift(I.tc0, I.pos_w.xyz, I.norm_w.xyz, I.tan_w);
+	I.tc0	+= shift;
+#endif
+#ifdef R1P
+	half4	t_base 	= r1p_tex(s_base, I.tc0, float2(1.0));
+#else
 	half4	t_base 	= tex2D		(s_base,I.tc0);
+#endif
 	half4	t_lmap 	= tex2D		(s_lmap,I.tc1);
 	half4	t_env 	= texCUBE	(s_env,	I.tc3);
 

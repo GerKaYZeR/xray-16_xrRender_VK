@@ -70,6 +70,15 @@ inline shared_str r1p_bump_texture(const shared_str& base)
         bump = "ed" DELIMITER "ed_dummy_bump";
     return bump;
 }
+
+// Карта высот того же рельефа (альфа *_bump#); при выключенном параллаксе не грузится -- пустое имя.
+inline shared_str r1p_height_texture(const shared_str& base)
+{
+    if (!ps_r1p || !ps_r1p_parallax)
+        return shared_str();
+    string_path name;
+    return strconcat(sizeof(name), name, r1p_bump_texture(base).c_str(), "#");
+}
 } // namespace xray::render::RENDER_NAMESPACE
 
 #define TEX_POINT_ATT "internal" DELIMITER "internal_light_attpoint"

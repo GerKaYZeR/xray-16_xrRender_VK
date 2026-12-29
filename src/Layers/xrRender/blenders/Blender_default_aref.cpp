@@ -178,7 +178,11 @@ void CBlender_default_aref::CompileProgrammable(CBlender_Compile& C) const
                 C.SampledImage("s_detail", "s_detail", C.detail_texture);
             }
             if (ps_r1p)
+            {
                 C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
+                if (ps_r1p_parallax)
+                    C.SampledImage("s_bumpX", "s_bumpX", r1p_height_texture(C.L_textures[0]));
+            }
         }
         C.PassEnd();
         break;
@@ -198,7 +202,11 @@ void CBlender_default_aref::CompileProgrammable(CBlender_Compile& C) const
             C.SampledImage("s_lmap", "s_lmap", C.L_textures[1]);
             C.SampledImage("smp_rtlinear", "s_hemi", C.L_textures[2]);
             if (ps_r1p)
+            {
                 C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
+                if (ps_r1p_parallax)
+                    C.SampledImage("s_bumpX", "s_bumpX", r1p_height_texture(C.L_textures[0]));
+            }
         }
         C.PassEnd();
         break;
@@ -221,7 +229,11 @@ void CBlender_default_aref::CompileProgrammable(CBlender_Compile& C) const
             C.SampledImage("smp_rtlinear", "s_lmap", TEX_POINT_ATT);
             C.SampledImage("smp_rtlinear", "s_att", TEX_POINT_ATT);
             if (ps_r1p)
+            {
                 C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
+                if (ps_r1p_parallax)
+                    C.SampledImage("s_bumpX", "s_bumpX", r1p_height_texture(C.L_textures[0]));
+            }
         }
         C.PassEnd();
         break;
@@ -247,7 +259,11 @@ void CBlender_default_aref::CompileProgrammable(CBlender_Compile& C) const
             }
             C.SampledImage("smp_rtlinear", "s_att", TEX_SPOT_ATT);
             if (ps_r1p)
+            {
                 C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
+                if (ps_r1p_parallax)
+                    C.SampledImage("s_bumpX", "s_bumpX", r1p_height_texture(C.L_textures[0]));
+            }
         }
         C.PassEnd();
         break;

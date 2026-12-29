@@ -42,7 +42,7 @@ _out _main (_in v)
 #ifdef R1P
 	o.pos_w		= float4(P.xyz, 1.0);	// мировая позиция
 #ifndef DL_WMARK
-	o.norm_w	= float4(N, v.N.w);		// мировая нормаль; w -- видимость неба (для влажности)
+	o.norm_w	= float4(N, 1.0 + v.N.w);	// мировая нормаль; w -- 1 + видимость неба (0 -- не уровень)
 #else
 	o.norm_w	= float4(N, 0.0);
 #endif

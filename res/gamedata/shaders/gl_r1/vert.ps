@@ -1,3 +1,4 @@
+#define R1P_PARALLAX
 #include "common.h"
 
 struct 	v2p
@@ -19,7 +20,7 @@ struct 	v2p
 	half4	pos_w;	// TEXCOORD3	// мировая позиция (xyz, w=1)
 #endif
 	half3	sun;	// TEXCOORD5	// солнечная часть c0
-	half	sky;	// TEXCOORD5.w	// видимость неба; 0 (сухо) -- деревья и декали
+	half	sky;	// TEXCOORD5.w	// 1 + видимость неба; 0 -- деревья и декали
 	half4	tan_w;	// TEXCOORD6	// касательная (xyz) + знак TBN (w)
 #endif
 };
@@ -28,7 +29,19 @@ struct 	v2p
 // Pixel
 half4 _main(v2p I)
 {
+#ifdef R1P
+	// Параллакс уровня; у деревьев и декалей признак меньше 1. Производные -- до ветвления.
+	float2	shift	= r1p_parallax_shift(I.tc0, I.pos_w.xyz, I.norm_w.xyz, I.tan_w) * step(0.5, I.sky);
+	I.tc0	+= shift;
+#ifdef T_DETAILS
+	I.tcd	+= shift * dt_params.xy;
+#endif
+#endif
+#ifdef R1P
+	half4 t_base 	= r1p_tex(s_base, I.tc0, float2(1.0));
+#else
 	half4 t_base 	= tex2D(s_base,I.tc0);
+#endif
 	half3 light	= I.c0.xyz;
 #ifdef R1P
 	// Пер-пиксельная нормаль из карты bump (через TBN); вершинное освещение
@@ -38,7 +51,7 @@ half4 _main(v2p I)
 		bump_n	= half3(0.0, 0.0, 1.0);	// декали (wmark*.vs): s_bump у них не привязан
 	half3	N	= r1p_world_normal(I.norm_w.xyz, I.tan_w, bump_n);
 	half	relief	= r1p_bump_relief(N, I.norm_w.xyz);
-	half2	wet	= r1p_wetness_at(I.sky, I.norm_w.xyz, I.pos_w.xyz);
+	half2	wet	= r1p_wetness_at(I.sky - 1.0, I.norm_w.xyz, I.pos_w.xyz);
 	N	= r1p_wet_normal(N, I.norm_w.xyz, wet, I.pos_w.xyz);
 	relief	= mix(relief, 1.0, wet.y);
 	half	sh	= r1p_sun_shadow(I.pos_w.xyz, I.norm_w.xyz);	// тень солнца
@@ -58,7 +71,11 @@ half4 _main(v2p I)
 #endif
 
 #ifdef T_DETAILS
+#ifdef R1P
+	half3 t_dt 		= r1p_tex(s_detail, I.tcd, dt_params.xy).xyz;
+#else
 	half3 t_dt 		= tex2D(s_detail,I.tcd).xyz;
+#endif
 	half3 detail	= t_dt*I.c0.w + I.c1.w;
 		  final    *= detail*2.0;
 #endif

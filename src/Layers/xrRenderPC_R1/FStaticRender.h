@@ -39,6 +39,10 @@ class cl_r1p_lshadow_depth final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override;
 };
+class cl_r1p_parallax final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
 class cl_r1p_wet final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override;
@@ -142,6 +146,7 @@ public:
 
     float r1p_wetness{ -1.f }; // влажность открытых поверхностей 0..1; -1 -- уровень только загружен
     cl_r1p_wet r1p_wet_binder;
+    cl_r1p_parallax r1p_parallax_binder;
     cl_r1p_wet_sky r1p_wet_sky_binder;
 
     IRender_Sector::sector_id_t largest_sector_id{ IRender_Sector::INVALID_SECTOR_ID }; // «улица»: с неё идёт обход солнца

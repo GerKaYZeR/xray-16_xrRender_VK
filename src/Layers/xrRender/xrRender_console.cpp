@@ -326,6 +326,7 @@ float ps_r1p_sun_dist = 40.f; // половина стороны карты те
 int ps_r1p_sun_period = 1; // карта теней перерисовывается раз в столько кадров
 int ps_r1p_torch_shadow = 1; // «Улучшенный R1»: тени от фонаря игрока
 int ps_r1p_lamp_shadows = 3; // «Улучшенный R1»: сколько ближайших ламп дают тени
+int ps_r1p_parallax = 1; // «Улучшенный R1»: объём рельефа вблизи; 2 -- с перекрытием (дороже); из 0 -- после загрузки уровня
 int ps_r1p_wet = 1; // «Улучшенный R1»: поверхности мокнут под дождём; 2 -- мокро всегда (настройка вида)
 int ps_vk_sky_skip = 1; // combine_1 только по пикселям с геометрией (трафарет), небо не считается
 int ps_r2_extra_passes = 0;  // Android: сколько пустых проходов добавить к кадру
@@ -1008,6 +1009,7 @@ void xrRender_initconsole()
     CMD4(CCC_Integer, "r1p_sun_period", &ps_r1p_sun_period, 1, 4);
     CMD4(CCC_Integer, "r1p_torch_shadow", &ps_r1p_torch_shadow, 0, 1);
     CMD4(CCC_Integer, "r1p_lamp_shadows", &ps_r1p_lamp_shadows, 0, 3);
+    CMD4(CCC_Integer, "r1p_parallax", &ps_r1p_parallax, 0, 2);
     CMD4(CCC_Integer, "r1p_wet", &ps_r1p_wet, 0, 2);
     CMD4(CCC_Integer, "r1_shadows", &ps_r1_shadows, 0, 1);
     CMD4(CCC_DebugInteger, "r1_distort_rg", &ps_r1_distort_rg, 0, 1); // со следующего vid_restart

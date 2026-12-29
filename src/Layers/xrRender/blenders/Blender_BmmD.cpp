@@ -148,6 +148,8 @@ void CBlender_BmmD::CompileProgrammable(CBlender_Compile& C) const
         if (!r1p_terrain)
         {
             C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
+            if (ps_r1p_parallax)
+                C.r_Sampler("s_bumpX", r1p_height_texture(C.L_textures[0]));
             return;
         }
         C.r_Sampler("s_mask", mask);
