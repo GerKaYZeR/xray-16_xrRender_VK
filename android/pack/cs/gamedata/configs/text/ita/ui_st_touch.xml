@@ -25,6 +25,18 @@
 	<string id="ui_mm_render_scale">
 		<text>Risoluzione di rendering</text>
 	</string>
+	<string id="ui_mm_upscale">
+		<text>Upscaling</text>
+	</string>
+	<string id="ui_upscale_linear">
+		<text>Standard</text>
+	</string>
+	<string id="ui_upscale_sgsr">
+		<text>Snapdragon GSR 1</text>
+	</string>
+	<string id="ui_upscale_fsr">
+		<text>AMD FSR 1</text>
+	</string>
 	<string id="ui_mm_fps_cap">
 		<text>Limite FPS</text>
 	</string>

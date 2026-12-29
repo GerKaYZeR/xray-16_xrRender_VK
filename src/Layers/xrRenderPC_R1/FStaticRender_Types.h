@@ -10,6 +10,7 @@ namespace xray::render::RENDER_NAMESPACE
 #define r1_RT_generic "$user$rendertarget"
 
 #define rt_RT_color_map "$user$rendertarget_color_map"
+#define r1_RT_upscale "$user$upscale"
 #define rt_RT_distort "$user$distort"
 
 #define r1_RT_depth "$user$depth" // surface

@@ -1,0 +1,17 @@
+#include "common.h"
+#include "upscale.h"
+
+// FSR 1, первый проход: растяжка (upscale.h).
+uniform highp vec4 	c_brightness;	// rgb -- добавка цвета; w=1 -- промежуточный проход, цвет кадра не трогать
+
+layout(location = COLOR0)	in float4	p_postpr_Color;
+layout(location = TEXCOORD0)	in float2	p_postpr_Tex0;
+out vec4 SV_Target;
+void main()
+{
+	highp vec2 uv = p_postpr_Tex0;
+	vec3 image = ups_easu(uv);
+	if (c_brightness.w < 0.5)
+		image = (image * p_postpr_Color.rgb + c_brightness.rgb) * 2.0;
+	SV_Target = vec4(image, 1.0);
+}

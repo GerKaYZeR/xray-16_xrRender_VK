@@ -31,6 +31,18 @@
 	<string id="ui_mm_render_scale">
 		<text>Разрешение рендеринга</text>
 	</string>
+	<string id="ui_mm_upscale">
+		<text>Масштабирование</text>
+	</string>
+	<string id="ui_upscale_linear">
+		<text>Обычное</text>
+	</string>
+	<string id="ui_upscale_sgsr">
+		<text>Snapdragon GSR 1</text>
+	</string>
+	<string id="ui_upscale_fsr">
+		<text>AMD FSR 1</text>
+	</string>
 	<string id="ui_mm_fps_cap">
 		<text>Ограничение FPS</text>
 	</string>

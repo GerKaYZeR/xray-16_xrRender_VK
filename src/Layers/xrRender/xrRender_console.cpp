@@ -328,6 +328,8 @@ int ps_r1p_torch_shadow = 1; // «Улучшенный R1»: тени от фо�
 u32 ps_r1p_lamp_shadows = 3; // «Улучшенный R1»: сколько ближайших ламп дают тени
 const xr_token qr1p_lamp_shadows_token[] = {{"st_opt_off", 0}, {"1", 1}, {"2", 2}, {"3", 3}, {nullptr, 0}};
 u32 ps_r1p_parallax = 1; // «Улучшенный R1»: объём рельефа вблизи; 2 -- с перекрытием (дороже); из 0 -- после загрузки уровня
+u32 ps_r_upscale = 1; // чем растягивать мир при «Разрешении рендеринга» меньше 100 % (upscale.h); действует сразу
+const xr_token qr_upscale_token[] = {{"ui_upscale_linear", 0}, {"ui_upscale_sgsr", 1}, {"ui_upscale_fsr", 2}, {nullptr, 0}};
 const xr_token qr1p_parallax_token[] = {{"st_opt_off", 0}, {"st_opt_medium", 1}, {"st_opt_high", 2}, {nullptr, 0}};
 int ps_r1p_wet = 1; // «Улучшенный R1»: поверхности мокнут под дождём; 2 -- мокро всегда (настройка вида)
 int ps_vk_sky_skip = 1; // combine_1 только по пикселям с геометрией (трафарет), небо не считается
@@ -1141,6 +1143,7 @@ void xrRender_initconsole()
     CMD4(CCC_Integer, "r2_phase_profile", &ps_r2_phase_profile, 0, 3);
     CMD4(CCC_Integer, "r2_sun_cascade_period", &ps_r2_sun_cascade_period, 1, 4);
     CMD4(CCC_Integer, "r2_sun_cascade_window", &ps_r2_sun_cascade_window, 1, 4);
+    CMD3(CCC_Token, "r__upscale", &ps_r_upscale, qr_upscale_token);
     CMD4(CCC_Float, "r__render_scale", &ps_r__render_scale, 0.4f, 1.0f);
     CMD4(CCC_Integer, "r2_extra_passes", &ps_r2_extra_passes, 0, 400);
     CMD4(CCC_Integer, "r2_extra_progs", &ps_r2_extra_progs, 0, 2000);

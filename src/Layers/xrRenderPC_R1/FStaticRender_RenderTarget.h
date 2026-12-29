@@ -31,6 +31,7 @@ private:
 
     ref_rt rt_color_map;
     ref_rt rt_distort;
+    ref_rt rt_upscale; // мир, уже растянутый на экран (см. phase_upscale)
 
     // FFP postprocessing
     ref_shader s_set;
@@ -47,6 +48,10 @@ private:
     ref_shader s_postprocess_DF{}; // искажения без шума, серости и двоения
 #endif
     ref_geom g_postprocess[2]{};
+    // «Разрешение рендеринга» меньше 100 %: растяжка с сохранением чёткости (r__upscale, shaders/gl_r1/upscale.h)
+    ref_shader s_upscale[2][2]{}; // [SGSR 1, FSR 1][с искажениями воздуха]
+    ref_shader s_upscale_rcas{}; // второй проход FSR 1
+    ref_shader s_postprocess_up[2]{}; // обычная постобработка поверх растянутого кадра; 1 -- с цветовой таблицей
 
     float im_noise_time;
     u32 im_noise_shift_w{};
@@ -141,6 +146,7 @@ public:
     u32 region_width() const { return menu_frame ? Device.dwWidth : rtWidth; }
     u32 region_height() const { return menu_frame ? Device.dwHeight : rtHeight; }
 #else
+    bool scaled_world() const { return false; }
     u32 region_width() const { return rtWidth; }
     u32 region_height() const { return rtHeight; }
 #endif
@@ -148,6 +154,9 @@ public:
 
     void phase_distortion();
     void phase_combine(bool bDistort, bool bCMap);
+    bool phase_upscale(bool bDistort, bool bPlain, u32 p_color);
+    void upscale_quad(ref_shader& shader, u32 color, float u0, float v0, float u1, float v1, const Fvector4& src,
+        const Fvector4& brightness);
 
 private:
     void phase_combine_fpp(u32 p_color, u32 p_gray, u32 p_alpha,

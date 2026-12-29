@@ -12,6 +12,7 @@ target_sources(xrRender_VK PRIVATE
     ../xrRenderPC_GL/gl_rendertarget_build_textures.cpp
     ../xrRenderPC_GL/gl_rendertarget.h
     ../xrRenderPC_GL/gl_rendertarget_phase_combine.cpp
+    ../xrRenderPC_GL/gl_rendertarget_phase_upscale.cpp
     ../xrRenderPC_GL/gl_rendertarget_phase_flip.cpp
     ../xrRenderPC_GL/gl_rendertarget_u_set_rt.cpp
     ../xrRenderPC_GL/r2_R_sun.cpp

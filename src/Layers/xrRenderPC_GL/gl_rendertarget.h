@@ -22,6 +22,7 @@ class CRenderTarget
     ref_rt rt_Scene_Depth;
     // Сцена в размере сцены, до растяжки на экран.
     ref_rt rt_Scene_LDR;
+    ref_rt rt_upscale; // сцена, растянутая на экран (phase_upscale); создаётся, когда понадобится
     // Глубину сцены чистит первый проход G-буфера, а не отдельный.
     bool scene_clear_pending{};
 
@@ -183,6 +184,10 @@ private:
 
 public:
     ref_shader s_postprocess;
+    ref_shader s_postprocess_up; // то же поверх растянутой сцены
+    ref_shader s_upscale_sgsr[2]; // источник: rt_Scene_LDR, rt_Color
+    ref_shader s_upscale_easu; // FSR 1: растяжка, затем резкость
+    ref_shader s_upscale_rcas;
     ref_shader s_postprocess_msaa; // if MSAA is disabled, just an alias of s_bloom
     ref_geom g_postprocess;
     ref_shader s_menu;
@@ -321,6 +326,8 @@ public:
     void phase_combine();
     void phase_combine_volumetric();
     void phase_pp();
+    bool phase_upscale(bool post_process);
+    void upscale_quad(ref_shader& shader, float u0, float v0, float u1, float v1, const Fvector4& src);
 #if 0 // kept for historical reasons
     void phase_flip();
 #endif

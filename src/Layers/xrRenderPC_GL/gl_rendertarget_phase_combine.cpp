@@ -520,6 +520,8 @@ void CRenderTarget::phase_combine()
     {
         PIX_EVENT(scene_upscale);
         PHASE_COST("  растяжка на экран");
+        if (!phase_upscale(false))
+        {
         u_setrt(RCache, Device.dwWidth, Device.dwHeight, get_base_rt(), 0, 0, get_base_zb());
         // Копией буфера в буфер, без шейдера и без квада.
         //
@@ -551,6 +553,7 @@ void CRenderTarget::phase_combine()
 #if !defined(USE_VK)
         CHK_GL(glBindFramebuffer(GL_FRAMEBUFFER, RCache.get_FB()));
 #endif
+        }
     }
 
     //	PP-if required
@@ -558,7 +561,12 @@ void CRenderTarget::phase_combine()
     {
         PIX_EVENT(phase_pp);
         PHASE_COST("  постобработка");
+        const bool upscaled = scene_scaled && phase_upscale(true);
+        if (upscaled)
+            std::swap(s_postprocess_msaa, s_postprocess_up);
         phase_pp();
+        if (upscaled)
+            std::swap(s_postprocess_msaa, s_postprocess_up);
     }
 
     //	Re-adapt luminance

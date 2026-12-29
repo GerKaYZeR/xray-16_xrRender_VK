@@ -5,6 +5,7 @@ target_sources(xrRender_GL PRIVATE
     gl_rendertarget_build_textures.cpp
     gl_rendertarget.h
     gl_rendertarget_phase_combine.cpp
+    gl_rendertarget_phase_upscale.cpp
     gl_rendertarget_phase_flip.cpp
     gl_rendertarget_u_set_rt.cpp
     r2_R_sun.cpp

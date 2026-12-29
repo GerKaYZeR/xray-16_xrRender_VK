@@ -146,6 +146,22 @@ CRenderTarget::CRenderTarget()
             s_postprocess_DF.create("postprocess_df");
 #endif
 
+        if (rtWidth < Device.dwWidth || rtHeight < Device.dwHeight)
+        {
+            rt_upscale.create(r1_RT_upscale, Device.dwWidth, Device.dwHeight, HW.Caps.fTarget);
+            s_upscale[0][0].create("upscale_sgsr");
+            s_upscale[1][0].create("upscale_easu");
+            if (RImplementation.o.distortion)
+            {
+                s_upscale[0][1].create("upscale_sgsr_d");
+                s_upscale[1][1].create("upscale_easu_d");
+            }
+            s_upscale_rcas.create("upscale_rcas");
+            s_postprocess_up[0].create("postprocess_up");
+            if (RImplementation.o.color_mapping)
+                s_postprocess_up[1].create("postprocess_cm_up");
+        }
+
         if (RImplementation.o.color_mapping)
         {
             s_postprocess[1].create("postprocess_cm");
@@ -373,8 +389,90 @@ void CRenderTarget::End()
     phase_combine(bDistort, bCMap);
 }
 
+void CRenderTarget::upscale_quad(ref_shader& shader, u32 color, float u0, float v0, float u1, float v1,
+    const Fvector4& src, const Fvector4& brightness)
+{
+    // Порядок вершин и строки снизу вверх -- как у fill_quad в phase_combine.
+    const float w = float(Device.dwWidth), h = float(Device.dwHeight);
+    u32 offset;
+    TL_2c3uv* pv = (TL_2c3uv*)RImplementation.Vertex.Lock(4, g_postprocess[0].stride(), offset);
+    pv[0].set(0, 0, color, color, u0, v0, u0, v0, 0, 0);
+    pv[1].set(0, h, color, color, u0, v1, u0, v1, 0, 0);
+    pv[2].set(w, 0, color, color, u1, v0, u1, v0, 0, 0);
+    pv[3].set(w, h, color, color, u1, v1, u1, v1, 0, 0);
+    RImplementation.Vertex.Unlock(4, g_postprocess[0].stride());
+
+    static shared_str s_src = "upscale_src", s_brightness = "c_brightness";
+    RCache.set_Shader(shader);
+    RCache.set_c(s_src, src);
+    RCache.set_c(s_brightness, brightness);
+    RCache.set_Geometry(g_postprocess[0]);
+    RCache.Render(D3DPT_TRIANGLELIST, offset, 0, 4, 0, 2);
+}
+
+// Мир меньше экрана -- на экран с сохранением чёткости. bPlain: кроме цвета, постобработке делать нечего, и последний
+// проход растяжки сразу рисует на экран (true -- кадр готов). Иначе кадр ложится в rt_upscale, а поверх -- обычная
+// постобработка (шум, серость, двоение, цветовая таблица).
+bool CRenderTarget::phase_upscale(bool bDistort, bool bPlain, u32 p_color)
+{
+    // Поверх пойдёт постобработка -- SGSR 1: растяжка FSR 1 без её второго прохода (резкости) мягче.
+    const bool fsr = ps_r_upscale == 2 && bPlain;
+    const float tw = float(Device.dwWidth), th = float(Device.dwHeight); // цель мира -- в размер экрана
+    const float kx = float(region_width()) / tw, ky = float(region_height()) / th;
+    ref_shader& first = s_upscale[fsr][bDistort];
+    const Fvector4 color{ param_color_add.x, param_color_add.y, param_color_add.z, 0.f };
+    const Fvector4 keep{ 0.f, 0.f, 0.f, 1.f };
+
+    const auto to_screen = [&]
+    {
+#if defined(USE_VK)
+        vk_backend_final_pass(); // последний проход и интерфейс -- прямо в экран
+#endif
+        RCache.set_RT(get_base_rt());
+        RCache.set_ZB(get_base_zb());
+    };
+
+    // Квад сдвинут на полпикселя (r1_tl_2c3uv.vs): в центре пикселя i выборка -- в (i + 0.5) * k точек источника.
+    const auto stretch = [&](const Fvector4& brightness)
+    {
+        upscale_quad(first, p_color, .5f * kx / tw, .5f * ky / th, (tw + .5f) * kx / tw, (th + .5f) * ky / th,
+            { 1.f / tw, 1.f / th, kx, ky }, brightness);
+    };
+
+    if (bPlain && !fsr)
+    {
+        to_screen();
+        stretch(color);
+        return true;
+    }
+
+    RCache.set_RT(rt_upscale->pRT);
+    stretch(keep);
+    if (!bPlain)
+        return false;
+
+    to_screen();
+    upscale_quad(s_upscale_rcas, p_color, .5f / tw, .5f / th, (tw + .5f) / tw, (th + .5f) / th,
+        { 1.f / tw, 1.f / th, 1.f, 1.f }, color);
+    return true;
+}
+
 void CRenderTarget::phase_combine(bool bDistort, bool bCMap)
 {
+    // Шум, серость и двоение выключены: обычный кадр.
+    const bool bPlain = param_noise <= 0.001f && param_gray <= 0.001f &&
+        param_duality_h <= 0.001f && param_duality_v <= 0.001f;
+
+    bool bUpscaled = false;
+    if (ps_r_upscale && scaled_world() && rt_upscale && !RImplementation.o.ffp &&
+        s_upscale[ps_r_upscale == 2][bDistort] && s_upscale_rcas && s_postprocess_up[bCMap])
+    {
+        if (phase_upscale(bDistort, bPlain && !bCMap && param_blur <= 0.001f, subst_alpha(param_color_base, 255)))
+            return;
+        bUpscaled = true;
+        bDistort = false; // уже учтены растяжкой
+    }
+
 #if defined(USE_VK)
     vk_backend_final_pass(); // постобработка и интерфейс -- прямо в экран
 #endif
@@ -390,7 +488,9 @@ void CRenderTarget::phase_combine(bool bDistort, bool bCMap)
     Fvector p_brightness = param_color_add;
 
     Fvector2 n0, n1, r0, r1, l0, l1;
+    tc_full_region = bUpscaled;
     calc_tc_duality_ss(r0, r1, l0, l1);
+    tc_full_region = false;
     calc_tc_noise(n0, n1);
 
     if (RImplementation.o.ffp)
@@ -442,7 +542,7 @@ void CRenderTarget::phase_combine(bool bDistort, bool bCMap)
         RCache.set_RT(rt_color_map->pRT);
 
         //  Prepare colormapped buffer
-        RCache.set_Element(bDistort ? s_postprocess_D[1]->E[4] : s_postprocess[1]->E[4]);
+        RCache.set_Element(bUpscaled ? s_postprocess_up[1]->E[4] : bDistort ? s_postprocess_D[1]->E[4] : s_postprocess[1]->E[4]);
         RCache.set_Geometry(g_postprocess[0]);
         RCache.set_c(s_colormap, param_color_map_influence, param_color_map_interpolate, 0.0f, 0.0f);
         RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
@@ -471,13 +571,11 @@ void CRenderTarget::phase_combine(bool bDistort, bool bCMap)
 #if defined(USE_VK)
     // Шум, серость и двоение выключены (обычный кадр с водой или огнём):
     // тот же результат за две выборки вместо пяти.
-    const bool bPlain = param_noise <= 0.001f && param_gray <= 0.001f &&
-        param_duality_h <= 0.001f && param_duality_v <= 0.001f;
     if (bDistort && !bCMap && bPlain && s_postprocess_DF)
         RCache.set_Shader(s_postprocess_DF);
     else
 #endif
-    RCache.set_Shader(bDistort ? s_postprocess_D[bCMap] : s_postprocess[bCMap]);
+    RCache.set_Shader(bUpscaled ? s_postprocess_up[bCMap] : bDistort ? s_postprocess_D[bCMap] : s_postprocess[bCMap]);
 
     // RCache.set_Shader    (bDistort ? s_postprocess_D : s_postprocess);
 
