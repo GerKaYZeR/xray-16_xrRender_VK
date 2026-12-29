@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<w>
+    <video_r1p>
+        <templ_item width="430" height="30"/>
+        <cap_sun_shadow x="20" y="3" width="135" height="24">
+            <text r="170" g="170" b="170" font="letterica16" align="r" vert_align="c">ui_mm_r1p_sun_shadow</text>
+        </cap_sun_shadow>
+        <check_sun_shadow x="167" y="0" width="44" height="29">
+            <texture>ui_inGame2_checkbox</texture>
+            <options_item entry="r1p_sun_shadow" group="mm_opt_video_adv"/>
+        </check_sun_shadow>
+        <cap_sun_dist x="20" y="3" width="135" height="24">
+            <text r="170" g="170" b="170" font="letterica16" align="r" vert_align="c">ui_mm_r1p_sun_dist</text>
+        </cap_sun_dist>
+        <track_sun_dist x="180" y="6" width="235" height="16" step="5">
+            <options_item entry="r1p_sun_dist" group="mm_opt_video_adv"/>
+        </track_sun_dist>
+        <cap_torch_shadow x="20" y="3" width="135" height="24">
+            <text r="170" g="170" b="170" font="letterica16" align="r" vert_align="c">ui_mm_r1p_torch_shadow</text>
+        </cap_torch_shadow>
+        <check_torch_shadow x="167" y="0" width="44" height="29">
+            <texture>ui_inGame2_checkbox</texture>
+            <options_item entry="r1p_torch_shadow" group="mm_opt_video_adv"/>
+        </check_torch_shadow>
+        <cap_lamp_shadows x="20" y="3" width="135" height="24">
+            <text r="170" g="170" b="170" font="letterica16" align="r" vert_align="c">ui_mm_r1p_lamp_shadows</text>
+        </cap_lamp_shadows>
+        <combo_lamp_shadows x="180" y="0" width="235" height="20" list_length="4">
+            <options_item entry="r1p_lamp_shadows" group="mm_opt_video_adv"/>
+            <list_font r="170" g="170" b="170" font="letterica16"/>
+            <text_color>
+                <e r="170" g="170" b="170"/>
+                <d r="70" g="70" b="70"/>
+            </text_color>
+        </combo_lamp_shadows>
+        <cap_wet x="20" y="3" width="135" height="24">
+            <text r="170" g="170" b="170" font="letterica16" align="r" vert_align="c">ui_mm_r1p_wet</text>
+        </cap_wet>
+        <check_wet x="167" y="0" width="44" height="29">
+            <texture>ui_inGame2_checkbox</texture>
+            <options_item entry="r1p_wet" group="mm_opt_video_adv"/>
+        </check_wet>
+        <cap_parallax x="20" y="3" width="135" height="24">
+            <text r="170" g="170" b="170" font="letterica16" align="r" vert_align="c">ui_mm_r1p_parallax</text>
+        </cap_parallax>
+        <combo_parallax x="180" y="0" width="235" height="20" list_length="3">
+            <options_item entry="r1p_parallax" group="mm_opt_video_adv" depend="restart"/>
+            <list_font r="170" g="170" b="170" font="letterica16"/>
+            <text_color>
+                <e r="170" g="170" b="170"/>
+                <d r="70" g="70" b="70"/>
+            </text_color>
+        </combo_parallax>
+    </video_r1p>
+</w>

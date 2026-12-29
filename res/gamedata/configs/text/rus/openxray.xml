@@ -132,4 +132,22 @@
 	<string id="ukr">
 		<text>Украинский (Ukrainian)</text>
 	</string>
+	<string id="ui_mm_r1p_sun_shadow">
+		<text>Тени от солнца</text>
+	</string>
+	<string id="ui_mm_r1p_sun_dist">
+		<text>Дальность теней солнца</text>
+	</string>
+	<string id="ui_mm_r1p_torch_shadow">
+		<text>Тени от фонаря</text>
+	</string>
+	<string id="ui_mm_r1p_lamp_shadows">
+		<text>Тени от ламп</text>
+	</string>
+	<string id="ui_mm_r1p_wet">
+		<text>Мокрые поверхности</text>
+	</string>
+	<string id="ui_mm_r1p_parallax">
+		<text>Объёмный рельеф</text>
+	</string>
 </string_table>

@@ -6,6 +6,10 @@ r2.5	= 3
 r3		= 4
 r4		= 5
 rgl		= 6
+-- Статическое освещение на Vulkan (id <= 0):
+lite	= -2
+lite2	= -3
+r1p		= -4
 Команда називається r2_ssao. Для DX10 і DX11 потрібно додати нову опцію - st_opt_ultra, але лише коли r2_ssao_mode==hdao.
 ]]
 class "opt_video_adv" (CUIWindow)
@@ -19,8 +23,26 @@ function all_modes(render_id)
 	return true
 end
 
+-- r1 и построенные на нём режимы
 function mode_1(render_id)
-	return render_id==0
+	return render_id<=0
+end
+
+-- «Улучшенное статическое освещение» (renderer_vk_r1p)
+function mode_r1p(render_id)
+	return render_id==-4
+end
+
+-- Настройки, которые на Vulkan ничего не меняют: их код есть только в DX11
+local function dx_only(func)
+	return function(render_id)
+		return func(render_id) and string.find(get_console():get_string("renderer") or "", "renderer_vk", 1, true) == nil
+	end
+end
+
+-- Настройки, у которых на телефоне нет смысла
+local function pc_only(render_id)
+	return is_touch_input == nil
 end
 
 function mode_ge_2a(render_id)
@@ -53,6 +75,26 @@ end
 
 function mode_ge_4(render_id)
 	return render_id>=5
+end
+
+-- «Улучшенное статическое освещение»: по строке на каждую его возможность.
+-- Разметка в своём файле: ui_mm_opt.xml моды часто заменяют целиком.
+function opt_video_adv:InitR1P(handler)
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_mm_opt_r1p.xml")
+
+	local function row(name, init, control)
+		local _st = xml:InitStatic("video_r1p:templ_item", nil)
+		xml:InitStatic("video_r1p:cap_" .. name, _st)
+		init(xml, "video_r1p:" .. control .. "_" .. name, _st)
+		table.insert(handler.m_preconditions, {func=mode_r1p, control=_st})
+	end
+	row("sun_shadow", xml.InitCheck, "check")
+	row("sun_dist", xml.InitTrackBar, "track")
+	row("torch_shadow", xml.InitCheck, "check")
+	row("lamp_shadows", xml.InitComboBox, "combo")
+	row("wet", xml.InitCheck, "check")
+	row("parallax", xml.InitComboBox, "combo")
 end
 
 function opt_video_adv:InitControls(x, y, xml, handler)
@@ -90,7 +132,7 @@ function opt_video_adv:InitControls(x, y, xml, handler)
 	_st = xml:InitStatic("video_adv:templ_item", nil)
 	xml:InitStatic("video_adv:cap_ssample", _st)
 	ctl = xml:InitTrackBar("video_adv:track_ssample", _st)
-	table.insert(handler.m_preconditions, {func=mode_less_3, control=_st})
+	table.insert(handler.m_preconditions, {func=function(id) return pc_only(id) and mode_1(id) end, control=_st})
 
 	_st = xml:InitStatic("video_adv:templ_item", nil)
 	xml:InitStatic("video_adv:cap_ssample", _st)
@@ -126,12 +168,12 @@ function opt_video_adv:InitControls(x, y, xml, handler)
 	_st = xml:InitStatic("video_adv:templ_item", nil)
 	xml:InitStatic("video_adv:cap_particles_distance", _st)
 	ctl = xml:InitTrackBar("video_adv:track_particles_distance", _st)
-	table.insert(handler.m_preconditions, {func=all_modes, control=_st})
+	table.insert(handler.m_preconditions, {func=mode_ge_2a, control=_st})
 
 	_st = xml:InitStatic("video_adv:templ_item", nil)
 	xml:InitStatic("video_adv:cap_r2_smap_size", _st)
 	ctl = xml:InitComboBox("video_adv:list_r2_smap_size", _st)
-	table.insert(handler.m_preconditions, {func=all_modes, control=_st})
+	table.insert(handler.m_preconditions, {func=mode_ge_2a, control=_st})
 
 	_st = xml:InitStatic("video_adv:templ_item", nil)
 	xml:InitStatic("video_adv:cap_npc_torch", _st)
@@ -144,11 +186,13 @@ function opt_video_adv:InitControls(x, y, xml, handler)
 	ctl = xml:InitCheck("video_adv:check_r1_detail_textures", _st)
 	table.insert(handler.m_preconditions, {func=mode_1, control=_st})
 
--- r2_detail_bump			=>r2
+	self:InitR1P(handler)
+
+-- r2_detail_bump			>r2
 	_st = xml:InitStatic("video_adv:templ_item", nil)
 	xml:InitStatic("video_adv:cap_r2_detail_bump", _st)
 	ctl = xml:InitCheck("video_adv:check_r2_detail_bump", _st)
-	table.insert(handler.m_preconditions, {func=mode_ge_2, control=_st})
+	table.insert(handler.m_preconditions, {func=mode_ge_25, control=_st})
 
 -- r2_steep_parallax		>r2
 	_st = xml:InitStatic("video_adv:templ_item", nil)
@@ -224,12 +268,12 @@ function opt_video_adv:InitControls(x, y, xml, handler)
 	_st = xml:InitStatic("video_adv:templ_item", nil)
 	xml:InitStatic("video_adv:cap_r3_volumetric_smoke", _st)
 	ctl = xml:InitCheck("video_adv:check_r3_volumetric_smoke", _st)
-	table.insert(handler.m_preconditions, {func=mode_ge_3, control=_st})
+	table.insert(handler.m_preconditions, {func=dx_only(mode_ge_3), control=_st})
 
 	_st = xml:InitStatic("video_adv:templ_item", nil)
 	xml:InitStatic("video_adv:cap_r3_msaa_opt", _st)
 	ctl = xml:InitCheck("video_adv:check_r3_msaa_opt", _st)
-	table.insert(handler.m_preconditions, {func=mode_3, control=_st})
+	table.insert(handler.m_preconditions, {func=dx_only(mode_3), control=_st})
 
 --  XXX: Fix UI size
 --	_st = xml:InitStatic("video_adv:templ_item", nil)
@@ -241,7 +285,7 @@ function opt_video_adv:InitControls(x, y, xml, handler)
 	_st = xml:InitStatic("video_adv:templ_item", nil)
 	xml:InitStatic("video_adv:cap_r4_tessellation", _st)
 	ctl = xml:InitCheck("video_adv:check_r4_tessellation", _st)
-	table.insert(handler.m_preconditions, {func=mode_4, control=_st})
+	table.insert(handler.m_preconditions, {func=dx_only(mode_4), control=_st})
 ---------
 	_st = xml:InitStatic("video_adv:templ_item", nil)
 	xml:InitStatic("video_adv:cap_vsync", _st)
@@ -251,17 +295,17 @@ function opt_video_adv:InitControls(x, y, xml, handler)
 	_st = xml:InitStatic("video_adv:templ_item", nil)
 	xml:InitStatic("video_adv:cap_always_active", _st)
 	xml:InitCheck("video_adv:check_always_active", _st)
-	table.insert(handler.m_preconditions, {func=all_modes, control=_st})
+	table.insert(handler.m_preconditions, {func=pc_only, control=_st})
 
 	_st = xml:InitStatic("video_adv:templ_item", nil)
 	xml:InitStatic("video_adv:cap_fps_limit", _st)
 	xml:InitTrackBar("video_adv:track_fps_limit", _st)
-	table.insert(handler.m_preconditions, {func=all_modes, control=_st})
+	table.insert(handler.m_preconditions, {func=pc_only, control=_st})
 
 	_st = xml:InitStatic("video_adv:templ_item", nil)
 	xml:InitStatic("video_adv:cap_fps_limit_in_menu", _st)
 	xml:InitTrackBar("video_adv:track_fps_limit_in_menu", _st)
-	table.insert(handler.m_preconditions, {func=all_modes, control=_st})
+	table.insert(handler.m_preconditions, {func=pc_only, control=_st})
 
 	btn = xml:Init3tButton("video_adv:btn_to_simply", self)
 	handler:Register(btn, "btn_simply_graphic")

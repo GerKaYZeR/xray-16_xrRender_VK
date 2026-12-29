@@ -284,14 +284,10 @@ function add_video_adv_rows(self, xml, handler, ns)
 	for _, name in ipairs({ "grass", "fog" }) do
 		local st = xml:InitStatic("video_adv:templ_item", nil)
 		m:InitStatic("video_adv_mobile:cap_" .. name, st)
-		local check = m:InitCheck("video_adv_mobile:check_" .. name, st)
-		-- Строка видна всегда; «Тень от травы» без теней солнца -- серая (решение пользователя 24.10).
+		m:InitCheck("video_adv_mobile:check_" .. name, st)
 		local func = function(id) return true end
 		if name == "grass" then
-			func = function(id)
-				check:Enable(id >= 2)
-				return true
-			end
+			func = function(id) return id >= 2 end
 		end
 		table.insert(handler.m_preconditions, { func = func, control = st })
 	end

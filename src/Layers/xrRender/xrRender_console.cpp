@@ -325,8 +325,10 @@ int ps_r1p_sun_shadow = 1; // «Улучшенный R1»: тени от сол�
 float ps_r1p_sun_dist = 40.f; // половина стороны карты теней, м: больше -- дальше тени, но грубее край
 int ps_r1p_sun_period = 1; // карта теней перерисовывается раз в столько кадров
 int ps_r1p_torch_shadow = 1; // «Улучшенный R1»: тени от фонаря игрока
-int ps_r1p_lamp_shadows = 3; // «Улучшенный R1»: сколько ближайших ламп дают тени
-int ps_r1p_parallax = 1; // «Улучшенный R1»: объём рельефа вблизи; 2 -- с перекрытием (дороже); из 0 -- после загрузки уровня
+u32 ps_r1p_lamp_shadows = 3; // «Улучшенный R1»: сколько ближайших ламп дают тени
+const xr_token qr1p_lamp_shadows_token[] = {{"st_opt_off", 0}, {"1", 1}, {"2", 2}, {"3", 3}, {nullptr, 0}};
+u32 ps_r1p_parallax = 1; // «Улучшенный R1»: объём рельефа вблизи; 2 -- с перекрытием (дороже); из 0 -- после загрузки уровня
+const xr_token qr1p_parallax_token[] = {{"st_opt_off", 0}, {"st_opt_medium", 1}, {"st_opt_high", 2}, {nullptr, 0}};
 int ps_r1p_wet = 1; // «Улучшенный R1»: поверхности мокнут под дождём; 2 -- мокро всегда (настройка вида)
 int ps_vk_sky_skip = 1; // combine_1 только по пикселям с геометрией (трафарет), небо не считается
 int ps_r2_extra_passes = 0;  // Android: сколько пустых проходов добавить к кадру
@@ -1004,12 +1006,32 @@ void xrRender_initconsole()
     CMD4(CCC_DebugInteger, "vk_sun_combine", &ps_vk_sun_combine, 0, 1);
     CMD4(CCC_DebugInteger, "vk_sky_skip", &ps_vk_sky_skip, 0, 1);
     CMD4(CCC_DebugInteger, "r1_zfill", &ps_r1_zfill, 0, 1);
+    // Список для меню опций; в консоли и в прежних user.ltx годится и число.
+    class CCC_TokenOrNumber final : public CCC_Token
+    {
+    public:
+        CCC_TokenOrNumber(pcstr name, u32* value, const xr_token* tokens) : CCC_Token(name, value, tokens) {}
+        void Execute(pcstr args) override
+        {
+            for (const xr_token* tok = GetToken(); tok->name; ++tok)
+            {
+                string16 number;
+                xr_sprintf(number, "%d", tok->id);
+                if (!xr_strcmp(number, args))
+                {
+                    *value = u32(tok->id);
+                    return;
+                }
+            }
+            CCC_Token::Execute(args);
+        }
+    };
     CMD4(CCC_Integer, "r1p_sun_shadow", &ps_r1p_sun_shadow, 0, 1);
     CMD4(CCC_Float, "r1p_sun_dist", &ps_r1p_sun_dist, 15.f, 120.f);
     CMD4(CCC_Integer, "r1p_sun_period", &ps_r1p_sun_period, 1, 4);
     CMD4(CCC_Integer, "r1p_torch_shadow", &ps_r1p_torch_shadow, 0, 1);
-    CMD4(CCC_Integer, "r1p_lamp_shadows", &ps_r1p_lamp_shadows, 0, 3);
-    CMD4(CCC_Integer, "r1p_parallax", &ps_r1p_parallax, 0, 2);
+    CMD3(CCC_TokenOrNumber, "r1p_lamp_shadows", &ps_r1p_lamp_shadows, qr1p_lamp_shadows_token);
+    CMD3(CCC_TokenOrNumber, "r1p_parallax", &ps_r1p_parallax, qr1p_parallax_token);
     CMD4(CCC_Integer, "r1p_wet", &ps_r1p_wet, 0, 2);
     CMD4(CCC_Integer, "r1_shadows", &ps_r1_shadows, 0, 1);
     CMD4(CCC_DebugInteger, "r1_distort_rg", &ps_r1_distort_rg, 0, 1); // со следующего vid_restart

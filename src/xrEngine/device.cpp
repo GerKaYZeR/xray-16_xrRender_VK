@@ -674,7 +674,13 @@ void CRenderDevice::ProcessFrame()
     const u64 frameEndTime = TimerGlobal.GetElapsed_ms();
     const u64 frameTime = frameEndTime - frameStartTime;
 
+#if defined(XR_PLATFORM_ANDROID)
+    // Здесь предел один -- «Ограничение FPS» (rs_fps_cap, ниже): старый rs_fps_limit убран из меню и не действует,
+    // иначе значение, оставшееся в user.ltx, ограничивало бы кадры без видимой причины.
+    u32 updateDelta = 0;
+#else
     u32 updateDelta = 1000 / ps_fps_limit;
+#endif
 
     if (GEnv.isDedicatedServer)
         updateDelta = 1000 / g_svDedicateServerUpdateReate;

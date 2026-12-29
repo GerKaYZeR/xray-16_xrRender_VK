@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<w>
+    <video_r1p>
+        <templ_item width="375" height="25"/>
+        <cap_sun_shadow x="17" y="0" width="119" height="21">
+            <text font="letterica16" color="ui_6">ui_mm_r1p_sun_shadow</text>
+        </cap_sun_shadow>
+        <check_sun_shadow x="162" y="0" width="27" height="21" stretch="1">
+            <options_item entry="r1p_sun_shadow" group="mm_opt_video_adv"/>
+        </check_sun_shadow>
+        <cap_sun_dist x="17" y="0" width="119" height="21">
+            <text font="letterica16" color="ui_6">ui_mm_r1p_sun_dist</text>
+        </cap_sun_dist>
+        <track_sun_dist x="162" y="0" width="200" height="21" step="5">
+            <options_item entry="r1p_sun_dist" group="mm_opt_video_adv"/>
+        </track_sun_dist>
+        <cap_torch_shadow x="17" y="0" width="119" height="21">
+            <text font="letterica16" color="ui_6">ui_mm_r1p_torch_shadow</text>
+        </cap_torch_shadow>
+        <check_torch_shadow x="162" y="0" width="27" height="21" stretch="1">
+            <options_item entry="r1p_torch_shadow" group="mm_opt_video_adv"/>
+        </check_torch_shadow>
+        <cap_lamp_shadows x="17" y="0" width="119" height="21">
+            <text font="letterica16" color="ui_6">ui_mm_r1p_lamp_shadows</text>
+        </cap_lamp_shadows>
+        <combo_lamp_shadows x="162" y="0" width="200" height="21" list_length="4">
+            <options_item entry="r1p_lamp_shadows" group="mm_opt_video_adv"/>
+            <text_color>
+                <e r="216" g="186" b="140"/>
+                <d color="ui_gray"/>
+            </text_color>
+            <list_font_s r="240" g="217" b="182"/>
+            <list_font r="216" g="186" b="140" font="letterica16"/>
+        </combo_lamp_shadows>
+        <cap_wet x="17" y="0" width="119" height="21">
+            <text font="letterica16" color="ui_6">ui_mm_r1p_wet</text>
+        </cap_wet>
+        <check_wet x="162" y="0" width="27" height="21" stretch="1">
+            <options_item entry="r1p_wet" group="mm_opt_video_adv"/>
+        </check_wet>
+        <cap_parallax x="17" y="0" width="119" height="21">
+            <text font="letterica16" color="ui_6">ui_mm_r1p_parallax</text>
+        </cap_parallax>
+        <combo_parallax x="162" y="0" width="200" height="21" list_length="3">
+            <options_item entry="r1p_parallax" group="mm_opt_video_adv" depend="restart"/>
+            <text_color>
+                <e r="216" g="186" b="140"/>
+                <d color="ui_gray"/>
+            </text_color>
+            <list_font_s r="240" g="217" b="182"/>
+            <list_font r="216" g="186" b="140" font="letterica16"/>
+        </combo_parallax>
+    </video_r1p>
+</w>

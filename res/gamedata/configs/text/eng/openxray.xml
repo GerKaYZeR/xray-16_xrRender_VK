@@ -126,4 +126,22 @@
 	<string id="ukr">
 		<text>Ukrainian</text>
 	</string>
+	<string id="ui_mm_r1p_sun_shadow">
+		<text>Sun shadows</text>
+	</string>
+	<string id="ui_mm_r1p_sun_dist">
+		<text>Sun shadow distance</text>
+	</string>
+	<string id="ui_mm_r1p_torch_shadow">
+		<text>Flashlight shadows</text>
+	</string>
+	<string id="ui_mm_r1p_lamp_shadows">
+		<text>Lamp shadows</text>
+	</string>
+	<string id="ui_mm_r1p_wet">
+		<text>Wet surfaces</text>
+	</string>
+	<string id="ui_mm_r1p_parallax">
+		<text>Relief depth</text>
+	</string>
 </string_table>

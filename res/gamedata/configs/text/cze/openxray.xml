@@ -168,4 +168,22 @@
 	<string id="jpn">
 		<text>Japonština (Japan)</text>
 	</string>
+	<string id="ui_mm_r1p_sun_shadow">
+		<text>Stíny slunce</text>
+	</string>
+	<string id="ui_mm_r1p_sun_dist">
+		<text>Dosah stínù slunce</text>
+	</string>
+	<string id="ui_mm_r1p_torch_shadow">
+		<text>Stíny svítilny</text>
+	</string>
+	<string id="ui_mm_r1p_lamp_shadows">
+		<text>Stíny lamp</text>
+	</string>
+	<string id="ui_mm_r1p_wet">
+		<text>Mokré povrchy</text>
+	</string>
+	<string id="ui_mm_r1p_parallax">
+		<text>Hloubka reliéfu</text>
+	</string>
 </string_table>

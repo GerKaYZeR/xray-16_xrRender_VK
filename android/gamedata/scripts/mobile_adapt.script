@@ -58,6 +58,11 @@ function ui_mm_opt_video(ns)
 		return
 	end
 	after(ns.opt_video, "InitControls", function(self, x, y, xml, handler)
+		-- Сама строка (подпись и список) -- за край окна: не Show(false), вкладка при показе включает детей обратно.
+		if self:FindChild("tab_video:cap_window_mode") ~= nil then
+			self:ShiftChildrenBelow(90, 10000)
+			self:ShiftChildrenBelow(10100, -10000)
+		end
 		self:ShiftChildrenBelow(100, -30)
 		self:ShiftChildrenBelow(280, 30)
 		ui_mm_opt_mobile.add_video_rows(self, xml, handler)

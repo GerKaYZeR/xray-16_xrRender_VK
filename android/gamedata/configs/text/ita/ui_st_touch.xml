@@ -1190,4 +1190,22 @@
 	<string id="ui_touch_editor_low_latch">
 		<text>Mantieni dopo il tocco</text>
 	</string>
+	<string id="ui_mm_r1p_sun_shadow">
+		<text>Ombre del sole</text>
+	</string>
+	<string id="ui_mm_r1p_sun_dist">
+		<text>Distanza ombre del sole</text>
+	</string>
+	<string id="ui_mm_r1p_torch_shadow">
+		<text>Ombre della torcia</text>
+	</string>
+	<string id="ui_mm_r1p_lamp_shadows">
+		<text>Ombre delle lampade</text>
+	</string>
+	<string id="ui_mm_r1p_wet">
+		<text>Superfici bagnate</text>
+	</string>
+	<string id="ui_mm_r1p_parallax">
+		<text>Profondità del rilievo</text>
+	</string>
 </string_table>

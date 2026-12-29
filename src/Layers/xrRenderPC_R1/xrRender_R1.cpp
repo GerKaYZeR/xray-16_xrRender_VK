@@ -23,7 +23,8 @@ constexpr pcstr RENDERER_VK_LITE_MODE = "renderer_vk_lite";
 // ps_vk_lite == 2 (текстуры, дальность, трава, свет, мелкие объекты -- всё на минимуме).
 constexpr pcstr RENDERER_VK_LITE2_MODE = "renderer_vk_lite2";
 // Улучшенный R1 с пер-пиксельными нормалями, специкуляром, картой теней солнца и динамическими источниками:
-// id 6 (после r4=5), не ломает существующие режимы и UI-предикаты.
+// id -4, рядом с облегчёнными (-2, -3): условия показа в скриптах опций (render_id>=2 и т.п.) считают номер
+// ступенью R2..R4, и с прежним 6 меню показывало настройки, которых у R1 нет. К тому же 6 -- номер renderer_rgl.
 constexpr pcstr RENDERER_VK_R1P_MODE = "renderer_vk_r1p";
 
 u32 ps_vk_lite = 0;
@@ -45,7 +46,7 @@ public:
             modes.emplace_back(RENDERER_VK_LITE2_MODE, -3);
             modes.emplace_back(RENDERER_VK_LITE_MODE, -2);
             modes.emplace_back(RENDERER_VK_R1_MODE, 0);
-            modes.emplace_back(RENDERER_VK_R1P_MODE, 6);
+            modes.emplace_back(RENDERER_VK_R1P_MODE, -4);
         }
         return modes;
     }
