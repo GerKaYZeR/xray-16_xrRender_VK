@@ -180,7 +180,7 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
                     {
                         dwBatch = std::min(u32(hw_BatchSize), total - at);
                         const Fvector4* src = pre.data() + size_t(at) * 4;
-#if defined(XR_PLATFORM_ANDROID) && RENDER == R_R1
+#if RENDER == R_R1
                         std::memcpy(rows, src, size_t(dwBatch) * 4 * sizeof(Fvector4));
                         for (u32 i = 0; i < dwBatch; ++i)
                         {
@@ -227,7 +227,7 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
 #endif
 
                         // Build color
-#if defined(XR_PLATFORM_ANDROID) && RENDER == R_R1
+#if RENDER == R_R1
                         // R1 (статическое освещение) ждёт готовый цвет, как в
                         // DX9-R1: окружение + полусфера + солнце, альфа 1.
                         // Упаковка R2 (s, s, s, h) делала траву в тени солнца

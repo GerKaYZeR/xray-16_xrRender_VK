@@ -459,7 +459,7 @@ void CDetailManager::UpdateVisibleM()
                         row[2].set(M._13 * scale, M._23 * scale, M._33 * scale, M._43);
                         const float h = instance->c_hemi;
                         const float sn = instance->c_sun;
-#if defined(XR_PLATFORM_ANDROID) && RENDER == R_R1
+#if RENDER == R_R1
                         row[3].set(sn, h, 0.f, 0.f); // цвет R1 зависит от погоды кадра -- его досчитывает отрисовка
 #else
                         row[3].set(sn, sn, sn, h);
