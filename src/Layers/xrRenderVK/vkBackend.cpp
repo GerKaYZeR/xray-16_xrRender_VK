@@ -4175,6 +4175,32 @@ void warm_job_run(vk_warm_job* job)
     warm().running.fetch_sub(1);
 }
 
+// Годится ли запись списка этому запуску. Список общий для всех драйверов телефона: Turnip идёт путём 1.3, системный
+// Adreno -- запасным. Ключ пути 1.3 на запасном пути давал конвейер без прохода (renderPass = 0), и драйвер падал
+// внутри vkCreateGraphicsPipelines. Чужие записи остаются в списке -- пригодятся, когда драйвер вернут.
+// current -- ключ, только что собранный потоком кадра для той же программы и раскладки вершин.
+bool warm_key_usable(const vk_pipeline_key& key, const vk_pipeline_key& current)
+{
+    if (((key.legacyState & LEGACY_VALID) != 0) != HW.legacyRendering)
+        return false;
+    if (key.vertexFix != current.vertexFix)
+        return false;
+    if (key.shadingRate && !HW.hasShadingRateAttachment)
+        return false;
+    const auto supported = [](VkFormat format, VkFormatFeatureFlags feature)
+    {
+        if (format == VK_FORMAT_UNDEFINED)
+            return true;
+        VkFormatProperties properties{};
+        vkGetPhysicalDeviceFormatProperties(HW.gpu, format, &properties);
+        return (properties.optimalTilingFeatures & feature) != 0;
+    };
+    for (const VkFormat format : key.color)
+        if (!supported(format, VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT))
+            return false;
+    return supported(key.depth, VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT);
+}
+
 // Поток кадра только что собрал конвейер (промах кэша): записать его в список и, если пара «программа + раскладка
 // вершин» встретилась впервые, собрать остальные её конвейеры из списка на рабочем потоке. Зовётся под b.tables.
 void warm_on_build(vk_backend_data& b, const vk_pipeline_key& key, const vk_program_runtime& runtime,
@@ -4217,6 +4243,8 @@ void warm_on_build(vk_backend_data& b, const vk_pipeline_key& key, const vk_prog
         for (const vk_warm_record& r : w.records)
         {
             if (r.name != record.name || r.decl != record.decl)
+                continue;
+            if (!warm_key_usable(r.key, key))
                 continue;
             vk_pipeline_key k = r.key;
             k.program = key.program;
