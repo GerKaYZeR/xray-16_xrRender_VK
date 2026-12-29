@@ -27,6 +27,22 @@ class cl_r1p_shadow_params final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override;
 };
+class cl_r1p_lshadow_matrix final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
+class cl_r1p_lshadow_params final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
+class cl_r1p_lshadow_depth final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
+class cl_r1p_lshadow_pos final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
 
 class CRender : public D3DXRenderBase
 {
@@ -97,6 +113,25 @@ public:
     cl_r1p_shadow_params r1p_shadow_binder_params;
     Fvector r1p_sun_dir{ 0.f, 0.f, 0.f }; // направление, с которым построена карта
     u32 r1p_shadow_frame{};
+
+    // R1P: тени фонаря и ближайших ламп (R1P_LightShadow.cpp)
+    static constexpr u32 R1P_LIGHT_SLOTS = 4; // 0 -- фонарь, остальные -- лампы
+    struct r1p_light_slot
+    {
+        const light* source{}; // только для сравнения: источник мог быть уже удалён
+        Fmatrix matrix{ Fidentity }; // прожектор: мир -> координаты атласа
+        Fvector pos{}; // положение, с которым построена карта
+        Fvector4 params{}, depth{}; // см. r1p_light_shadow в common.h
+        u32 frame{};
+        bool point{}, ready{};
+    };
+    r1p_light_slot r1p_light_slots[R1P_LIGHT_SLOTS];
+    IRenderable* r1p_skip_caster{}; // не отбрасывает тень от рисуемого источника
+    cl_r1p_lshadow_matrix r1p_lshadow_binder_matrix;
+    cl_r1p_lshadow_params r1p_lshadow_binder_params;
+    cl_r1p_lshadow_depth r1p_lshadow_binder_depth;
+    cl_r1p_lshadow_pos r1p_lshadow_binder_pos;
+
     IRender_Sector::sector_id_t largest_sector_id{ IRender_Sector::INVALID_SECTOR_ID }; // «улица»: с неё идёт обход солнца
     bool r1_in_scope_view{}; // Calculate вызван для второго вида оптики
 
@@ -126,6 +161,10 @@ public:
     void ApplyBlur4(FVF::TL4uv* dest, u32 w, u32 h, float k) const;
     void apply_object(CBackend& cmd_list, IRenderable* O);
     void render_r1p_sun_shadow();
+    void render_r1p_light_shadows();
+    void render_r1p_light_slot(u32 index, const light& L);
+    const r1p_light_slot* r1p_current_light_slot() const;
+    void invalidate_r1p_light_shadows();
     void invalidate_r1p_sun_shadow() { r1p_shadow_params.set(0.f, 0.f, 0.f, 0.f); }
 
 public:

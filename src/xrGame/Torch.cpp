@@ -18,6 +18,7 @@
 #include "ActorEffector.h"
 #include "CustomOutfit.h"
 #include "ActorHelmet.h"
+#include "xrEngine/ShadersExternalData.h"
 
 constexpr pcstr TORCH_DEFINITION = "torch_definition";
 static const float TORCH_INERTION_CLAMP = PI_DIV_6;
@@ -98,7 +99,8 @@ CTorch::CTorch()
 
     // Disabling shift by x and z axes for 1st render,
     // because we don't have dynamic lighting in it.
-    if (GEnv.Render->GenerationIsR1())
+    // The exception is renderer_vk_r1p: a torch placed right at the eye would hide its own shadows.
+    if (GEnv.Render->GenerationIsR1() && !g_torch_shadow_supported)
     {
         TORCH_OFFSET.x = 0;
         TORCH_OFFSET.z = 0;

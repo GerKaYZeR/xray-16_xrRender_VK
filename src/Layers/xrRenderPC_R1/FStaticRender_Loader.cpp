@@ -171,6 +171,7 @@ void CRender::level_Unload()
     last_sector_id = IRender_Sector::INVALID_SECTOR_ID;
     largest_sector_id = IRender_Sector::INVALID_SECTOR_ID;
     invalidate_r1p_sun_shadow();
+    invalidate_r1p_light_shadows();
     vLastCameraPos.set(flt_max, flt_max, flt_max);
     uLastLTRACK = 0;
 

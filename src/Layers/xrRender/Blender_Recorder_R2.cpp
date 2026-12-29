@@ -188,7 +188,7 @@ u32 CBlender_Compile::r_Sampler(
             fmag = D3DTEXF_POINT;
         }
 
-        if (0 == xr_strcmp(_name, "s_smap"))
+        if (0 == xr_strcmp(_name, "s_smap") || 0 == xr_strcmp(_name, "s_lsmap"))
         {
             address = D3DTADDRESS_CLAMP;
             fmip = D3DTEXF_NONE;
@@ -249,7 +249,10 @@ void CBlender_Compile::r1_bind_ffp()
     r_Constant("r1_ffp", r1_ffp_binder(r1_aref, r1_fog));
     // Карту теней солнца объявляют все освещённые солнцем шейдеры R1P; привязка одна на оба пути (PassEnd и r_End).
     if (ps_r1p)
+    {
         r_Sampler_cmp("s_smap", r1p_RT_smap_depth);
+        r_Sampler_cmp("s_lsmap", r1p_RT_lsmap); // фонарь и лампы: только в проходах света
+    }
 }
 
 void CBlender_Compile::r1p_smap_pass(pcstr vs, const shared_str& base, int aref)

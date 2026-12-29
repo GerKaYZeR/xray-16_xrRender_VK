@@ -46,6 +46,7 @@ half4 _main(vf_spot I)
 	sp		       *= t_base.a;
 #endif
 	final.rgb	       += sp * 2.0;
+	final.rgb	       *= r1p_light_shadow(I.pos_w.xyz, I.norm_w.xyz, light_dir);
 #endif
 
 	// Альфа -- только для альфа-теста вырезанных поверхностей (плакаты, сетки): та же, что у основного прохода.

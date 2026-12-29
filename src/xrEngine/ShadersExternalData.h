@@ -2,6 +2,8 @@
 
 // Рендер умеет второй вид оптики (пока только r1): без него прицел остаётся прежним -- оверлей и приближение кадра.
 inline bool g_scope_view_supported = false;
+// Рендер R1 умеет тени от фонаря игрока (renderer_vk_r1p): фонарь тогда смещён от глаз, как в R2.
+inline bool g_torch_shadow_supported = false;
 
 // Хранилище внешних шейдерных параметров, которые читаются в Blender_Recorder_StandartBinding.cpp
 class ShadersExternalData //--#SM+#--

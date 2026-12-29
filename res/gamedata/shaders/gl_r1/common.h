@@ -156,6 +156,62 @@ half	r1p_sun_shadow	(half3 pos_w, half3 geom_n)	{
 	s		+= textureLod(s_smap, float3(tc.xy + float2( d,  d), tc.z), 0.0);
 	return	mix(s * 0.25, 1.0, smoothstep(0.85, 0.98, edge));
 }
+
+// ---- Атлас теней фонаря и ближайших ламп (CRender::render_r1p_light_shadows).
+uniform sampler2DShadow	s_lsmap;
+uniform highp float4x4	m_lshadow;	// прожектор: мир -> координаты атласа (xy*w, w -- глубина от источника, м)
+uniform highp float4	r1p_lshadow;	// x=0 тени нет, 1 прожектор, 2 точечный; y=1/атлас, z=размер текселя на 1 м, w=сторона плитки
+uniform highp float4	r1p_lsdepth;	// xy: глубина = x + y/w; zw -- угол плитки в атласе
+uniform highp float4	r1p_lspos;	// положение источника при съёмке карты
+
+// Доля света динамического источника в точке: 1 -- освещена, 0 -- в тени.
+half	r1p_light_shadow	(float3 pos_w, half3 geom_n, half3 light_dir)	{
+	if (r1p_lshadow.x < 0.5)
+		return 1.0;
+	half3	Ng	= normalize(geom_n);
+	float	slope	= 1.25 - saturate(dot(Ng, light_dir));
+	float	dist	= distance(pos_w, r1p_lspos.xyz);
+	float3	p	= pos_w + Ng * (r1p_lshadow.z * dist * slope + 0.005);
+	float	w;
+	float2	uv;
+	float2	origin	= r1p_lsdepth.zw;
+	if (r1p_lshadow.x > 1.5) {
+		// Грань куба -- по наибольшей составляющей; оси те же, что face_dir/face_up в R1P_LightShadow.cpp.
+		float3	v	= p - r1p_lspos.xyz;
+		float3	a	= abs(v);
+		float2	st;
+		float2	face;
+		if (a.x >= a.y && a.x >= a.z) {
+			w = a.x; st = float2(v.x > 0.0 ? -v.z : v.z, v.y); face = float2(v.x > 0.0 ? 0.0 : 1.0, 0.0);
+		} else if (a.y >= a.z) {
+			w = a.y; st = float2(v.x, v.y > 0.0 ? -v.z : v.z); face = v.y > 0.0 ? float2(2.0, 0.0) : float2(0.0, 1.0);
+		} else {
+			w = a.z; st = float2(v.z > 0.0 ? v.x : -v.x, v.y); face = float2(v.z > 0.0 ? 1.0 : 2.0, 1.0);
+		}
+		float	k	= 1.0 - 4.0 * r1p_lshadow.y / r1p_lshadow.w;	// поле в 2 текселя с каждой стороны
+		origin	+= face * r1p_lshadow.w;
+		uv	= origin + (0.5 + 0.5 * k * st / max(w, 0.001)) * r1p_lshadow.w;
+	} else {
+		float4	h	= mul(m_lshadow, float4(p, 1.0));
+		w	= h.w;
+		uv	= h.xy / max(w, 0.001);
+		float2	in_tile	= (uv - origin) / r1p_lshadow.w;
+		if (w <= 0.0 || min(in_tile.x, in_tile.y) < 0.0 || max(in_tile.x, in_tile.y) > 1.0)
+			return 1.0;
+	}
+	float	z	= w * 0.996 - 0.01;
+	z		= r1p_lsdepth.x + r1p_lsdepth.y / max(z, 0.001);
+	if (z <= 0.0 || z >= 1.0)
+		return 1.0;
+	float	d	= r1p_lshadow.y * 0.75;
+	float2	lo	= origin + r1p_lshadow.y * 0.5;
+	float2	hi	= origin + r1p_lshadow.w - r1p_lshadow.y * 0.5;
+	half	s	= textureLod(s_lsmap, float3(clamp(uv + float2(-d, -d), lo, hi), z), 0.0);
+	s		+= textureLod(s_lsmap, float3(clamp(uv + float2( d, -d), lo, hi), z), 0.0);
+	s		+= textureLod(s_lsmap, float3(clamp(uv + float2(-d,  d), lo, hi), z), 0.0);
+	s		+= textureLod(s_lsmap, float3(clamp(uv + float2( d,  d), lo, hi), z), 0.0);
+	return	s * 0.25;
+}
 #endif // R1_PS
 #endif // R1P
 

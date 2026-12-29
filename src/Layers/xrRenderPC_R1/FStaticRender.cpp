@@ -85,6 +85,10 @@ void CRender::create()
     Resources->RegisterConstantSetup("L_dynamic_xform", &r1_dlight_binder_xform);
     Resources->RegisterConstantSetup("m_shadow", &r1p_shadow_binder_matrix);
     Resources->RegisterConstantSetup("r1p_shadow", &r1p_shadow_binder_params);
+    Resources->RegisterConstantSetup("m_lshadow", &r1p_lshadow_binder_matrix);
+    Resources->RegisterConstantSetup("r1p_lshadow", &r1p_lshadow_binder_params);
+    Resources->RegisterConstantSetup("r1p_lsdepth", &r1p_lshadow_binder_depth);
+    Resources->RegisterConstantSetup("r1p_lspos", &r1p_lshadow_binder_pos);
 
     // distortion
     u32 v_dev = CAP_VERSION(HW.Caps.raster_major, HW.Caps.raster_minor);
@@ -170,6 +174,7 @@ void CRender::reset_begin()
     }
     xr_delete(Target);
     invalidate_r1p_sun_shadow(); // карта уничтожена вместе с целями
+    invalidate_r1p_light_shadows();
     //HWOCC.occq_destroy();
 }
 
@@ -690,9 +695,6 @@ void CRender::Calculate()
 
     render_r1p_sun_shadow();
 
-    // Main process
-    dsgraph.marker++;
-    set_Object(nullptr, dsgraph.o.phase);
     if (ProcessHOMTask)
     {
 #if defined(XR_PLATFORM_ANDROID)
@@ -701,6 +703,11 @@ void CRender::Calculate()
         TaskScheduler->Wait(*ProcessHOMTask);
 #endif
     }
+    render_r1p_light_shadows(); // после HOM: закрытые лампы отсеиваются по нему
+
+    // Main process
+    dsgraph.marker++;
+    set_Object(nullptr, dsgraph.o.phase);
     if (last_sector_id != IRender_Sector::INVALID_SECTOR_ID && last_sector_id < dsgraph.Sectors.size())
     {
         // Traverse sector/portal structure

@@ -81,6 +81,8 @@ void R_dsgraph_structure::insert_dynamic(IRenderable* root, dxRender_Visual* pVi
             return;
         pVisual->vis.accept_frame = Device.dwFrame;
     }
+    else if (root && root == RI.r1p_skip_caster)
+        return;
 #endif
 
     float distSQ;

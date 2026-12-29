@@ -21,6 +21,8 @@ namespace xray::render::RENDER_NAMESPACE
 
 // R1P: карта глубины солнца
 #define r1p_RT_smap_depth "$user$smap_depth"
+// R1P: атлас глубины фонаря и ламп
+#define r1p_RT_lsmap "$user$r1p_lsmap"
 
 #define r1_RT_async_ss "$user$async_ss" // surface
 

@@ -23,6 +23,7 @@ target_sources(xrRender_VK_R1 PRIVATE
     LightProjector.h
     LightShadows.cpp
     LightShadows.h
+    R1P_LightShadow.cpp
     R1P_SunShadow.cpp
     stdafx.cpp
     stdafx.h
