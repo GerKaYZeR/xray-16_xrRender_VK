@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -140,44 +141,43 @@ private object CrashTexts {
     // Язык системы (не язык игры): окно вылета -- на языке телефона, как у всех частей.
     private val all = mapOf(
         "en" to listOf("The game stopped because of an error",
-            "Tap Copy and send the text to the developer (@NXVVision) with a note on what you were doing.",
-            "Copy", "Send logs", "Close", "Copied"),
+            "Tap “GitHub Issue”: the report is copied and the page for a new issue opens. Paste the text there and describe what you were doing.",
+            "Copy", "Close", "Copied"),
         "ru" to listOf("Игра закрылась из-за ошибки",
-            "Нажмите «Скопировать» и отправьте текст разработчику (@NXVVision) с описанием, что вы делали.",
-            "Скопировать", "Отправить логи", "Закрыть", "Скопировано"),
+            "Нажмите «GitHub Issue»: отчёт скопируется и откроется страница новой заявки. Вставьте туда текст и опишите, что вы делали.",
+            "Скопировать", "Закрыть", "Скопировано"),
         "uk" to listOf("Гра закрилася через помилку",
-            "Натисніть «Скопіювати» і надішліть текст розробнику (@NXVVision) з описом, що ви робили.",
-            "Скопіювати", "Надіслати логи", "Закрити", "Скопійовано"),
+            "Натисніть «GitHub Issue»: звіт скопіюється і відкриється сторінка нової заявки. Вставте туди текст і опишіть, що ви робили.",
+            "Скопіювати", "Закрити", "Скопійовано"),
         "be" to listOf("Гульня закрылася з-за памылкі",
-            "Націсніце «Скапіяваць» і адпраўце тэкст распрацоўшчыку (@NXVVision) з апісаннем, што вы рабілі.",
-            "Скапіяваць", "Адправіць логі", "Закрыць", "Скапіравана"),
+            "Націсніце «GitHub Issue»: справаздача скапіюецца і адкрыецца старонка новай заяўкі. Устаўце туды тэкст і апішыце, што вы рабілі.",
+            "Скапіяваць", "Закрыць", "Скапіравана"),
         "de" to listOf("Das Spiel wurde wegen eines Fehlers beendet",
-            "Tippen Sie auf „Kopieren“ und senden Sie den Text an den Entwickler (@NXVVision) mit einer Beschreibung, was Sie getan haben.",
-            "Kopieren", "Logs senden", "Schließen", "Kopiert"),
+            "Tippen Sie auf „GitHub Issue“: Der Bericht wird kopiert und die Seite für ein neues Issue geöffnet. Fügen Sie den Text dort ein und beschreiben Sie, was Sie getan haben.",
+            "Kopieren", "Schließen", "Kopiert"),
         "fr" to listOf("Le jeu s'est arrêté à cause d'une erreur",
-            "Appuyez sur « Copier » et envoyez le texte au développeur (@NXVVision) en précisant ce que vous faisiez.",
-            "Copier", "Envoyer les logs", "Fermer", "Copié"),
+            "Appuyez sur « GitHub Issue » : le rapport est copié et la page d'un nouveau ticket s'ouvre. Collez-y le texte et précisez ce que vous faisiez.",
+            "Copier", "Fermer", "Copié"),
         "it" to listOf("Il gioco si è chiuso a causa di un errore",
-            "Tocca «Copia» e invia il testo allo sviluppatore (@NXVVision) descrivendo cosa stavi facendo.",
-            "Copia", "Invia i log", "Chiudi", "Copiato"),
+            "Tocca «GitHub Issue»: il rapporto viene copiato e si apre la pagina di una nuova segnalazione. Incolla lì il testo e descrivi cosa stavi facendo.",
+            "Copia", "Chiudi", "Copiato"),
         "es" to listOf("El juego se cerró por un error",
-            "Pulsa «Copiar» y envía el texto al desarrollador (@NXVVision) indicando qué estabas haciendo.",
-            "Copiar", "Enviar registros", "Cerrar", "Copiado"),
+            "Pulsa «GitHub Issue»: el informe se copia y se abre la página de una nueva incidencia. Pega allí el texto e indica qué estabas haciendo.",
+            "Copiar", "Cerrar", "Copiado"),
         "pl" to listOf("Gra zamknęła się z powodu błędu",
-            "Naciśnij „Kopiuj” i wyślij tekst deweloperowi (@NXVVision) z opisem tego, co robiłeś.",
-            "Kopiuj", "Wyślij logi", "Zamknij", "Skopiowano"),
+            "Naciśnij „GitHub Issue”: raport zostanie skopiowany i otworzy się strona nowego zgłoszenia. Wklej tam tekst i opisz, co robiłeś.",
+            "Kopiuj", "Zamknij", "Skopiowano"),
         "cs" to listOf("Hra se ukončila kvůli chybě",
-            "Klepněte na „Kopírovat“ a pošlete text vývojáři (@NXVVision) s popisem, co jste dělali.",
-            "Kopírovat", "Odeslat logy", "Zavřít", "Zkopírováno"),
+            "Klepněte na „GitHub Issue“: zpráva se zkopíruje a otevře se stránka nového hlášení. Vložte tam text a popište, co jste dělali.",
+            "Kopírovat", "Zavřít", "Zkopírováno"),
     )
     private val lang: String get() = Locale.getDefault().language.let { if (it == "cz") "cs" else it }
     private fun pick(i: Int) = (all[lang] ?: all.getValue("en"))[i]
     val title get() = pick(0)
     val hint get() = pick(1)
     val copy get() = pick(2)
-    val send get() = pick(3)
-    val close get() = pick(4)
-    val copied get() = pick(5)
+    val close get() = pick(3)
+    val copied get() = pick(4)
 }
 
 class CrashReportActivity : Activity() {
@@ -233,12 +233,18 @@ class CrashReportActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setOnClickListener { onClick() }
         }.also { row.addView(it, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)) }
-        button(CrashTexts.copy) {
+        fun copyReport() {
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText("crash", report))
             Toast.makeText(this, CrashTexts.copied, Toast.LENGTH_SHORT).show()
         }
-        button(CrashTexts.send) { runCatching { LogShare.send(this, game) } }
+        button(CrashTexts.copy) { copyReport() }
+        // Отчёт идёт через буфер обмена, а не в адресе: он длинный, и в адресной строке ему не место.
+        button("GitHub Issue") {
+            copyReport()
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ISSUE_URL))) }
+                .onFailure { Toast.makeText(this, ISSUE_URL, Toast.LENGTH_LONG).show() }
+        }
         button(CrashTexts.close) { finishAndRemoveTask() }
         root.addView(row)
         setContentView(root)
@@ -246,5 +252,6 @@ class CrashReportActivity : Activity() {
 
     companion object {
         const val EXTRA_GAME = "game"
+        private const val ISSUE_URL = "https://github.com/GerKaYZeR/xray-16_xrRender_VK/issues/new"
     }
 }
