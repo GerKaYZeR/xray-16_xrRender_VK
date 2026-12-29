@@ -17,6 +17,40 @@ void cl_r1p_shadow_params::setup(CBackend& cmd_list, R_constant* C)
     cmd_list.set_c(C, RImplementation.r1p_shadow_params);
 }
 
+// Влажность под открытым небом (r1p_wetness_at в common.h): x -- влажность, y -- сила дождя, z -- время для кругов
+// на лужах, w -- поворот неба.
+void cl_r1p_wet::setup(CBackend& cmd_list, R_constant* C)
+{
+    const auto& env = g_pGamePersistent->Environment().CurrentEnv;
+    float rain = env.rain_density;
+    float wet = ps_r1p_wet ? std::max(RImplementation.r1p_wetness, 0.f) : 0.f;
+    if (ps_r1p_wet > 1)
+    {
+        rain = std::max(rain, 0.5f);
+        wet = 1.f;
+    }
+    cmd_list.set_c(C, wet, rain, fmodf(Device.fTimeGlobal, 600.f), env.sky_rotation);
+}
+void cl_r1p_wet_sky::setup(CBackend& cmd_list, R_constant* C)
+{
+    const auto& env = g_pGamePersistent->Environment().CurrentEnv;
+    cmd_list.set_c(C, env.sky_color.x, env.sky_color.y, env.sky_color.z, env.weight);
+}
+
+void CRender::update_r1p_wetness()
+{
+    if (!ps_r1p || r1_in_scope_view)
+        return;
+    const float rain = g_pGamePersistent->Environment().CurrentEnv.rain_density;
+    const float target = rain > 0.01f ? std::min(sqrtf(rain * 1.5f), 1.f) : 0.f;
+    if (r1p_wetness < 0.f)
+        r1p_wetness = target; // загрузка в дождь: всё уже мокрое
+    else if (target > r1p_wetness)
+        r1p_wetness = std::min(r1p_wetness + Device.fTimeDelta / 30.f, target); // намокает за полминуты
+    else
+        r1p_wetness = std::max(r1p_wetness - Device.fTimeDelta / 180.f, target); // сохнет за три
+}
+
 void CRender::render_r1p_sun_shadow()
 {
     // Для второго вида оптики карту не трогаем: он читает прошлую вместе с её матрицей.

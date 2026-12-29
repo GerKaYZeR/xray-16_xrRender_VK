@@ -252,6 +252,8 @@ void CBlender_Compile::r1_bind_ffp()
     {
         r_Sampler_cmp("s_smap", r1p_RT_smap_depth);
         r_Sampler_cmp("s_lsmap", r1p_RT_lsmap); // фонарь и лампы: только в проходах света
+        r_Sampler_clf("s_wsky0", r2_T_sky0); // небо в лужах
+        r_Sampler_clf("s_wsky1", r2_T_sky1);
     }
 }
 

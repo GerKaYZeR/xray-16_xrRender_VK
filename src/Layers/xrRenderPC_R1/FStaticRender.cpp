@@ -89,6 +89,8 @@ void CRender::create()
     Resources->RegisterConstantSetup("r1p_lshadow", &r1p_lshadow_binder_params);
     Resources->RegisterConstantSetup("r1p_lsdepth", &r1p_lshadow_binder_depth);
     Resources->RegisterConstantSetup("r1p_lspos", &r1p_lshadow_binder_pos);
+    Resources->RegisterConstantSetup("r1p_wet", &r1p_wet_binder);
+    Resources->RegisterConstantSetup("r1p_wet_sky", &r1p_wet_sky_binder);
 
     // distortion
     u32 v_dev = CAP_VERSION(HW.Caps.raster_major, HW.Caps.raster_minor);
@@ -693,6 +695,7 @@ void CRender::Calculate()
     //
     Lights.Update();
 
+    update_r1p_wetness();
     render_r1p_sun_shadow();
 
     if (ProcessHOMTask)

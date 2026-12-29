@@ -39,6 +39,14 @@ class cl_r1p_lshadow_depth final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override;
 };
+class cl_r1p_wet final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
+class cl_r1p_wet_sky final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
 class cl_r1p_lshadow_pos final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override;
@@ -132,6 +140,10 @@ public:
     cl_r1p_lshadow_depth r1p_lshadow_binder_depth;
     cl_r1p_lshadow_pos r1p_lshadow_binder_pos;
 
+    float r1p_wetness{ -1.f }; // влажность открытых поверхностей 0..1; -1 -- уровень только загружен
+    cl_r1p_wet r1p_wet_binder;
+    cl_r1p_wet_sky r1p_wet_sky_binder;
+
     IRender_Sector::sector_id_t largest_sector_id{ IRender_Sector::INVALID_SECTOR_ID }; // «улица»: с неё идёт обход солнца
     bool r1_in_scope_view{}; // Calculate вызван для второго вида оптики
 
@@ -162,6 +174,7 @@ public:
     void apply_object(CBackend& cmd_list, IRenderable* O);
     void render_r1p_sun_shadow();
     void render_r1p_light_shadows();
+    void update_r1p_wetness();
     void render_r1p_light_slot(u32 index, const light& L);
     const r1p_light_slot* r1p_current_light_slot() const;
     void invalidate_r1p_light_shadows();

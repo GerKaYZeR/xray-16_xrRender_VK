@@ -157,6 +157,90 @@ half	r1p_sun_shadow	(half3 pos_w, half3 geom_n)	{
 	return	mix(s * 0.25, 1.0, smoothstep(0.85, 0.98, edge));
 }
 
+// ---- Мокрые поверхности (CRender::update_r1p_wetness).
+uniform highp float4	r1p_wet;	// x=влажность под открытым небом (0..1), y=сила дождя, z=время (с), w=поворот неба
+uniform highp float4	r1p_wet_sky;	// xyz=цвет неба, w=доля второй текстуры
+uniform samplerCube	s_wsky0;
+uniform samplerCube	s_wsky1;
+
+float	r1p_hash	(float2 p)	{
+	float3	h	= frac(p.xyx * 0.1031);
+	h		+= dot(h, h.yzx + 33.33);
+	return	frac((h.x + h.y) * h.z);
+}
+float	r1p_noise	(float2 p)	{
+	float2	i	= floor(p);
+	float2	f	= p - i;
+	f		= f * f * (3.0 - 2.0 * f);
+	return	mix(	mix(r1p_hash(i), r1p_hash(i + float2(1.0, 0.0)), f.x),
+			mix(r1p_hash(i + float2(0.0, 1.0)), r1p_hash(i + float2(1.0, 1.0)), f.x), f.y);
+}
+
+// x -- влажность точки, y -- доля лужи. sky -- запечённая видимость неба: под крышей и в помещении сухо.
+half2	r1p_wetness_at	(half sky, half3 geom_n, float3 pos_w)	{
+	if (r1p_wet.x < 0.004)
+		return half2(0.0);
+	half	open	= smoothstep(0.25, 0.5, sky);
+	if (open <= 0.0)
+		return half2(0.0);
+	half	up	= normalize(geom_n).y;
+	half	w	= r1p_wet.x * open * (0.4 + 0.6 * saturate(up * 1.5));
+	half	flat_n	= smoothstep(0.955, 0.985, up);	// лужи -- только на ровном
+	half	p	= 0.0;
+	if (flat_n > 0.0) {
+		float	n	= r1p_noise(pos_w.xz * 0.35) * 0.7 + r1p_noise(pos_w.xz * 1.3 + 17.0) * 0.3;
+		p	= smoothstep(0.57, 0.63, n) * flat_n * open * smoothstep(0.35, 0.8, r1p_wet.x);
+	}
+	return	half2(w, p);
+}
+
+// Плёнка воды сглаживает рельеф, лужа закрывает его целиком; в дождь по ней идут круги от капель.
+half3	r1p_wet_normal	(half3 N, half3 geom_n, half2 wet, float3 pos_w)	{
+	if (wet.x <= 0.0)
+		return N;
+	half3	Ng	= normalize(geom_n);
+	half3	n	= mix(N, Ng, max(wet.x * 0.2, wet.y * 0.96));
+	half	rings	= saturate(1.2 - distance(pos_w, eye_position) * 0.08) * wet.y;	// вдали круги мельче пикселя
+	if (rings > 0.05 && r1p_wet.y > 0.01) {
+		float2	c	= pos_w.xz * 3.0;
+		float2	cell	= floor(c);
+		float	t	= r1p_wet.z * 1.1 + r1p_hash(cell) * 7.0;
+		float2	drop	= float2(r1p_hash(cell + floor(t) * 3.7), r1p_hash(cell - floor(t) * 5.3)) * 0.5 + 0.25;
+		float2	d	= c - cell - drop;
+		float	r	= length(d);
+		float	ring	= r - frac(t) * 0.3;
+		float	a	= sin(clamp(ring * 40.0, -3.14159, 3.14159)) * (1.0 - frac(t)) * 0.22 * rings;
+		n.xz		+= d / max(r, 0.001) * a;
+	}
+	return	normalize(n);
+}
+
+// Мокрое темнее: вода заполняет поры и рассеивает меньше света.
+half	r1p_wet_dark	(half2 wet)	{ return 1.0 - 0.28 * wet.x - 0.27 * wet.y; }
+
+// Цвет неба по направлению. Куб натянут на верхнюю полусферу (hbox_verts в dxEnvironmentRender.cpp): боковые грани
+// занимают высоту от горизонта до 45 градусов.
+half3	r1p_sky	(half3 d)	{
+	float	s	= sin(r1p_wet.w);
+	float	c	= cos(r1p_wet.w);
+	float3	l	= float3(d.x * c - d.z * s, abs(d.y), d.x * s + d.z * c);
+	float	m	= max(abs(l.x), abs(l.z));
+	if (l.y < m)
+		l.y	= 2.0 * l.y - m;
+	return	mix(texture(s_wsky0, l).rgb, texture(s_wsky1, l).rgb, r1p_wet_sky.w) * r1p_wet_sky.rgb;
+}
+
+// Отражение неба: у мокрой плёнки -- слабый блеск под острым углом, в луже -- само небо с облаками.
+half3	r1p_wet_reflect	(half3 N, half3 view_dir, half2 wet)	{
+	if (wet.x <= 0.0)
+		return half3(0.0);
+	half	k	= 1.0 - saturate(dot(N, view_dir));
+	half3	c	= fog_color.rgb * ((0.02 + 0.98 * k * k * k * k * k) * 0.3 * wet.x * (1.0 - wet.y));
+	if (wet.y > 0.0)
+		c	+= r1p_sky(reflect(-view_dir, N)) * ((0.12 + 0.88 * k * k * k) * wet.y);
+	return	c;
+}
+
 // ---- Атлас теней фонаря и ближайших ламп (CRender::render_r1p_light_shadows).
 uniform sampler2DShadow	s_lsmap;
 uniform highp float4x4	m_lshadow;	// прожектор: мир -> координаты атласа (xy*w, w -- глубина от источника, м)

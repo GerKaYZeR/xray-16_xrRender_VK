@@ -34,6 +34,9 @@ half4 	_main	( v2p I )
 	half3	bump_n	= unpack_bump_normal(I.tc0);
 	half3	N	= r1p_world_normal(I.norm_w.xyz, I.tan_w, bump_n);
 	half	relief	= r1p_bump_relief(N, I.norm_w.xyz);
+	half2	wet	= r1p_wetness_at(p_hemi(I.tc2).r, I.norm_w.xyz, I.pos_w.xyz);
+	N	= r1p_wet_normal(N, I.norm_w.xyz, wet, I.pos_w.xyz);
+	relief	= mix(relief, 1.0, wet.y);
 	half	sh	= r1p_sun_shadow(I.pos_w.xyz, I.norm_w.xyz);	// тень солнца
 	half	sun_mask = t_lmap.a * sh;
 	l_sun		= L_sun_color * max(dot(N, -L_sun_dir_w), 0.0) * sun_mask;
@@ -43,7 +46,7 @@ half4 	_main	( v2p I )
 	light		= L_ambient.rgb * relief + l_base * mix(1.0, relief, 0.7) + l_hemi * relief + l_sun;
 	half3	view_dir  = normalize(eye_position - I.pos_w.xyz);
 	half3	light_dir = normalize(-L_sun_dir_w);
-	half	spec	  = calc_specular(N, view_dir, light_dir, 32.0, 0.6);
+	half	spec	  = calc_specular(N, view_dir, light_dir, mix(32.0, 96.0, wet.x), mix(0.6, 1.4, wet.x));
 	light		  += L_sun_color * (spec * sun_mask);
 #endif
 
@@ -51,6 +54,9 @@ half4 	_main	( v2p I )
 	half3 	base 	= lerp		(t_env.rgb,t_base.rgb,t_base.a);
 	half3	final 	= light*base*2.0;
 	
+#ifdef R1P
+	final	= final * r1p_wet_dark(wet) + r1p_wet_reflect(N, view_dir, wet);
+#endif
 	// out
 	return  half4	(final.r,final.g,final.b,t_base.a);
 }

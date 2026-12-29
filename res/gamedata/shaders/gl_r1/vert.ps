@@ -19,6 +19,7 @@ struct 	v2p
 	half4	pos_w;	// TEXCOORD3	// мировая позиция (xyz, w=1)
 #endif
 	half3	sun;	// TEXCOORD5	// солнечная часть c0
+	half	sky;	// TEXCOORD5.w	// видимость неба; 0 (сухо) -- деревья и декали
 	half4	tan_w;	// TEXCOORD6	// касательная (xyz) + знак TBN (w)
 #endif
 };
@@ -37,6 +38,9 @@ half4 _main(v2p I)
 		bump_n	= half3(0.0, 0.0, 1.0);	// декали (wmark*.vs): s_bump у них не привязан
 	half3	N	= r1p_world_normal(I.norm_w.xyz, I.tan_w, bump_n);
 	half	relief	= r1p_bump_relief(N, I.norm_w.xyz);
+	half2	wet	= r1p_wetness_at(I.sky, I.norm_w.xyz, I.pos_w.xyz);
+	N	= r1p_wet_normal(N, I.norm_w.xyz, wet, I.pos_w.xyz);
+	relief	= mix(relief, 1.0, wet.y);
 	half	sh	= r1p_sun_shadow(I.pos_w.xyz, I.norm_w.xyz);	// тень солнца
 	light		= max(light - I.sun * (1.0 - sh), 0.0);	// c0 -- весь свет вершины, солнце в нём отдельно в sun
 	light	       *= relief;
@@ -48,7 +52,7 @@ half4 _main(v2p I)
 	// работает как маска (на неосвещённой стороне блика нет).
 	half3	view_dir  = normalize(eye_position - I.pos_w.xyz);
 	half3	light_dir = normalize(-L_sun_dir_w);
-	half	spec	  = calc_specular(N, view_dir, light_dir, 32.0, 0.6);
+	half	spec	  = calc_specular(N, view_dir, light_dir, mix(32.0, 96.0, wet.x), mix(0.6, 1.4, wet.x));
 	half	lit	  = saturate(dot(I.c0.xyz, half3(0.3333333)));
 	final	+= L_sun_color * (spec * lit * sh) * t_base.rgb * 2.0;
 #endif
@@ -59,6 +63,9 @@ half4 _main(v2p I)
 		  final    *= detail*2.0;
 #endif
 
+#ifdef R1P
+	final	= final * r1p_wet_dark(wet) + r1p_wet_reflect(N, view_dir, wet);
+#endif
 	// out
 	return half4(final, t_base.a);
 }
@@ -107,6 +114,7 @@ void main()
 #endif
 #ifdef R1P
 	I.sun = r1_v_TEXCOORD5.xyz;
+	I.sky = r1_v_TEXCOORD5.w;
 	I.tan_w = r1_v_TEXCOORD6;
 #endif
 	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);
