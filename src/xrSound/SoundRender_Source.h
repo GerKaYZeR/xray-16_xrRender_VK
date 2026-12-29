@@ -1,6 +1,9 @@
 #pragma once
 
-struct OggVorbis_File;
+// Имя звука без расширения. Срезаются только расширения звуковых файлов: точка бывает и в самом имени («a ft. b.mp3»).
+void sound_name_strip(pstr name);
+
+class CSoundRender_Stream;
 
 enum class SoundFormat : u8
 {
@@ -41,9 +44,6 @@ class XRSOUND_API CSoundRender_Source final : public CSound_source
     SoundSourceInfo m_info{};
 
 private:
-    void i_decompress(OggVorbis_File* ovf, char* dest, u32 size) const;
-    void i_decompress(OggVorbis_File* ovf, float* dest, u32 size) const; // this overload clamps denormalized sounds
-
     bool LoadWave(pcstr name);
 
 public:
@@ -59,10 +59,10 @@ public:
     bool load(pcstr name);
     void unload();
 
-    OggVorbis_File* open() const;
-    void close(OggVorbis_File*& ovf) const;
+    CSoundRender_Stream* open() const; // nullptr -- файл больше не читается
+    void close(CSoundRender_Stream*& stream) const;
 
-    void decompress(void* dest, u32 byte_offset, u32 size, OggVorbis_File* ovf) const;
+    void decompress(void* dest, u32 byte_offset, u32 size, CSoundRender_Stream* stream) const;
 
     [[nodiscard]] const auto& data_info() const { return m_data_info; }
     [[nodiscard]] const auto&      info() const { return m_info; }

@@ -106,8 +106,7 @@ CSound* CSoundRender_Core::create(pcstr fName, esound_type sound_type, u32 game_
 
     string_path fn;
     xr_strcpy(fn, fName);
-    if (strext(fn))
-        *strext(fn) = 0;
+    sound_name_strip(fn);
 
     CSoundRender_Source* handle = i_create_source(fn);
     if (!handle)
@@ -133,8 +132,7 @@ void CSoundRender_Core::attach_tail(CSound& snd, pcstr fName)
         return;
     string_path fn;
     xr_strcpy(fn, fName);
-    if (strext(fn))
-        *strext(fn) = 0;
+    sound_name_strip(fn);
     if (!snd.fn_attached[0].empty() && !snd.fn_attached[1].empty())
     {
 #ifndef MASTER_GOLD

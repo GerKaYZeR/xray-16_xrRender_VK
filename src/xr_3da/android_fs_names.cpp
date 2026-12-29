@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <dirent.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -54,7 +55,8 @@ bool needs_conv(const char* s, bool* valid_utf8)
     return high;
 }
 
-// cp1251 -> UTF-8 для пути (только невалидный UTF-8). Буфер на поток, четыре гнезда на вызов.
+// cp1251 -> UTF-8 для пути. По частям между «/»: часть, уже верная в UTF-8, остаётся как есть -- from_fs не трогает имена, которых
+// в cp1251 не записать. Буфер на поток, четыре гнезда на вызов.
 const char* to_fs(const char* path, int slot = 0)
 {
     if (!path)
@@ -65,8 +67,19 @@ const char* to_fs(const char* path, int slot = 0)
     static thread_local char buf[2][4096 * 2];
     char* o = buf[slot & 1];
     size_t n = 0;
+    bool keep = false, start = true;
     for (const unsigned char* p = reinterpret_cast<const unsigned char*>(path); *p && n + 4 < sizeof buf[0]; ++p)
     {
+        if (start)
+        {
+            char part[NAME_MAX * 2];
+            size_t len = 0;
+            while (p[len] && p[len] != '/' && len + 1 < sizeof part) { part[len] = char(p[len]); ++len; }
+            part[len] = 0;
+            needs_conv(part, &keep);
+        }
+        start = *p == '/';
+        if (keep) { o[n++] = char(*p); continue; }
         unsigned cp;
         if (*p < 0x80) cp = *p;
         else if (*p >= 0xC0) cp = 0x410 + (*p - 0xC0);
@@ -79,32 +92,39 @@ const char* to_fs(const char* path, int slot = 0)
     return o;
 }
 
-// UTF-8 -> cp1251 на месте (результат не длиннее исходного); только если есть кириллица.
+// UTF-8 -> cp1251 на месте (результат не длиннее исходного). Имя, в котором есть символ не из cp1251 («ö», «⧸», иероглифы), остаётся
+// в UTF-8: с «_» вместо такого символа файл уже не открыть.
 void from_fs(char* s)
 {
     bool valid;
     if (!needs_conv(s, &valid) || !valid)
         return;
-    unsigned char* w = reinterpret_cast<unsigned char*>(s);
-    for (const unsigned char* p = w; *p;)
+    char out[NAME_MAX * 2];
+    size_t n = 0;
+    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(s); *p;)
     {
-        if (*p < 0x80) { *w++ = *p++; continue; }
+        if (n + 1 >= sizeof out)
+            return;
+        if (*p < 0x80) { out[n++] = char(*p++); continue; }
         unsigned cp; int len;
         if ((*p & 0xE0) == 0xC0) { cp = *p & 0x1F; len = 2; }
         else if ((*p & 0xF0) == 0xE0) { cp = *p & 0x0F; len = 3; }
         else { cp = *p & 0x07; len = 4; }
         for (int i = 1; i < len; ++i) cp = (cp << 6) | (p[i] & 0x3F);
         p += len;
-        if (cp >= 0x410 && cp <= 0x44F) *w++ = static_cast<unsigned char>(0xC0 + (cp - 0x410));
-        else
+        if (cp >= 0x410 && cp <= 0x44F)
         {
-            unsigned char b = 0x5F;
-            for (unsigned i = 0; i < 64; ++i)
-                if (kCp1251High[i] == cp) { b = static_cast<unsigned char>(0x80 + i); break; }
-            *w++ = b;
+            out[n++] = char(0xC0 + (cp - 0x410));
+            continue;
         }
+        unsigned i = 0;
+        while (i < 64 && kCp1251High[i] != cp) ++i;
+        if (i == 64)
+            return;
+        out[n++] = char(0x80 + i);
     }
-    *w = 0;
+    out[n] = 0;
+    strcpy(s, out);
 }
 } // namespace
 

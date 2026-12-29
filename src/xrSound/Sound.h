@@ -40,6 +40,9 @@ using Fvector2 = _vector2<float>;
 struct Fbox3;
 using Fbox = Fbox3;
 
+// Файл звука по имени без расширения: ogg, opus, mp3, flac, m4a или wav, в папке уровня или в $game_sounds$.
+XRSOUND_API bool sound_file_find(string_path& path, pcstr name);
+
 XRSOUND_API extern u32 psSoundModel;
 XRSOUND_API extern float psSoundVEffects;
 XRSOUND_API extern float psSoundVFactor;

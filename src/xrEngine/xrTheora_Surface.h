@@ -8,9 +8,7 @@
 
 // refs
 class CTheoraStream;
-#if defined(XR_PLATFORM_ANDROID)
-class CVideoMediaCodec;
-#endif
+class CVideoDecoder;
 
 class ENGINE_API CTheoraSurface
 {
@@ -22,10 +20,8 @@ class ENGINE_API CTheoraSurface
 #endif
     CTheoraStream* m_rgb;
     CTheoraStream* m_alpha;
-#if defined(XR_PLATFORM_ANDROID)
-    // Ролик mp4 -- вместо Theora, аппаратным декодером.
-    CVideoMediaCodec* m_hw{};
-#endif
+    // Ролик не Theora: видеоблок телефона или модуль xrMedia, разбор в своём потоке.
+    CVideoDecoder* m_video{};
 
     u32 tm_start;
     u32 tm_play;
@@ -66,23 +62,21 @@ public:
     u32 Width(bool bRealSize);
     u32 Height(bool bRealSize);
 
-#if defined(XR_PLATFORM_ANDROID)
-    // Размер кадра ролика mp4, не открывая его для показа. Разметка роликов
-    // задаёт вырез в точках старого ogm, а mp4 на его месте -- другого размера.
-    static bool Mp4FrameSize(pcstr path, u32& width, u32& height);
-#endif
+    // Файл ролика по имени текстуры без расширения. theora -- нашёлся старый ogm.
+    static bool Find(string_path& path, pcstr name, bool& theora);
+    // Размер кадра такого ролика, не открывая его для показа. Разметка роликов
+    // задаёт вырез в точках старого ogm, а новый на его месте -- другого размера.
+    static bool FrameSize(pcstr path, u32& width, u32& height);
 
-#if defined(XR_PLATFORM_ANDROID)
-    // Кадр аппаратного декодера отдаётся как есть, без копии в DecompressFrame:
-    // точки B, G, R, A, строки без зазоров. false -- ролик не аппаратный.
+    // Кадр из потока декодера отдаётся как есть, без копии в DecompressFrame:
+    // точки B, G, R, A, строки без зазоров. false -- ролик Theora.
     using frame_sink = void (*)(void* context, const void* pixels, u32 width, u32 height);
     bool HardwareFrame(frame_sink sink, void* context);
-    bool IsHardware() const { return m_hw != nullptr; }
+    bool IsThreaded() const { return m_video != nullptr; }
     // Кадры -- прямо в отображённую память видеочипа (count слотов по кадру).
     void SetFrameMemory(void* const* slots, u32 count);
     // Слот со свежим кадром, отданный на копирование в этом кадре, или -1.
     int TakeFreshSlot();
-#endif
 };
 
 #endif // xrTheora_SurfaceH

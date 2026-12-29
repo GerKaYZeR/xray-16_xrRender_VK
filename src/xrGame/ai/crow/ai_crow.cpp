@@ -56,7 +56,7 @@ void CAI_Crow::SAnim::Load(IKinematicsAnimated* visual, cpcstr prefix, cpcstr pr
 void CAI_Crow::SSound::Load(LPCSTR prefix)
 {
     string_path fn;
-    if (FS.exist(fn, "$game_sounds$", prefix, ".ogg"))
+    if (sound_file_find(fn, prefix))
     {
         m_Sounds.push_back(ref_sound());
         m_Sounds.back().create(prefix, st_Effect, sg_SourceType);
@@ -65,7 +65,7 @@ void CAI_Crow::SSound::Load(LPCSTR prefix)
     {
         string64 name;
         xr_sprintf(name, "%s_%d", prefix, i);
-        if (FS.exist(fn, "$game_sounds$", name, ".ogg"))
+        if (sound_file_find(fn, name))
         {
             m_Sounds.push_back(ref_sound());
             m_Sounds.back().create(name, st_Effect, sg_SourceType);

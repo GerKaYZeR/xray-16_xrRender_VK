@@ -2210,6 +2210,8 @@ target_sources(xrGame PRIVATE
     #ui/UIFrameLine.h
     ui/UIGameLog.cpp
     ui/UIGameLog.h
+    ui/UIMediaPlayer.cpp
+    ui/UIMediaPlayer.h
     ui/UIGameTutorial.cpp
     ui/UIGameTutorial.h
     ui/UIGameTutorialSimpleItem.cpp

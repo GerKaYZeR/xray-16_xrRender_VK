@@ -229,6 +229,8 @@ target_sources_grouped(
     cdecl_cast.hpp
     FTimer.cpp
     FTimer.h
+    MediaModule.cpp
+    MediaModule.h
     ModuleLookup.cpp
     ModuleLookup.hpp
     resource.h

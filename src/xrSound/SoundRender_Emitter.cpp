@@ -4,7 +4,7 @@
 #include "SoundRender_Core.h"
 #include "SoundRender_Scene.h"
 #include "SoundRender_Source.h"
-#include <vorbis/vorbisfile.h>
+#include "SoundRender_Stream.h"
 
 #include "xrCore/Threading/TaskManager.hpp"
 
@@ -53,11 +53,7 @@ CSoundRender_Emitter::~CSoundRender_Emitter()
     wait_prefill();
     // ovf утекал: поток Ogg, открытый в start(), у звука, закончившегося в состоянии «имитация» (далеко, не слышно), нигде не закрывался:
     // читатель архива и буферы декодера копились (OLR, собаки/аномалии: 1400 читателей, куча 2 ГБ, 18.11)
-    if (ovf)
-    {
-        ov_clear(ovf);
-        xr_delete(ovf);
-    }
+    xr_delete(ovf);
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -155,7 +151,10 @@ void CSoundRender_Emitter::fill_data(void* dest, u32 offset, u32 size)
 {
     if (!ovf)
         ovf = source()->open();
-    source()->decompress(dest, offset, size, ovf);
+    if (ovf)
+        source()->decompress(dest, offset, size, ovf);
+    else // файл пропал, пока звук играл
+        memset(dest, 0, size);
 }
 
 void CSoundRender_Emitter::fill_block(void* ptr, u32 size)

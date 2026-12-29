@@ -658,10 +658,10 @@ void CTexture::apply_theora(CBackend& /*cmd_list*/, u32 /*dwStage*/)
         return;
 
 #if defined(XR_PLATFORM_ANDROID)
-    // Ролик mp4: декодер пишет точки прямо в отображённый буфер видеочипа, здесь
+    // Ролик не Theora: декодер пишет точки прямо в отображённый буфер видеочипа, здесь
     // -- только команда копирования. Копия кадра 2560x1440 (14,7 МБ) в потоке
     // кадра стоила 10-20 мс и давала рывки.
-    if (pTheora->IsHardware())
+    if (pTheora->IsThreaded())
     {
         const u32 w = pTheora->Width(true), h = pTheora->Height(true);
         const size_t frame_bytes = (size_t(w) * h * sizeof(u32) + 255) & ~size_t(255);
@@ -1027,28 +1027,13 @@ void CTexture::Load()
     Preload();
 
     string_path fn;
-    // На Android ролик mp4, если он есть, -- раньше ogm: его разбирает видеоблок.
-    const bool video =
-#if defined(XR_PLATFORM_ANDROID)
-        FS.exist(fn, "$game_textures$", cName.c_str(), ".mp4") ||
-#endif
-        FS.exist(fn, "$game_textures$", cName.c_str(), ".ogm");
-    if (video)
+    bool theora;
+    if (CTheoraSurface::Find(fn, cName.c_str(), theora))
     {
         pTheora = xr_new<CTheoraSurface>();
         m_play_time = 0xFFFFFFFF;
 
-        bool loaded = pTheora->Load(fn);
-#if defined(XR_PLATFORM_ANDROID)
-        // mp4 не открылся (например, лежит в архиве, а не файлом) -- берём ogm.
-        if (!loaded && FS.exist(fn, "$game_textures$", cName.c_str(), ".ogm"))
-        {
-            xr_delete(pTheora);
-            pTheora = xr_new<CTheoraSurface>();
-            loaded = pTheora->Load(fn);
-        }
-#endif
-        if (!loaded)
+        if (!pTheora->Load(fn))
         {
             xr_delete(pTheora);
             FATAL("Can't open video stream");

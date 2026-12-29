@@ -30,8 +30,7 @@ void CMMSound::Init(CUIXml& xml_doc, LPCSTR path)
 bool CMMSound::check_file(LPCSTR fname)
 {
     string_path _path;
-    strconcat(sizeof(_path), _path, fname, ".ogg");
-    return FS.exist("$game_sounds$", _path) ? true : false;
+    return sound_file_find(_path, fname);
 }
 
 void CMMSound::whell_Play()

@@ -72,6 +72,15 @@ for lib in libmain_hook.so libhook_impl.so; do
 done
 echo "хуки драйвера: libmain_hook.so, libhook_impl.so"
 
+# Модуль видео и звука на ffmpeg: движок грузит его сам, если он есть.
+if [ -f "$BIN/libxrMedia.so" ]; then
+    "$STRIP" -o "$LIBS_DST/libxrMedia.so" "$BIN/libxrMedia.so"
+    echo "модуль ffmpeg: libxrMedia.so, $(( $(stat -c %s "$LIBS_DST/libxrMedia.so") / 1024 / 1024 )) МБ"
+else
+    rm -f "$LIBS_DST/libxrMedia.so"
+    echo "модуля ffmpeg нет: останутся ogg, ogm и аппаратные ролики"
+fi
+
 # The whole engine is linked into libmain.so (BUILD_SHARED_LIBS=OFF, see
 # configure.sh). A shared-libs build still produces a libmain.so, but only a
 # stub, and the APK would ship without the engine. It is tens of MB stripped.

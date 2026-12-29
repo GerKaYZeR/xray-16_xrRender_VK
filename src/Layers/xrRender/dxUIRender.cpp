@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "xrEngine/xrTheora_Surface.h"
 #include "dxUIRender.h"
 
 #include "dxUIShader.h"
@@ -172,7 +173,7 @@ LPCSTR dxUIRender::UpdateShaderName(LPCSTR tex_name, LPCSTR sh_name)
     string_path buff;
     // Тот же признак, что у декодера роликов: на PowerVR BXM/GE8322 шейдер yuv2rgb не собирается (цвет считает процессор).
     // strstr(Core.Params,"-ps_movie") &&
-    if (GEnv.Render->HWSupportsShaderYUV2RGB() && FS.exist(buff, "$game_textures$", tex_name, ".ogm"))
+    if (bool theora; GEnv.Render->HWSupportsShaderYUV2RGB() && CTheoraSurface::Find(buff, tex_name, theora))
         return "hud" DELIMITER "movie";
     else
         return sh_name;

@@ -192,7 +192,8 @@ void CTexture::Load()
 
     // Check for OGM
     string_path fn;
-    const bool hasVideoTexture = FS.exist(fn, "$game_textures$", cName.c_str(), ".ogm");
+    bool theora;
+    const bool hasVideoTexture = CTheoraSurface::Find(fn, cName.c_str(), theora);
     if (hasVideoTexture)
     {
         // AVI

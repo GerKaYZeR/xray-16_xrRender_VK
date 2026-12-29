@@ -19,7 +19,7 @@ CScriptSound::CScriptSound(LPCSTR caSoundName, ESoundTypes sound_type)
     m_bIsNoSound = !Engine.Sound.IsSoundEnabled();
     m_caSoundToPlay = caSoundName;
     string_path l_caFileName;
-    if (FS.exist(l_caFileName, "$game_sounds$", caSoundName, ".ogg"))
+    if (sound_file_find(l_caFileName, caSoundName))
         m_sound.create(caSoundName, st_Effect, sound_type);
     else
         GEnv.ScriptEngine->script_log(LuaMessageType::Error, "File not found \"%s\"!", l_caFileName);

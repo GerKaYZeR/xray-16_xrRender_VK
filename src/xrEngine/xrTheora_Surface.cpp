@@ -2,6 +2,8 @@
 #include "xrTheora_Surface.h"
 #include "xrTheora_Stream.h"
 #include "xrVideo_MediaCodec.h"
+#include "xrVideo_Software.h"
+#include "xrCore/MediaModule.h"
 
 CTheoraSurface::CTheoraSurface()
 {
@@ -26,9 +28,7 @@ CTheoraSurface::CTheoraSurface()
 
 CTheoraSurface::~CTheoraSurface()
 {
-#if defined(XR_PLATFORM_ANDROID)
-    xr_delete(m_hw);
-#endif
+    xr_delete(m_video);
     xr_delete(m_rgb);
     xr_delete(m_alpha);
 #ifdef SDL_OUTPUT
@@ -38,10 +38,8 @@ CTheoraSurface::~CTheoraSurface()
 
 void CTheoraSurface::Reset()
 {
-#if defined(XR_PLATFORM_ANDROID)
-    if (m_hw)
-        m_hw->Rewind();
-#endif
+    if (m_video)
+        m_video->Rewind();
     if (m_rgb)
         m_rgb->Reset();
     if (m_alpha)
@@ -93,13 +91,11 @@ bool CTheoraSurface::Update(u32 _time)
                 return false;
             }
         }
-#if defined(XR_PLATFORM_ANDROID)
-        if (m_hw)
+        if (m_video)
         {
-            m_hw->SetTarget(tm_play, Device.dwFrame);
-            redraw = m_hw->HasFresh();
+            m_video->SetTarget(tm_play, Device.dwFrame);
+            redraw = m_video->HasFresh();
         }
-#endif
         if (m_rgb)
             redraw |= m_rgb->Decode(tm_play);
         if (m_alpha)
@@ -109,26 +105,91 @@ bool CTheoraSurface::Update(u32 _time)
     return redraw;
 }
 
+#if defined(XR_PLATFORM_ANDROID)
+// Контейнеры, которые Android разбирает сам.
+static bool hardware_container(pcstr ext)
+{
+    for (pcstr known : { ".mp4", ".m4v", ".webm", ".mkv" })
+        if (!xr_stricmp(ext, known))
+            return true;
+    return false;
+}
+
+// Старый ogm рядом с роликом. Если видеоблок ролика не взял, играем его: он легче, чем разбирать HD процессором.
+static bool theora_twin(pcstr path, string_path& ogm)
+{
+    xr_strcpy(ogm, path);
+    *strext(ogm) = 0;
+    xr_strcat(ogm, ".ogm");
+    return FS.exist(ogm);
+}
+#endif
+
+bool CTheoraSurface::Find(string_path& path, pcstr name, bool& theora)
+{
+    theora = false;
+#if defined(XR_PLATFORM_ANDROID)
+    // На Android ролик mp4, если он есть, -- раньше ogm: его разбирает видеоблок.
+    if (FS.exist(path, "$game_textures$", name, ".mp4"))
+        return true;
+#endif
+    // Обычных текстур тысячи, и перебирать для каждой десяток расширений дорого: новые ищем, только если
+    // это уже ролик или картинки с таким именем нет вовсе.
+    const bool ogm = FS.exist(path, "$game_textures$", name, ".ogm");
+    if (ogm || (!FS.exist(path, "$game_textures$", name, ".dds") && !FS.exist(path, "$game_textures$", name, ".seq")))
+    {
+        for (pcstr ext : { ".mp4", ".webm", ".mkv", ".m4v", ".mov", ".avi", ".bik", ".mpg", ".wmv", ".ogv" })
+        {
+            if (!FS.exist(path, "$game_textures$", name, ext))
+                continue;
+#if defined(XR_PLATFORM_ANDROID)
+            if (hardware_container(ext))
+                return true;
+#endif
+            if (XRay::MediaModule())
+                return true;
+        }
+    }
+    theora = ogm;
+    return ogm && FS.exist(path, "$game_textures$", name, ".ogm");
+}
+
 bool CTheoraSurface::Load(const char* fname)
 {
     VERIFY(false == ready);
-#if defined(XR_PLATFORM_ANDROID)
-    if (pcstr ext = strext(fname); ext && !xr_stricmp(ext, ".mp4"))
+    if (pcstr ext = strext(fname); ext && xr_stricmp(ext, ".ogm"))
     {
         R_ASSERT(GEnv.Render);
         bShaderYUV2RGB = GEnv.Render->HWSupportsShaderYUV2RGB();
-        m_hw = xr_new<CVideoMediaCodec>();
-        if (!m_hw->Load(fname, bShaderYUV2RGB))
+#if defined(XR_PLATFORM_ANDROID)
+        if (hardware_container(ext))
         {
-            xr_delete(m_hw);
-            return false;
+            auto* hardware = xr_new<CVideoMediaCodec>();
+            if (hardware->Load(fname, bShaderYUV2RGB))
+                m_video = hardware;
+            else
+            {
+                xr_delete(hardware);
+                if (string_path ogm; theora_twin(fname, ogm))
+                    return Load(ogm);
+            }
         }
-        tm_total = m_hw->DurationMs();
+#endif
+        if (!m_video)
+        {
+            auto* software = xr_new<CVideoSoftware>();
+            if (software->Load(fname, bShaderYUV2RGB))
+                m_video = software;
+            else
+                xr_delete(software);
+        }
+        if (!m_video)
+            return false;
+        tm_total = m_video->DurationMs();
         tm_play = 0;
         ready = true;
         return true;
     }
-#endif
     m_rgb = xr_new<CTheoraStream>();
     bool res = m_rgb->Load(fname);
     if (res)
@@ -194,21 +255,26 @@ bool CTheoraSurface::Load(const char* fname)
     return res;
 }
 
-#if defined(XR_PLATFORM_ANDROID)
-bool CTheoraSurface::Mp4FrameSize(pcstr path, u32& width, u32& height)
+bool CTheoraSurface::FrameSize(pcstr path, u32& width, u32& height)
 {
-    return CVideoMediaCodec::ProbeSize(path, width, height);
-}
+#if defined(XR_PLATFORM_ANDROID)
+    if (hardware_container(strext(path)))
+    {
+        if (CVideoMediaCodec::ProbeSize(path, width, height))
+            return true;
+        if (string_path ogm; theora_twin(path, ogm))
+            return false; // играться будет он, с вырезом из разметки
+    }
 #endif
+    return CVideoSoftware::ProbeSize(path, width, height);
+}
 
 u32 CTheoraSurface::Width(bool bRealSize)
 {
-#if defined(XR_PLATFORM_ANDROID)
     // Размер текстуры -- ровно кадр: степень двойки не нужна, а 2560x1440
     // вышли бы в 4096x2048, вчетверо больше памяти.
-    if (m_hw)
-        return m_hw->Width();
-#endif
+    if (m_video)
+        return m_video->Width();
     // return m_rgb->t_info.frame_width;
 
     if (bRealSize)
@@ -219,10 +285,8 @@ u32 CTheoraSurface::Width(bool bRealSize)
 
 u32 CTheoraSurface::Height(bool bRealSize)
 {
-#if defined(XR_PLATFORM_ANDROID)
-    if (m_hw)
-        return m_hw->Height();
-#endif
+    if (m_video)
+        return m_video->Height();
     // return m_rgb->t_info.frame_height;
 
     if (bRealSize)
@@ -232,30 +296,27 @@ u32 CTheoraSurface::Height(bool bRealSize)
     ;
 }
 
-#if defined(XR_PLATFORM_ANDROID)
 void CTheoraSurface::SetFrameMemory(void* const* slots, u32 count)
 {
-    if (m_hw)
-        m_hw->SetFrameMemory(slots, count);
+    if (m_video)
+        m_video->SetFrameMemory(slots, count);
 }
 
-int CTheoraSurface::TakeFreshSlot() { return m_hw ? m_hw->TakeFresh(Device.dwFrame) : -1; }
+int CTheoraSurface::TakeFreshSlot() { return m_video ? m_video->TakeFresh(Device.dwFrame) : -1; }
 
 bool CTheoraSurface::HardwareFrame(frame_sink sink, void* context)
 {
-    if (!m_hw)
+    if (!m_video)
         return false;
-    m_hw->WithFrame([&](const u32* pixels, u32 width, u32 height) { sink(context, pixels, width, height); });
+    m_video->WithFrame([&](const u32* pixels, u32 width, u32 height) { sink(context, pixels, width, height); });
     return true;
 }
-#endif
 
 void CTheoraSurface::DecompressFrame(u32* data, u32 _width, int& _pos)
 {
-#if defined(XR_PLATFORM_ANDROID)
-    if (m_hw)
+    if (m_video)
     {
-        m_hw->WithFrame([&](const u32* pixels, u32 width, u32 height)
+        m_video->WithFrame([&](const u32* pixels, u32 width, u32 height)
         {
             for (u32 row = 0; row < height; ++row)
                 std::memcpy(data + size_t(row) * (width + _width), pixels + size_t(row) * width, width * sizeof(u32));
@@ -263,7 +324,6 @@ void CTheoraSurface::DecompressFrame(u32* data, u32 _width, int& _pos)
         });
         return;
     }
-#endif
     VERIFY(m_rgb);
     yuv_buffer* yuv_rgb = m_rgb->CurrentFrame();
     yuv_buffer* yuv_alpha = m_alpha ? m_alpha->CurrentFrame() : 0;

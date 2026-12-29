@@ -453,6 +453,9 @@ void CGamePersistent::game_loaded()
             if (!m_intro->Start("game_loaded"))
                 m_intro->Destroy();
         }
+        // Без «нажмите любую клавишу» ролик новой игры запускать больше некому, а без него у ЧН не идёт и вступительная сцена.
+        else if (!g_keypress_on_start && m_game_params.m_e_game_type == eGameIDSingle)
+            start_game_intro();
     }
 }
 

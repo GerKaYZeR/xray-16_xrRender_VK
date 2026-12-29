@@ -9,8 +9,7 @@ CSoundRender_Source* CSoundRender_Core::i_create_source(pcstr name)
     string256 id;
     xr_strcpy(id, name);
     xr_strlwr(id);
-    if (strext(id))
-        * strext(id) = 0;
+    sound_name_strip(id);
 
     {
         ScopeLock scope(&s_sources_lock);
@@ -23,7 +22,13 @@ CSoundRender_Source* CSoundRender_Core::i_create_source(pcstr name)
 
     // Load a _new one
     CSoundRender_Source source;
-    if (source.load(id))
+    // Имена файлов на Android и Linux различают регистр: у чужой музыки в них бывают заглавные буквы.
+    string_path given;
+    xr_strcpy(given, name);
+    sound_name_strip(given);
+    string_path found;
+    const bool as_given = 0 != xr_strcmp(given, id) && !sound_file_find(found, id) && sound_file_find(found, given);
+    if (source.load(as_given ? given : id))
     {
         ScopeLock scope(&s_sources_lock);
         CSoundRender_Source* S = xr_new<CSoundRender_Source>(std::move(source));

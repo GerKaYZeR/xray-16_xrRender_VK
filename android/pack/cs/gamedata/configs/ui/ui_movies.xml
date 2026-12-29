@@ -96,7 +96,7 @@ FOR RUSSIAN ONLY !!!
           <pause_state>on</pause_state>
           <function_on_stop>xr_effects.start_marsh_intro</function_on_stop>
           <video_wnd x="0" y="0" width="1024" height="768" stretch="1">
-            <texture x="0" y="0" width="2560" height="1440">intro\intro_half</texture>
+            <texture x="1" y="1" width="628" height="358">intro\intro_half</texture>
           </video_wnd>
           
           <background x="0" y="0" width="1024" height="768" stretch="1">
@@ -340,7 +340,7 @@ FOR RUSSIAN ONLY !!!
         <function_on_start>xr_effects.game_disconnect</function_on_start>
         <function_on_stop>xr_effects.game_credits</function_on_stop>
         <video_wnd x="0" y="0" width="1024" height="768" stretch="1">
-          <texture x="0" y="0" width="2560" height="1440">intro\outro_half</texture>
+          <texture x="0" y="1" width="512" height="286">intro\outro_half</texture>
         </video_wnd>
         <background x="0" y="0" width="1024" height="768" stretch="1">
                 <texture>intro\intro_back</texture>

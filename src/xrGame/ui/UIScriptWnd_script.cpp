@@ -1,6 +1,7 @@
 #include "pch_script.h"
 
 #include "UIScriptWnd.h"
+#include "UIMediaPlayer.h" // только для скриптов: без ссылки отсюда статическая сборка (Android) его выбросила бы
 
 #include "xrUICore/ListWnd/UIListWnd.h"
 #include "xrUICore/TabControl/UITabControl.h"

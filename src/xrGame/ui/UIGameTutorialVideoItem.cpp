@@ -6,9 +6,7 @@
 #include "Common/object_broker.h"
 #include "xrEngine/xr_input.h"
 #include "xrEngine/xr_level_controller.h"
-#if defined(XR_PLATFORM_ANDROID)
 #include "xrEngine/xrTheora_Surface.h"
-#endif
 
 #include "Include/xrRender/UISequenceVideoItem.h"
 #include "Include/xrRender/UIShader.h"
@@ -75,7 +73,6 @@ void CUISequenceVideoItem::Load(CUIXml* xml, int idx)
     m_wnd = xr_new<CUIStatic>("Video window");
     m_wnd->SetAutoDelete(false);
     CUIXmlInit::InitStatic(*xml, "video_wnd", 0, m_wnd);
-#if defined(XR_PLATFORM_ANDROID)
     // Ролик заменён на mp4 (заставки в HD) -- вырез из разметки сделан под
     // кадр старого ogm и от нового кадра отрезал бы угол. Берём кадр целиком.
     // Разметку правят и моды («Повелитель Зоны» играет те же ролики из своего
@@ -84,10 +81,10 @@ void CUISequenceVideoItem::Load(CUIXml* xml, int idx)
         cpcstr tex = xml->Read("video_wnd:texture", 0, "");
         string_path fn;
         u32 w, h;
-        if (tex && tex[0] && FS.exist(fn, "$game_textures$", tex, ".mp4") && CTheoraSurface::Mp4FrameSize(fn, w, h))
+        bool theora;
+        if (tex && tex[0] && CTheoraSurface::Find(fn, tex, theora) && !theora && CTheoraSurface::FrameSize(fn, w, h))
             m_wnd->SetTextureRect(Frect().set(0.f, 0.f, float(w), float(h)));
     }
-#endif
     bool bFullScreen = (1 == xml->ReadAttribInt("video_wnd", 0, "fullscreen", 0));
     if (!bFullScreen)
     {

@@ -354,8 +354,12 @@ target_sources_grouped(
     xrTheora_Surface.cpp
     xrTheora_Surface.h
 
+    xrVideo_Decoder.cpp
+    xrVideo_Decoder.h
     xrVideo_MediaCodec.cpp
     xrVideo_MediaCodec.h
+    xrVideo_Software.cpp
+    xrVideo_Software.h
 )
 
 #target_sources_grouped(

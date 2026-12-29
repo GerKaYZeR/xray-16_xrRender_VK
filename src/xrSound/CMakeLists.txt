@@ -81,6 +81,8 @@ target_sources_grouped(
     NAME "Source"
     FILES
     SoundRender_Source.cpp
+    SoundRender_Stream.cpp
+    SoundRender_Stream.h
     SoundRender_Source.h
 )
 

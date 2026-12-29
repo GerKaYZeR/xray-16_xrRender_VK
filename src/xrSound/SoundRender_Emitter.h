@@ -6,7 +6,7 @@
 #include "SoundRender_Environment.h"
 #include "SoundRender_Scene.h"
 
-struct OggVorbis_File;
+class CSoundRender_Stream;
 
 class Task;
 
@@ -93,7 +93,7 @@ public:
     void move_cursor(int offset);
 
 private:
-    OggVorbis_File* ovf{};
+    CSoundRender_Stream* ovf{};
 
     xr_vector<u8> temp_buf[sdef_target_count_prefill];
 #if defined(XR_PLATFORM_ANDROID)

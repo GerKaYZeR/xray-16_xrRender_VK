@@ -100,10 +100,8 @@ CVideoMediaCodec::~CVideoMediaCodec() { Stop(); }
 bool CVideoMediaCodec::ProbeSize(pcstr path, u32& width, u32& height)
 {
     string_path real;
-    xr_strcpy(real, path);
-    for (char* c = real; *c; ++c)
-        if (*c == '\\')
-            *c = '/';
+    if (!FS.open_path(path, real)) // у файла мода настоящий путь -- другой, а внутрь архива видеоблок не заглянет
+        return false;
 
     const int fd = open(real, O_RDONLY | O_CLOEXEC);
     if (fd < 0)
@@ -138,10 +136,11 @@ bool CVideoMediaCodec::Load(pcstr path, bool yuv_packed)
     m_yuv_packed = yuv_packed;
 
     string_path real;
-    xr_strcpy(real, path);
-    for (char* c = real; *c; ++c)
-        if (*c == '\\')
-            *c = '/';
+    if (!FS.open_path(path, real))
+    {
+        Msg("* Ролик %s: в архиве, видеоблок его не откроет", path);
+        return false;
+    }
 
     m_fd = open(real, O_RDONLY | O_CLOEXEC);
     if (m_fd < 0)
@@ -209,31 +208,13 @@ bool CVideoMediaCodec::Load(pcstr path, bool yuv_packed)
         AMediaCodec_releaseName(m_codec, name);
     }
 
-    for (auto& frame : m_own)
-    {
-        frame.resize(size_t(m_width) * m_height);
-        m_slots.push_back({ frame.data() });
-    }
-
-    m_worker = std::thread([this]
-    {
-        xrDebug::OnThreadSpawn();
-        Worker();
-    });
+    StartWorker();
     return true;
 }
 
 void CVideoMediaCodec::Stop()
 {
-    if (m_worker.joinable())
-    {
-        {
-            std::scoped_lock guard(m_lock);
-            m_quit = true;
-        }
-        m_wake.notify_all();
-        m_worker.join();
-    }
+    StopWorker();
     if (m_codec)
     {
         AMediaCodec_stop(m_codec);
@@ -250,62 +231,6 @@ void CVideoMediaCodec::Stop()
         close(m_fd);
         m_fd = -1;
     }
-}
-
-void CVideoMediaCodec::SetTarget(u32 time_ms, u64 frame)
-{
-    {
-        std::scoped_lock guard(m_lock);
-        if (m_target == time_ms && m_frame == frame)
-            return;
-        m_frame = frame;
-        m_target = time_ms;
-        m_target_changed = true;
-    }
-    m_wake.notify_all();
-}
-
-void CVideoMediaCodec::SetFrameMemory(void* const* slots, u32 count)
-{
-    std::unique_lock guard(m_lock);
-    // Прежнюю память могут освободить сразу после возврата: дождаться конца записи в неё.
-    m_wake.wait(guard, [this] { return !m_busy; });
-    m_slots.clear();
-    for (u32 i = 0; i < count; ++i)
-        m_slots.push_back({ static_cast<u32*>(slots[i]) });
-    ++m_generation; // кадр, который сейчас переводится в старый слот, не публикуем
-    m_shown = -1;
-    m_fresh = false;
-}
-
-int CVideoMediaCodec::TakeFresh(u64 frame)
-{
-    std::scoped_lock guard(m_lock);
-    if (!m_fresh || m_shown < 0)
-        return -1;
-    m_fresh = false;
-    slot& s = m_slots[m_shown];
-    s.taken = true;
-    s.taken_frame = frame;
-    return m_shown;
-}
-
-bool CVideoMediaCodec::HasFresh()
-{
-    std::scoped_lock guard(m_lock);
-    return m_fresh;
-}
-
-void CVideoMediaCodec::Rewind()
-{
-    std::unique_lock guard(m_lock);
-    if (!m_worker.joinable())
-        return;
-    m_rewind = true;
-    m_target = 0;
-    m_fresh = false;
-    m_wake.notify_all();
-    m_wake.wait(guard, [this] { return !m_rewind || m_quit; });
 }
 
 bool CVideoMediaCodec::FeedInput()
@@ -458,25 +383,9 @@ void CVideoMediaCodec::Worker()
         }
         if (best >= 0)
         {
-            // Свободный слот: не показанный и не читаемый видеочипом.
-            int target_slot = -1;
-            u32* pixels = nullptr;
+            u32* pixels;
             u32 generation;
-            {
-                std::scoped_lock guard(m_lock);
-                generation = m_generation;
-                for (int i = 0; i < int(m_slots.size()); ++i)
-                {
-                    const slot& s = m_slots[i];
-                    if (i != m_shown && (!s.taken || s.taken_frame + SLOT_DELAY <= m_frame))
-                    {
-                        target_slot = i;
-                        pixels = s.pixels;
-                        m_busy = true;
-                        break;
-                    }
-                }
-            }
+            const int target_slot = AcquireSlot(pixels, generation);
             if (!pixels && m_pending >= 0)
             {
                 // Слотов нет, а следующий кадр уже ждёт своего времени: этот
@@ -499,17 +408,7 @@ void CVideoMediaCodec::Worker()
                 if (data)
                     Convert(data + best_offset, size_t(best_size), pixels);
                 AMediaCodec_releaseOutputBuffer(m_codec, size_t(best), false);
-                {
-                    std::scoped_lock guard(m_lock);
-                    m_busy = false;
-                    if (data && generation == m_generation)
-                    {
-                        m_slots[target_slot].taken = false;
-                        m_shown = target_slot;
-                        m_fresh = true;
-                    }
-                }
-                m_wake.notify_all();
+                PublishSlot(target_slot, generation, data != nullptr);
             }
         }
 
