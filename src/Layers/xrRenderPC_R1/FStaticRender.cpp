@@ -38,6 +38,7 @@ ShaderElement* CRender::rimp_select_sh_dynamic(dxRender_Visual* pVisual, float /
             pVisual->shader->E[SE_R1_NORMAL_HQ] : pVisual->shader->E[SE_R1_NORMAL_LQ])._get();
     case PHASE_POINT: return pVisual->shader->E[SE_R1_LPOINT]._get();
     case PHASE_SPOT: return pVisual->shader->E[SE_R1_LSPOT]._get();
+    case PHASE_SUN_SMAP: return pVisual->shader->E[SE_R1_SHADOW]._get();
     default: NODEFAULT;
     }
 #ifdef DEBUG
@@ -56,6 +57,7 @@ ShaderElement* CRender::rimp_select_sh_static(dxRender_Visual* pVisual, float cd
             ._get();
     case PHASE_POINT: return pVisual->shader->E[SE_R1_LPOINT]._get();
     case PHASE_SPOT: return pVisual->shader->E[SE_R1_LSPOT]._get();
+    case PHASE_SUN_SMAP: return pVisual->shader->E[SE_R1_SHADOW]._get();
     default: NODEFAULT;
     }
 #ifdef DEBUG
@@ -81,6 +83,8 @@ void CRender::create()
     Resources->RegisterConstantSetup("L_dynamic_pos", &r1_dlight_binder_PR);
     Resources->RegisterConstantSetup("L_dynamic_color", &r1_dlight_binder_color);
     Resources->RegisterConstantSetup("L_dynamic_xform", &r1_dlight_binder_xform);
+    Resources->RegisterConstantSetup("m_shadow", &r1p_shadow_binder_matrix);
+    Resources->RegisterConstantSetup("r1p_shadow", &r1p_shadow_binder_params);
 
     // distortion
     u32 v_dev = CAP_VERSION(HW.Caps.raster_major, HW.Caps.raster_minor);
@@ -165,6 +169,7 @@ void CRender::reset_begin()
         xr_delete(Details);
     }
     xr_delete(Target);
+    invalidate_r1p_sun_shadow(); // карта уничтожена вместе с целями
     //HWOCC.occq_destroy();
 }
 
@@ -242,7 +247,9 @@ void CRender::RenderScopeView()
     Device.mInvFullTransform.invert_44(Device.mFullTransform);
     SetCacheXform(Device.mView, Device.mProject);
 
+    r1_in_scope_view = true;
     Calculate();
+    r1_in_scope_view = false;
 
     particles_mt_window(false);
     g_r = 1;
@@ -680,6 +687,8 @@ void CRender::Calculate()
 
     //
     Lights.Update();
+
+    render_r1p_sun_shadow();
 
     // Main process
     dsgraph.marker++;

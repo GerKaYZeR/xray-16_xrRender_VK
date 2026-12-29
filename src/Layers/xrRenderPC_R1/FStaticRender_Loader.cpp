@@ -169,6 +169,8 @@ void CRender::level_Unload()
     // 1.
     xr_delete(rmPortals);
     last_sector_id = IRender_Sector::INVALID_SECTOR_ID;
+    largest_sector_id = IRender_Sector::INVALID_SECTOR_ID;
+    invalidate_r1p_sun_shadow();
     vLastCameraPos.set(flt_max, flt_max, flt_max);
     uLastLTRACK = 0;
 
@@ -455,6 +457,8 @@ void CRender::LoadSectors(IReader* fs)
 
     // load sectors
     xr_vector<CSector::level_sector_data_t> sectors_data;
+    float largest_sector_vol = 0.f;
+    largest_sector_id = IRender_Sector::INVALID_SECTOR_ID;
     IReader* S = fs->open_chunk(fsL_SECTORS);
     for (u32 i = 0;; i++)
     {
@@ -479,6 +483,14 @@ void CRender::LoadSectors(IReader* fs)
             size = P->find_chunk(fsP_Root);
             R_ASSERT(size == 4);
             sector_data.root_id = P->r_u32();
+
+            // Самый большой сектор -- улица, как у R2 (r2_loader.cpp): с него начинается обход для солнца.
+            const float vol = static_cast<dxRender_Visual*>(getVisual(sector_data.root_id))->vis.box.getvolume();
+            if (vol > largest_sector_vol)
+            {
+                largest_sector_vol = vol;
+                largest_sector_id = static_cast<IRender_Sector::sector_id_t>(i);
+            }
         }
         P->close();
     }

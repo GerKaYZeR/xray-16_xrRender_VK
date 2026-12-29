@@ -284,6 +284,10 @@ void CBlender_LmEbB::CompileProgrammable(CBlender_Compile& C) const
         C.r_Sampler_clf("s_hemi", C.L_textures[2].c_str());
         C.r_End();
         break;
+    case SE_R1_SHADOW:
+        if (!oBlend.value) // стёкла тени не бросают, как и у R2
+            C.r1p_smap_pass("r1p_smap", C.L_textures[0]);
+        break;
 #endif
     }
 }

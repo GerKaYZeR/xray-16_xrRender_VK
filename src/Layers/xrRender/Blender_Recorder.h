@@ -141,6 +141,9 @@ public:
     void r1_make_zfill(ref_pass& main_pass); // Blender_Recorder_R2.cpp
     bool r1_fog{};
     void r1_bind_ffp(); // Blender_Recorder_R2.cpp
+    // Карта теней солнца (renderer_vk_r1p), элемент SE_R1_SHADOW: проход только глубины, грани с обеих сторон.
+    // aref < 0 -- кастер непрозрачный, пиксельный шейдер пустой. В остальных режимах R1 прохода нет.
+    void r1p_smap_pass(pcstr vs, const shared_str& base, int aref = -1);
 #endif
     void r_Pass(LPCSTR vs, LPCSTR gs, LPCSTR ps, bool bFog, BOOL bZtest = TRUE, BOOL bZwrite = TRUE,
         BOOL bABlend = FALSE, D3DBLEND abSRC = D3DBLEND_ONE, D3DBLEND abDST = D3DBLEND_ZERO, BOOL aTest = FALSE,

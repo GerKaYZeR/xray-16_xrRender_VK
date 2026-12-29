@@ -62,6 +62,7 @@ void R_dsgraph_structure::render_graph(u32 _priority)
     RImplementation.BasicStats.Primitives.Begin(); // XXX: Refactor a bit later
 
     cmd_list.set_xform_world(Fidentity);
+    const bool sun_smap = is_sun_smap(); // пишется одна глубина: освещение объектов и материалов не нужно
 
 #if defined(USE_VK) && RENDER == R_R1 && defined(XR_PLATFORM_ANDROID)
     // Проход глубины (A2 плана 4.10): непрозрачная статика сначала рисуется только в глубину, потом цветом --
@@ -123,7 +124,8 @@ void R_dsgraph_structure::render_graph(u32 _priority)
             for (const auto& it : nrmPasses)
             {
                 cmd_list.set_Pass(it->first);
-                cmd_list.apply_lmaterial();
+                if (!sun_smap)
+                    cmd_list.apply_lmaterial();
 
                 mapNormalItems& items = it->second;
                 items.ssa = 0;
@@ -191,8 +193,11 @@ void R_dsgraph_structure::render_graph(u32 _priority)
                 for (auto& item : items)
                 {
                     cmd_list.set_xform_world(item.Matrix);
-                    RImplementation.apply_object(cmd_list, item.pObject);
-                    cmd_list.apply_lmaterial();
+                    if (!sun_smap)
+                    {
+                        RImplementation.apply_object(cmd_list, item.pObject);
+                        cmd_list.apply_lmaterial();
+                    }
 
                     const float LOD = calcLOD(item.ssa, item.pVisual->vis.sphere.R);
 #ifdef USE_DX11

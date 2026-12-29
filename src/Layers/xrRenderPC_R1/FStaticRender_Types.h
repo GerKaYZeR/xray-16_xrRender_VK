@@ -19,6 +19,9 @@ namespace xray::render::RENDER_NAMESPACE
 #define r1_RT_temp "$user$temp"
 #define rt_RT_temp_zb "$user$temp_zb" // surface
 
+// R1P: карта глубины солнца
+#define r1p_RT_smap_depth "$user$smap_depth"
+
 #define r1_RT_async_ss "$user$async_ss" // surface
 
 #define r2_T_sky0 "$user$sky0"

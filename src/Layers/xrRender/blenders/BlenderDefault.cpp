@@ -203,6 +203,7 @@ void CBlender_default::CompileProgrammable(CBlender_Compile& C) const
             C.r_Pass("model_def_shadow", "model_shadow", FALSE, FALSE, FALSE, TRUE, D3DBLEND_ZERO, D3DBLEND_SRCCOLOR, FALSE, 0);
             C.r_End();
             break;
+        case SE_R1_SHADOW: C.r1p_smap_pass("r1p_smap_model", base); break;
         default: break;
         }
         return;
@@ -309,6 +310,8 @@ void CBlender_default::CompileProgrammable(CBlender_Compile& C) const
         }
         C.PassEnd();
         break;
+
+    case SE_R1_SHADOW: C.r1p_smap_pass("r1p_smap", C.L_textures[0]); break;
 
     default:
         break;

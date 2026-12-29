@@ -181,6 +181,7 @@ void CBlender_BmmD::CompileProgrammable(CBlender_Compile& C) const
         C.r_Sampler("s_lmap", C.L_textures[1]);
         C.r_End();
         break;
+    case SE_R1_SHADOW: C.r1p_smap_pass("r1p_smap", C.L_textures[0]); break;
     }
 }
 } // namespace xray::render::RENDER_NAMESPACE

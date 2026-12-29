@@ -32,7 +32,11 @@ half4 	_main	( v2p I )
 	half3	bump_n	= unpack_bump_normal(I.tc0);
 	half3	N	= r1p_world_normal(I.norm_w.xyz, I.tan_w, bump_n);
 	half	relief	= r1p_bump_relief(N, I.norm_w.xyz);
-	l_sun		= L_sun_color * max(dot(N, -L_sun_dir_w), 0.0) * t_lmap.a;
+	half	sh	= r1p_sun_shadow(I.pos_w.xyz, I.norm_w.xyz);	// тень солнца
+	half	sun_mask = t_lmap.a * sh;
+	l_sun		= L_sun_color * max(dot(N, -L_sun_dir_w), 0.0) * sun_mask;
+	// В LQ-части солнце уже сложено с небом в вершинном шейдере (calc_model_lq_lighting) -- вычитаем его долю.
+	lq		= max(lq - L_dynamic_props.xyz * calc_sun(normalize(I.norm_w.xyz)) * (1.0 - sh), 0.0);
 	l_base	       *= mix(1.0, relief, 0.8);
 	lq	       *= mix(1.0, relief, 0.75);
 #endif
@@ -42,7 +46,7 @@ half4 	_main	( v2p I )
 	half3	view_dir  = normalize(eye_position - I.pos_w.xyz);
 	half3	light_dir = normalize(-L_sun_dir_w);
 	half	spec	  = calc_specular(N, view_dir, light_dir, 32.0, 0.6);
-	light		  += L_sun_color * (spec * t_lmap.a * (1.0 - I.c1.w));
+	light		  += L_sun_color * (spec * sun_mask * (1.0 - I.c1.w));
 #endif
 
 	// final-color

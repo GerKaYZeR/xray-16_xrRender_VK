@@ -1,0 +1,11 @@
+#include "common.h"
+
+// Карта теней солнца (renderer_vk_r1p): пишется только глубина, здесь -- альфа-тест листвы, сеток и решёток.
+// Непрозрачные кастеры идут с пустым пиксельным шейдером.
+
+layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
+out vec4 SV_Target;
+void main()
+{
+	SV_Target	= r1_ps_final(texture(s_base, r1_v_TEXCOORD0.xy), 1.0);
+}

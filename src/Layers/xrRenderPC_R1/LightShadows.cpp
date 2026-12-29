@@ -220,6 +220,9 @@ void CLightShadows::calculate()
             CROS_impl::Light& L = lights[l_it];
             if (L.energy < S_level)
                 continue;
+            // Тень от солнца уже лежит в карте теней R1P: вторая, проекционная, легла бы поверх неё.
+            if (RImplementation.r1p_shadow_params.x > 0.f && L.source->flags.type == IRender_Light::DIRECT)
+                continue;
 
             // Msg	("~ light: %d",l_it);
 

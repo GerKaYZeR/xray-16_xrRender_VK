@@ -19,6 +19,15 @@ namespace xray::render::RENDER_NAMESPACE
 
 class dxRender_Visual;
 
+class cl_r1p_shadow_matrix final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
+class cl_r1p_shadow_params final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
+
 class CRender : public D3DXRenderBase
 {
 public:
@@ -27,7 +36,8 @@ public:
         PHASE_NORMAL,
         PHASE_SMAP,
         PHASE_POINT = PHASE_SMAP,
-        PHASE_SPOT
+        PHASE_SPOT,
+        PHASE_SUN_SMAP // R1P: солнце, проход глубины
     };
 
     struct _options
@@ -80,6 +90,16 @@ public:
     cl_light_C r1_dlight_binder_color;
     cl_light_XFORM r1_dlight_binder_xform;
 
+    // R1P: карта теней солнца (R1P_SunShadow.cpp)
+    Fmatrix r1p_shadow_matrix{ Fidentity }; // мир -> координаты карты
+    Fvector4 r1p_shadow_params{ 0.f, 0.f, 0.f, 0.f }; // x -- карта годна для чтения, остальное -- в common.h
+    cl_r1p_shadow_matrix r1p_shadow_binder_matrix;
+    cl_r1p_shadow_params r1p_shadow_binder_params;
+    Fvector r1p_sun_dir{ 0.f, 0.f, 0.f }; // направление, с которым построена карта
+    u32 r1p_shadow_frame{};
+    IRender_Sector::sector_id_t largest_sector_id{ IRender_Sector::INVALID_SECTOR_ID }; // «улица»: с неё идёт обход солнца
+    bool r1_in_scope_view{}; // Calculate вызван для второго вида оптики
+
     bool m_fast_geom_loaded{};
     [[nodiscard]] bool IsFastGeomSupported() const { return m_fast_geom_loaded; }
 
@@ -105,6 +125,8 @@ public:
     void ApplyBlur2(FVF::TL2uv* dest, u32 size) const;
     void ApplyBlur4(FVF::TL4uv* dest, u32 w, u32 h, float k) const;
     void apply_object(CBackend& cmd_list, IRenderable* O);
+    void render_r1p_sun_shadow();
+    void invalidate_r1p_sun_shadow() { r1p_shadow_params.set(0.f, 0.f, 0.f, 0.f); }
 
 public:
     // feature level

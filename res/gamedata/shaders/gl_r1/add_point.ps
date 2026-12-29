@@ -11,6 +11,8 @@ half4 _main(vf_point I)
 	// Пер-пиксельная нормаль из bump-карты (в world через TBN): по ней
 	// пересчитывается и diffuse (N·L), и спекуляр (Blinn-Phong) источника.
 	half3	bump_n		= unpack_bump_normal(I.tc0);
+	if (abs(I.tan_w.w) < 0.001)
+		bump_n		= half3(0.0, 0.0, 1.0);	// декали (wmark_*.vs): s_bump у них не привязан
 	half3	N		= r1p_world_normal(I.norm_w.xyz, I.tan_w, bump_n);
 	half3	light_dir	= normalize(L_dynamic_pos.xyz - I.pos_w.xyz);
 	half3	light_col	= r1p_dynamic_color(N, light_dir, I.pos_w.xyz);

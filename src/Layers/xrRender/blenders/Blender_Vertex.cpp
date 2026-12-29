@@ -227,6 +227,8 @@ void CBlender_Vertex::CompileProgrammable(CBlender_Compile& C) const
         }
         C.PassEnd();
         break;
+
+    case SE_R1_SHADOW: C.r1p_smap_pass("r1p_smap", C.L_textures[0]); break;
     } // switch (C.iElement)
 }
 } // namespace xray::render::RENDER_NAMESPACE

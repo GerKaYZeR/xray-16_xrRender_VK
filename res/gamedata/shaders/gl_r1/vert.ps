@@ -18,6 +18,7 @@ struct 	v2p
 	half4	norm_w;	// TEXCOORD2	// мировая нормаль (xyz, w=0)
 	half4	pos_w;	// TEXCOORD3	// мировая позиция (xyz, w=1)
 #endif
+	half3	sun;	// TEXCOORD5	// солнечная часть c0
 	half4	tan_w;	// TEXCOORD6	// касательная (xyz) + знак TBN (w)
 #endif
 };
@@ -32,8 +33,12 @@ half4 _main(v2p I)
 	// Пер-пиксельная нормаль из карты bump (через TBN); вершинное освещение
 	// модулируем рельефом относительно геометрической нормали.
 	half3	bump_n	= unpack_bump_normal(I.tc0);
+	if (abs(I.tan_w.w) < 0.001)
+		bump_n	= half3(0.0, 0.0, 1.0);	// декали (wmark*.vs): s_bump у них не привязан
 	half3	N	= r1p_world_normal(I.norm_w.xyz, I.tan_w, bump_n);
 	half	relief	= r1p_bump_relief(N, I.norm_w.xyz);
+	half	sh	= r1p_sun_shadow(I.pos_w.xyz, I.norm_w.xyz);	// тень солнца
+	light		= max(light - I.sun * (1.0 - sh), 0.0);	// c0 -- весь свет вершины, солнце в нём отдельно в sun
 	light	       *= relief;
 #endif
 	half3 final 	= t_base.rgb*light*2.0;
@@ -45,7 +50,7 @@ half4 _main(v2p I)
 	half3	light_dir = normalize(-L_sun_dir_w);
 	half	spec	  = calc_specular(N, view_dir, light_dir, 32.0, 0.6);
 	half	lit	  = saturate(dot(I.c0.xyz, half3(0.3333333)));
-	final	+= L_sun_color * (spec * lit) * t_base.rgb * 2.0;
+	final	+= L_sun_color * (spec * lit * sh) * t_base.rgb * 2.0;
 #endif
 
 #ifdef T_DETAILS
@@ -76,6 +81,7 @@ layout(location = TEXCOORD2)	in vec4	r1_v_TEXCOORD2;
 #endif
 #endif
 #ifdef R1P
+layout(location = TEXCOORD5)	in vec4	r1_v_TEXCOORD5;
 layout(location = TEXCOORD6)	in vec4	r1_v_TEXCOORD6;
 #endif
 layout(location = FOG)	in vec4	r1_v_FOG;
@@ -100,6 +106,7 @@ void main()
 #endif
 #endif
 #ifdef R1P
+	I.sun = r1_v_TEXCOORD5.xyz;
 	I.tan_w = r1_v_TEXCOORD6;
 #endif
 	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);

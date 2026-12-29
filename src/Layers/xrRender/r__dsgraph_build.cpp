@@ -40,11 +40,30 @@ ICF float CalcSSA(float& distSQ, Fvector& C, float R)
     return R / distSQ;
 }
 
+bool R_dsgraph_structure::is_sun_smap() const
+{
+#if RENDER == R_R1
+    return o.phase == CRender::PHASE_SUN_SMAP;
+#else
+    return false;
+#endif
+}
+
+bool R_dsgraph_structure::is_shadow_phase() const
+{
+#if RENDER == R_R1
+    return is_sun_smap();
+#else
+    return o.phase == CRender::PHASE_SMAP;
+#endif
+}
+
 void R_dsgraph_structure::insert_dynamic(IRenderable* root, dxRender_Visual* pVisual, Fmatrix& xform, Fvector& Center)
 {
     ZoneScoped;
 
     CRender& RI = RImplementation;
+    const bool sun_smap = is_sun_smap();
 
     // Нулевой визуал или визуал без шейдера (повреждённый/неполный уровень, мод): раньше разыменование нуля.
     if (!pVisual || !pVisual->shader._get())
@@ -55,9 +74,13 @@ void R_dsgraph_structure::insert_dynamic(IRenderable* root, dxRender_Visual* pVi
     pVisual->vis.marker[context_id] = marker;
 
 #if RENDER == R_R1
-    if (RI.o.vis_intersect && (pVisual->vis.accept_frame != Device.dwFrame))
-        return;
-    pVisual->vis.accept_frame = Device.dwFrame;
+    // accept_frame -- «виден камерой в этом кадре»; кастеры теней могут быть вне её, их не отсекаем и не помечаем
+    if (!sun_smap)
+    {
+        if (RI.o.vis_intersect && (pVisual->vis.accept_frame != Device.dwFrame))
+            return;
+        pVisual->vis.accept_frame = Device.dwFrame;
+    }
 #endif
 
     float distSQ;
@@ -71,7 +94,7 @@ void R_dsgraph_structure::insert_dynamic(IRenderable* root, dxRender_Visual* pVi
     VERIFY(pVisual->shader._get());
     const Shader* vis_sh = pVisual->shader._get();
     ShaderElement* sh_d = vis_sh ? vis_sh->E[4]._get() : nullptr; // 4=L_special
-    if (sh_d)
+    if (sh_d && !sun_smap)
     {
         if (RImplementation.o.distortion && sh_d && sh_d->flags.bDistort && o.pmask[sh_d->flags.iPriority / 2])
         {
@@ -89,6 +112,8 @@ void R_dsgraph_structure::insert_dynamic(IRenderable* root, dxRender_Visual* pVi
     // HUD rendering
     if (root && root->renderable_HUD())
     {
+        if (sun_smap)
+            return;
         if (sh->flags.bStrictB2F)
         {
             mapHUDSorted.insert_anyway(distSQ, _MatrixItemS({ SSA, root, pVisual, xform, sh }));
@@ -105,14 +130,14 @@ void R_dsgraph_structure::insert_dynamic(IRenderable* root, dxRender_Visual* pVi
 
 // Shadows registering
 #if RENDER == R_R1
-    if (RI.L_Shadows) // нет в режиме «Для слабых устройств»
+    if (RI.L_Shadows && !sun_smap) // нет в режиме «Для слабых устройств»
         RI.L_Shadows->add_element(_MatrixItem{ SSA, root, pVisual, xform });
 #endif
-    if (root && root->renderable_Invisible())
+    if (root && root->renderable_Invisible() && !sun_smap) // «невидимый» герой рисуется ради одной тени (Render_First)
         return;
 
     // strict-sorting selection
-    if (sh->flags.bStrictB2F)
+    if (sh->flags.bStrictB2F && !sun_smap)
     {
         mapSorted.insert_anyway(distSQ, _MatrixItemS({ SSA, root, pVisual, xform, sh }));
         return;
@@ -176,6 +201,7 @@ void R_dsgraph_structure::insert_static(dxRender_Visual* pVisual)
     }
 
     CRender& RI = RImplementation;
+    const bool sun_smap = is_sun_smap();
 
     // Защита (5.11): пустой визуал в дереве сектора давал SIGSEGV (адрес 0x10) в insert_static -- ЗП R1, ТЧ, у разных игроков.
     if (!pVisual)
@@ -186,9 +212,13 @@ void R_dsgraph_structure::insert_static(dxRender_Visual* pVisual)
     pVisual->vis.marker[context_id] = marker;
 
 #if RENDER == R_R1
-    if (RI.o.vis_intersect && (pVisual->vis.accept_frame != Device.dwFrame))
-        return;
-    pVisual->vis.accept_frame = Device.dwFrame;
+    // accept_frame -- «виден камерой в этом кадре»; кастеры теней могут быть вне её, их не отсекаем и не помечаем
+    if (!sun_smap)
+    {
+        if (RI.o.vis_intersect && (pVisual->vis.accept_frame != Device.dwFrame))
+            return;
+        pVisual->vis.accept_frame = Device.dwFrame;
+    }
 #endif
 
     float distSQ;
@@ -217,7 +247,7 @@ void R_dsgraph_structure::insert_static(dxRender_Visual* pVisual)
             return;
     }
     ShaderElement* sh_d = vis_sh->E[4]._get(); // 4=L_special
-    if (sh_d)
+    if (sh_d && !sun_smap)
     {
         if (RImplementation.o.distortion && sh_d && sh_d->flags.bDistort && o.pmask[sh_d->flags.iPriority / 2])
         {
@@ -233,7 +263,7 @@ void R_dsgraph_structure::insert_static(dxRender_Visual* pVisual)
         return;
 
     // strict-sorting selection
-    if (sh->flags.bStrictB2F)
+    if (sh->flags.bStrictB2F && !sun_smap)
     {
         // TODO: Выяснить, почему в единственном месте параметр ssa не используется
         // Визуально различий не замечено
@@ -440,7 +470,7 @@ void R_dsgraph_structure::add_leafs_static(dxRender_Visual* pVisual)
         float D;
         float ssa = CalcSSA(D, pV->vis.sphere.P, pV);
         ssa *= pV->lod_factor;
-        if (ssa < r_ssaLOD_A)
+        if (ssa < r_ssaLOD_A && !is_sun_smap()) // тень всегда от самой модели, не от её плоского LOD
         {
             if (ssa < r_ssaDISCARD)
                 return;
@@ -449,11 +479,7 @@ void R_dsgraph_structure::add_leafs_static(dxRender_Visual* pVisual)
             else
                 mapLOD.insert_anyway(D, _LodItem({ ssa, pVisual }));
         }
-#if RENDER != R_R1
-        if (ssa > r_ssaLOD_B || o.phase == CRender::PHASE_SMAP)
-#else
-        if (ssa > r_ssaLOD_B)
-#endif
+        if (ssa > r_ssaLOD_B || is_shadow_phase())
         {
             // Add all children, doesn't perform any tests
             for (auto& i : pV->children)
@@ -763,7 +789,7 @@ void R_dsgraph_structure::add_static(dxRender_Visual* pVisual, const CFrustum& v
         float D;
         float ssa = CalcSSA(D, pV->vis.sphere.P, pV);
         ssa *= pV->lod_factor;
-        if (ssa < r_ssaLOD_A)
+        if (ssa < r_ssaLOD_A && !is_sun_smap()) // тень всегда от самой модели, не от её плоского LOD
         {
             if (ssa < r_ssaDISCARD)
                 return;
@@ -772,11 +798,7 @@ void R_dsgraph_structure::add_static(dxRender_Visual* pVisual, const CFrustum& v
             else
                 mapLOD.insert_anyway(D, _LodItem({ ssa, pVisual }));
         }
-#if RENDER != R_R1
-        if (ssa > r_ssaLOD_B || o.phase == CRender::PHASE_SMAP)
-#else
-        if (ssa > r_ssaLOD_B)
-#endif
+        if (ssa > r_ssaLOD_B || is_shadow_phase())
         {
             // Add all children, perform tests
             for (auto& i : pV->children)
@@ -873,7 +895,7 @@ void R_dsgraph_structure::build_subspace()
         return;
     }
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_PLATFORM_ANDROID) || RENDER == R_R1
     // Источник света, заново поставленный на учёт посреди кадра (поток ИИ
     // включил или переставил фонарь сталкера), до уточнения сектора --
     // без сектора. Обходить нечего: пропуск вместо разыменования.
@@ -994,11 +1016,16 @@ void R_dsgraph_structure::build_subspace()
 #endif
                 spatial->spatial_updatesector(sector_id);
             }
+            else if (is_sun_smap() && (spatial->GetSpatialData().type & STYPEFLAG_INVALIDSECTOR))
+            {
+                // Проход солнца идёт до основного, и кастер за спиной камеры основной обход не тронет вовсе.
+                spatial->spatial_updatesector(detect_sector(spatial->spatial_sector_point()));
+            }
             const auto& data = spatial->GetSpatialData();
             const auto& [type, sphere, sector_id] = std::tuple(data.type, data.sphere, data.sector_id);
             if (sector_id == IRender_Sector::INVALID_SECTOR_ID)
                 continue; // disassociated from S/P structure
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_PLATFORM_ANDROID) || RENDER == R_R1
             // Номер сектора у объекта может не иметь отношения к этому уровню (объект остался с прежнего уровня или его
             // запись переписывается потоком ИИ посреди кадра): Sectors[sector_id] читал мимо массива. Вылет бетатестера
             // 1.11 (ТЧ 1.0006.001, realme RMX3301, SIGSEGV в build_subspace из render_sun::calculate на рабочем потоке:
@@ -1086,9 +1113,8 @@ void R_dsgraph_structure::build_subspace()
 
         if (g_pGameLevel)
         {
-#if RENDER != R_R1
             // Actor Shadow (Sun + Light)
-            if (o.phase == CRender::PHASE_SMAP && ps_r__common_flags.test(RFLAG_ACTOR_SHADOW))
+            if (is_shadow_phase() && ps_r__common_flags.test(RFLAG_ACTOR_SHADOW))
             {
                 do
                 {
@@ -1106,7 +1132,7 @@ void R_dsgraph_structure::build_subspace()
                     const auto sector_id = viewEntity->GetSpatialData().sector_id;
                     if (sector_id == IRender_Sector::INVALID_SECTOR_ID)
                         break; // disassociated from S/P structure
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_PLATFORM_ANDROID) || RENDER == R_R1
                     if (sector_id >= Sectors.size())
                         break; // сектор не с этого уровня (см. выше)
 #endif
@@ -1124,7 +1150,6 @@ void R_dsgraph_structure::build_subspace()
                     }
                 } while (0);
             }
-#endif
 
             if (o.is_main_pass)
                 g_pGameLevel->pHUD->Render_Last(context_id);

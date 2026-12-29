@@ -26,11 +26,12 @@ half4 	_main	( v2p I )
 	// спекуляр от солнца масштабируется тем же коэффициентом солнца объекта.
 	half3	bump_n	= unpack_bump_normal(I.tc0);
 	half3	N	= r1p_world_normal(I.norm_w.xyz, I.tan_w, bump_n);
-	light		= saturate(calc_model_lq_lighting(N));
+	half	sh	= r1p_sun_shadow(I.pos_w.xyz, I.norm_w.xyz);	// тень солнца
+	light		= saturate(calc_model_hemi(N) + L_ambient.rgb + L_dynamic_props.xyz * calc_sun(N) * sh);
 	half3	view_dir  = normalize(eye_position - I.pos_w.xyz);
 	half3	light_dir = normalize(-L_sun_dir_w);
 	half	spec	  = calc_specular(N, view_dir, light_dir, 32.0, 0.6);
-	light		+= L_dynamic_props.xyz * L_sun_color * spec;
+	light		+= L_dynamic_props.xyz * L_sun_color * (spec * sh);
 #endif
 	half3	final 	= light*base*2.0;
 

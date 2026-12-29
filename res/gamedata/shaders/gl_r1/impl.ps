@@ -42,7 +42,9 @@ half4 _main (v2p I)
 	half	relief	= r1p_bump_relief(N, I.norm_w.xyz);
 
 	// Солнце по пер-пиксельной нормали с сохранением маски t_lmap.a.
-	l_sun	= L_sun_color * max(dot(N, -L_sun_dir_w), 0.0) * t_lmap.a;
+	half	sh	= r1p_sun_shadow(I.pos_w.xyz, I.norm_w.xyz);	// тень солнца
+	half	sun_mask = t_lmap.a * sh;
+	l_sun	= L_sun_color * max(dot(N, -L_sun_dir_w), 0.0) * sun_mask;
 
 	// Рельеф модулирует ambient/hemi и статическую карту (как в lmap.ps).
 	light	= L_ambient.rgb * relief + l_base * mix(1.0, relief, 0.7) + l_hemi * relief + l_sun;
@@ -51,7 +53,7 @@ half4 _main (v2p I)
 	half3	view_dir  = normalize(eye_position - I.pos_w.xyz);
 	half3	light_dir = normalize(-L_sun_dir_w);
 	half	spec	  = calc_specular(N, view_dir, light_dir, 32.0, 0.6);
-	light	+= L_sun_color * (spec * t_lmap.a * t_base.a);
+	light	+= L_sun_color * (spec * sun_mask * t_base.a);
 #endif
 
 	// final-color

@@ -120,7 +120,7 @@ BOOL Shader::equal(Shader* S, int index)
 
 BOOL Shader::equal(Shader* S)
 {
-    for (int i = 0; i < 5; i++)
+    for (int i = 0; i < 6; i++)
     {
         if (!equal(S, i))
             return FALSE;

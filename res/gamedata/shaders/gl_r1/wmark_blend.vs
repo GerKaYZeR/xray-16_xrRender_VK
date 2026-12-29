@@ -10,6 +10,13 @@ struct vf
 	float2	tc0;	// TEXCOORD0
 	float4	c0;	// COLOR0		// c0=all lighting
 	float	fog;	// FOG
+#ifdef R1P
+	// всё, что читает vert.ps
+	float4	norm_w;	// TEXCOORD1	// мировая нормаль (xyz, w=0)
+	float4	pos_w;	// TEXCOORD2	// мировая позиция (xyz, w=1)
+	float3	sun;	// TEXCOORD5	// солнечная часть c0
+	float4	tan_w;	// TEXCOORD6	// w=0 -- карты bump у декали нет
+#endif
 };
 
 vf _main (v_vert v)
@@ -30,6 +37,13 @@ vf _main (v_vert v)
 	o.c0.a 		= 	calc_fogging 		(P);				// fog, input in world coords
 	o.fog 			= 	o.c0.a;									// fog, input in world coords
 
+#ifdef R1P
+	o.sun		= saturate(L_final) - saturate(L_final - L_sun);
+	o.norm_w	= float4(normalize(N), 0.0);
+	o.pos_w		= float4(v.P.xyz, 1.0);
+	o.tan_w		= float4(0.0);
+#endif
+
 	return o;
 }
 
@@ -42,12 +56,24 @@ layout(location = COLOR0)	in vec4	r1_in_color;
 layout(location = TEXCOORD0)	in vec2	r1_in_uv0;
 layout(location = TEXCOORD0)	out vec4	r1_v_TEXCOORD0;
 layout(location = COLOR0)	out vec4	r1_v_COLOR0;
+#ifdef R1P
+layout(location = TEXCOORD1)	out vec4	r1_v_TEXCOORD1;
+layout(location = TEXCOORD2)	out vec4	r1_v_TEXCOORD2;
+layout(location = TEXCOORD5)	out vec4	r1_v_TEXCOORD5;
+layout(location = TEXCOORD6)	out vec4	r1_v_TEXCOORD6;
+#endif
 layout(location = FOG)	out vec4	r1_v_FOG;
 void r1_vs_out(vf o)
 {
 	gl_Position = o.hpos;
 	r1_v_TEXCOORD0 = r1_pad(o.tc0);
 	r1_v_COLOR0 = saturate(r1_pad(o.c0));
+#ifdef R1P
+	r1_v_TEXCOORD1 = r1_pad(o.norm_w);
+	r1_v_TEXCOORD2 = r1_pad(o.pos_w);
+	r1_v_TEXCOORD5 = r1_pad(o.sun);
+	r1_v_TEXCOORD6 = r1_pad(o.tan_w);
+#endif
 	r1_v_FOG = r1_pad(o.fog);
 }
 void main()

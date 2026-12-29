@@ -42,7 +42,11 @@ _out _main (_in v)
 #ifdef R1P
 	o.pos_w		= float4(P.xyz, 1.0);	// мировая позиция
 	o.norm_w	= float4(N, 0.0);		// мировая нормаль
+#ifndef DL_WMARK
 	o.tan_w		= r1p_make_tan(unpack_bx2(v.T.xyz), unpack_bx2(v.B.xyz), N);
+#else
+	o.tan_w		= float4(0.0);			// карты bump у декали нет, s_bump не привязан
+#endif
 #endif
 
 	return o;

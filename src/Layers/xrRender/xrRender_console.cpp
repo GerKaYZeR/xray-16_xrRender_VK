@@ -321,6 +321,9 @@ int ps_r1_sky_last = 0;
 int ps_r1_distort_rg = 0;
 int ps_r1_shadows = 0; // R1: тень актёра (решение пользователя 12.10); проектор освещения моделей от него не зависит
 int ps_r1_zfill = 0; // «Статическое освещение»: проход глубины для непрозрачной статики (0 -- выкл.)
+int ps_r1p_sun_shadow = 1; // «Улучшенный R1»: тени от солнца (карта глубины)
+float ps_r1p_sun_dist = 40.f; // половина стороны карты теней, м: больше -- дальше тени, но грубее край
+int ps_r1p_sun_period = 1; // карта теней перерисовывается раз в столько кадров
 int ps_vk_sky_skip = 1; // combine_1 только по пикселям с геометрией (трафарет), небо не считается
 int ps_r2_extra_passes = 0;  // Android: сколько пустых проходов добавить к кадру
 int ps_r2_extra_progs = 0;   // Android: сколько лишних смен программы добавить
@@ -997,6 +1000,9 @@ void xrRender_initconsole()
     CMD4(CCC_DebugInteger, "vk_sun_combine", &ps_vk_sun_combine, 0, 1);
     CMD4(CCC_DebugInteger, "vk_sky_skip", &ps_vk_sky_skip, 0, 1);
     CMD4(CCC_DebugInteger, "r1_zfill", &ps_r1_zfill, 0, 1);
+    CMD4(CCC_Integer, "r1p_sun_shadow", &ps_r1p_sun_shadow, 0, 1);
+    CMD4(CCC_Float, "r1p_sun_dist", &ps_r1p_sun_dist, 15.f, 120.f);
+    CMD4(CCC_Integer, "r1p_sun_period", &ps_r1p_sun_period, 1, 4);
     CMD4(CCC_Integer, "r1_shadows", &ps_r1_shadows, 0, 1);
     CMD4(CCC_DebugInteger, "r1_distort_rg", &ps_r1_distort_rg, 0, 1); // со следующего vid_restart
     CMD4(CCC_DebugInteger, "r1_sky_last", &ps_r1_sky_last, 0, 1);

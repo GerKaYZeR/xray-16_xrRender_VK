@@ -143,7 +143,7 @@ using ref_selement = resptr_core<ShaderElement, resptr_base<ShaderElement>>;
 //////////////////////////////////////////////////////////////////////////
 struct ECORE_API Shader : public xr_resource_flagged
 {
-    ref_selement E[6]; // R1 - 0=norm_lod0(det), 1=norm_lod1(normal), 2=L_point, 3=L_spot, 4=L_for_models,
+    ref_selement E[6]; // R1 - 0=norm_lod0(det), 1=norm_lod1(normal), 2=L_point, 3=L_spot, 4=L_for_models, 5=smap,
     // R2 - 0=deffer, 1=norm_lod1(normal), 2=psm, 3=ssm, 4=dsm
     Shader() = default;
     ~Shader();
@@ -167,6 +167,7 @@ enum SE_R1
     SE_R1_LPOINT = 2, // add: point light
     SE_R1_LSPOT = 3, // add: spot light
     SE_R1_LMODELS = 4, // lighting info for models or shadowing from models
+    SE_R1_SHADOW = 5, // sun shadow depth pass (R1P)
 };
 
 //#define SE_R2_NORMAL_HQ 0 // high quality/detail

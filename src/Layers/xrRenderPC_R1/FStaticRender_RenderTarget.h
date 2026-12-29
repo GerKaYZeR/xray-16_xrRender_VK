@@ -73,6 +73,7 @@ private:
 
 public:
     ref_rt rt_temp_zb;
+    ref_rt rt_smap_depth; // R1P: карта глубины солнца ($user$smap_depth)
     // Второй вид оптики (Gunslinger): мир с узким полем зрения, из него линза сложится в кадре
     ref_rt rt_scope;
     ref_rt rt_scope_zb;

@@ -215,6 +215,9 @@ void CBlender_Tree::CompileProgrammable(CBlender_Compile& C) const
         C.r_End			();
         */
         break;
+    case SE_R1_SHADOW:
+        C.r1p_smap_pass(oNotAnTree.value ? "r1p_smap_tree_s" : "r1p_smap_tree_w", C.L_textures[0], tree_aref);
+        break;
     } // switch (C.iElement)
 }
 } // namespace xray::render::RENDER_NAMESPACE

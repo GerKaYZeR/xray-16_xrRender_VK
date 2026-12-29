@@ -220,6 +220,13 @@ void CBlender_Model::CompileProgrammable(CBlender_Compile& C) const
         C.r_Pass(vsname, psname, FALSE, FALSE, FALSE, TRUE, D3DBLEND_ZERO, D3DBLEND_SRCCOLOR, FALSE, 0);
         C.r_End();
         break;
+    case SE_R1_SHADOW:
+        // Как у R2 (blender_deffer_model): прозрачное с низким порогом альфы тени не бросает.
+        if (!oBlend.value)
+            C.r1p_smap_pass("r1p_smap_model", C.L_textures[0]);
+        else if (oAREF.value >= 16)
+            C.r1p_smap_pass("r1p_smap_model", C.L_textures[0], oAREF.value);
+        break;
     }
 }
 } // namespace xray::render::RENDER_NAMESPACE

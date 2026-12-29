@@ -128,6 +128,34 @@ half3	r1p_dynamic_color	(half3 N, half3 light_dir, half3 pos_w)	{
 #endif
 	return	saturate(c);
 }
+
+// ---- Карта теней солнца (CRender::render_r1p_sun_shadow).
+uniform sampler2DShadow	s_smap;
+uniform highp float4x4	m_shadow;	// мир -> координаты карты (xyz -- 0..1)
+uniform highp float4	r1p_shadow;	// x=карта есть (0/1), y=1/размер, z=смещение по нормали (м), w=смещение глубины
+
+// Доля солнца в точке: 1 -- освещена, 0 -- в тени. За краем карты, без солнца и пока карты нет -- 1.
+// Гасить ею можно только солнечную часть (рассеянную и блик): небо, карта света и ambient остаются.
+half	r1p_sun_shadow	(half3 pos_w, half3 geom_n)	{
+	if (r1p_shadow.x < 0.5)
+		return 1.0;
+	// Сдвиг вдоль нормали тем больше, чем положе свет к поверхности: убирает «рябь» самозатенения.
+	half3	Ng	= normalize(geom_n);
+	half	ndl	= saturate(dot(Ng, -L_sun_dir_w));
+	float3	p	= pos_w + Ng * (r1p_shadow.z * (1.25 - ndl));
+	float3	tc	= mul(m_shadow, float4(p, 1.0)).xyz;	// проекция ортогональная, w = 1
+	float2	e	= abs(tc.xy * 2.0 - 1.0);
+	float	edge	= max(e.x, e.y);
+	if (edge >= 0.98 || tc.z <= 0.0 || tc.z >= 1.0)
+		return 1.0;
+	tc.z		-= r1p_shadow.w;
+	float	d	= r1p_shadow.y * 0.75;
+	half	s	= textureLod(s_smap, float3(tc.xy + float2(-d, -d), tc.z), 0.0);
+	s		+= textureLod(s_smap, float3(tc.xy + float2( d, -d), tc.z), 0.0);
+	s		+= textureLod(s_smap, float3(tc.xy + float2(-d,  d), tc.z), 0.0);
+	s		+= textureLod(s_smap, float3(tc.xy + float2( d,  d), tc.z), 0.0);
+	return	mix(s * 0.25, 1.0, smoothstep(0.85, 0.98, edge));
+}
 #endif // R1_PS
 #endif // R1P
 

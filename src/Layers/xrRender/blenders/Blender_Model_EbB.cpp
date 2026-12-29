@@ -185,6 +185,10 @@ void CBlender_Model_EbB::CompileProgrammable(CBlender_Compile& C) const
         C.r_Pass(vsname, psname, FALSE, FALSE, FALSE, TRUE, D3DBLEND_ZERO, D3DBLEND_SRCCOLOR, FALSE, 0);
         C.r_End();
         break;
+    case SE_R1_SHADOW:
+        if (!oBlend.value) // стёкла тени не бросают, как и у R2
+            C.r1p_smap_pass("r1p_smap_model", C.L_textures[0]);
+        break;
     } // switch (C.iElement)
 }
 } // namespace xray::render::RENDER_NAMESPACE

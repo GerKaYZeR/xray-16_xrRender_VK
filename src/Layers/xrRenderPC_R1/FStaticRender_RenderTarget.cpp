@@ -99,6 +99,8 @@ CRenderTarget::CRenderTarget()
 
     // Temp ZB, used by some of the shadowing code
     rt_temp_zb.create(rt_RT_temp_zb, 512, 512, HW.Caps.fDepth, 0, { CRT::CreateSurface });
+    if (ps_r1p)
+        rt_smap_depth.create(r1p_RT_smap_depth, 1024, 1024, HW.Caps.fDepth, 0, { CRT::CreateSurface });
 
     // Второй вид оптики: квадрат, линза его целиком кладёт на свой диск ($user$scope)
     rt_scope.create("$user$scope", 1024, 1024, HW.Caps.fTarget);

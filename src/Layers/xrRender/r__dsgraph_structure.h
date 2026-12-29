@@ -150,6 +150,11 @@ struct R_dsgraph_structure
         cmd_list.Invalidate();
     }
 
+    // R1P: идёт проход карты теней солнца (у остальных рендеров -- всегда false)
+    bool is_sun_smap() const;
+    // Идёт проход карты теней: у R1 PHASE_SMAP -- это добавочный проход точечного света, а не тени
+    bool is_shadow_phase() const;
+
     void r_pmask(bool _1, bool _2, bool _wm = false)
     {
         o.pmask[0] = _1;

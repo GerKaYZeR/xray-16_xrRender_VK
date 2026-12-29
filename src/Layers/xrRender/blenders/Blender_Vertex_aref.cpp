@@ -248,6 +248,11 @@ void CBlender_Vertex_aref::CompileProgrammable(CBlender_Compile& C) const
         C.PassEnd();
         break;
 
+    case SE_R1_SHADOW:
+        if (!oBlend.value) // полупрозрачное тени не бросает, как и у R2
+            C.r1p_smap_pass("r1p_smap", C.L_textures[0], oAREF.value);
+        break;
+
     default:
         break;
     } // switch (C.iElement)

@@ -247,6 +247,22 @@ static R_constant_setup* r1_ffp_binder(u32 aref, bool fog)
 void CBlender_Compile::r1_bind_ffp()
 {
     r_Constant("r1_ffp", r1_ffp_binder(r1_aref, r1_fog));
+    // Карту теней солнца объявляют все освещённые солнцем шейдеры R1P; привязка одна на оба пути (PassEnd и r_End).
+    if (ps_r1p)
+        r_Sampler_cmp("s_smap", r1p_RT_smap_depth);
+}
+
+void CBlender_Compile::r1p_smap_pass(pcstr vs, const shared_str& base, int aref)
+{
+    if (!ps_r1p)
+        return;
+    const bool test = aref >= 0;
+    r_Pass(vs, test ? "r1p_smap" : "null", false, TRUE, TRUE, FALSE, D3DBLEND_ONE, D3DBLEND_ZERO, test, test ? u32(aref) : 0);
+    r_CullMode(D3DCULL_NONE);
+    r_ColorWriteEnable(false, false, false, false);
+    if (test)
+        r_Sampler("s_base", base);
+    r_End();
 }
 #endif
 
