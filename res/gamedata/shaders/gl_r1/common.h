@@ -271,6 +271,48 @@ half3	unpack_bump_normal	(half2 tc)	{
 	n.z		*= 0.55;	// умеренный контраст: чуть мягче, чем 1.35/0.5
 	return	normalize(n);
 }
+
+#ifdef R1P_TERRAIN
+// Ландшафт, как в R2 (deffer_impl_flat.ps): цвет и нормали четырёх детальных текстур (трава, асфальт, земля...)
+// смешиваются по маске уровня. Слои с нулевым весом не читаются; производные берутся до ветвлений.
+uniform sampler2D 	s_mask;
+uniform sampler2D 	s_dt_r;
+uniform sampler2D 	s_dt_g;
+uniform sampler2D 	s_dt_b;
+uniform sampler2D 	s_dt_a;
+uniform sampler2D 	s_dn_r;
+uniform sampler2D 	s_dn_g;
+uniform sampler2D 	s_dn_b;
+uniform sampler2D 	s_dn_a;
+half3	r1p_terrain_normal	(half2 tc)	{
+	float2	tcd	= tc * dt_params.xy;
+	float2	dx	= dFdx(tcd);
+	float2	dy	= dFdy(tcd);
+	half4	m	= texture(s_mask, tc);
+	m		/= max(dot(m, half4(1.0)), 0.001);
+	half3	n	= half3(0.0, 0.0, 0.001);
+	if (m.r > 0.0) n += (2.0 * textureGrad(s_dn_r, tcd, dx, dy).wzy - 1.0) * m.r;
+	if (m.g > 0.0) n += (2.0 * textureGrad(s_dn_g, tcd, dx, dy).wzy - 1.0) * m.g;
+	if (m.b > 0.0) n += (2.0 * textureGrad(s_dn_b, tcd, dx, dy).wzy - 1.0) * m.b;
+	if (m.a > 0.0) n += (2.0 * textureGrad(s_dn_a, tcd, dx, dy).wzy - 1.0) * m.a;
+	return	normalize(n * half3(1.15, 1.15, 0.55));
+}
+
+// Цвет тех же слоёв: рисунок трещин и камней должен совпадать с рельефом.
+half3	r1p_terrain_detail	(half2 tc)	{
+	float2	tcd	= tc * dt_params.xy;
+	float2	dx	= dFdx(tcd);
+	float2	dy	= dFdy(tcd);
+	half4	m	= texture(s_mask, tc);
+	m		/= max(dot(m, half4(1.0)), 0.001);
+	half3	c	= half3(0.0);
+	if (m.r > 0.0) c += textureGrad(s_dt_r, tcd, dx, dy).rgb * m.r;
+	if (m.g > 0.0) c += textureGrad(s_dt_g, tcd, dx, dy).rgb * m.g;
+	if (m.b > 0.0) c += textureGrad(s_dt_b, tcd, dx, dy).rgb * m.b;
+	if (m.a > 0.0) c += textureGrad(s_dt_a, tcd, dx, dy).rgb * m.a;
+	return	c;
+}
+#endif
 #endif
 
 #define def_distort	half(0.05)	// we get -0.5 .. 0.5 range, this is -512 .. 512 for 1024, so scale it

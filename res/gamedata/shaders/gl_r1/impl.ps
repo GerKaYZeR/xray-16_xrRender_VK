@@ -37,7 +37,11 @@ half4 _main (v2p I)
 
 #ifdef R1P
 	// Пер-пиксельная нормаль из карты bump в мировом пространстве (через TBN).
+#ifdef R1P_TERRAIN
+	half3	bump_n	= r1p_terrain_normal(I.tc0);
+#else
 	half3	bump_n	= unpack_bump_normal(I.tc0);
+#endif
 	half3	N	= r1p_world_normal(I.norm_w.xyz, I.tan_w, bump_n);
 	half	relief	= r1p_bump_relief(N, I.norm_w.xyz);
 
@@ -61,7 +65,11 @@ half4 _main (v2p I)
 
 #ifdef T_DETAILS
 	// calc D-texture
+#if defined(R1P) && defined(R1P_TERRAIN)
+	half3 t_dt		= r1p_terrain_detail(I.tc0);
+#else
 	half3 t_dt		= tex2D(s_detail,I.tcd).rgb;
+#endif
 	// Детальная текстура рельефа без затухания по расстоянию (просьба игрока 23.10: «мыло» вдали, даже в
 	// бинокль). Вдали её мип-уровни сами сходятся к серому 0.5, ряби нет.
 	half3 detail	= t_dt;

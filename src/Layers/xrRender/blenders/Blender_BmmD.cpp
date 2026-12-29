@@ -135,44 +135,69 @@ void CBlender_BmmD::CompileFFP(CBlender_Compile& C) const
 void CBlender_BmmD::CompileProgrammable(CBlender_Compile& C) const
 {
     R_ASSERT3(C.L_textures.size() >= 2, "Not enought textures for shader, base tex: %s", C.L_textures[0].c_str());
+    // Улучшенный R1: у текстуры ландшафта своей карты рельефа нет, цвет и рельеф дают детальные текстуры (трава,
+    // асфальт, земля) по маске уровня, как в R2. Без маски (Тень Чернобыля) -- обычные шейдеры и карта самой текстуры.
+    string256 mask;
+    strconcat(sizeof(mask), mask, C.L_textures[0].c_str(), "_mask");
+    string_path mask_path;
+    const bool r1p_terrain = ps_r1p && FS.exist(mask_path, "$game_textures$", mask, ".dds");
+    const auto bind_bump = [&]
+    {
+        if (!ps_r1p)
+            return;
+        if (!r1p_terrain)
+        {
+            C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
+            return;
+        }
+        C.r_Sampler("s_mask", mask);
+        const auto bind_color = [&](pcstr sampler, pcstr texture)
+        {
+            C.r_Sampler(sampler, texture, false, D3DTADDRESS_WRAP, D3DTEXF_ANISOTROPIC, D3DTEXF_LINEAR, D3DTEXF_ANISOTROPIC);
+        };
+        bind_color("s_dt_r", oR_Name);
+        bind_color("s_dt_g", oG_Name);
+        bind_color("s_dt_b", oB_Name);
+        bind_color("s_dt_a", oA_Name);
+        string256 name; // отсутствующую карту *_bump загрузчик текстур заменяет нейтральной
+        C.r_Sampler("s_dn_r", strconcat(sizeof(name), name, oR_Name, "_bump"));
+        C.r_Sampler("s_dn_g", strconcat(sizeof(name), name, oG_Name, "_bump"));
+        C.r_Sampler("s_dn_b", strconcat(sizeof(name), name, oB_Name, "_bump"));
+        C.r_Sampler("s_dn_a", strconcat(sizeof(name), name, oA_Name, "_bump"));
+    };
+
     switch (C.iElement)
     {
     case SE_R1_NORMAL_HQ:
-        C.r_Pass("impl_dt", "impl_dt", TRUE);
+        C.r_Pass("impl_dt", r1p_terrain ? "r1p_impl_dt" : "impl_dt", TRUE);
         C.r_Sampler("s_base", C.L_textures[0]);
         C.r_Sampler("s_lmap", C.L_textures[1]);
         C.r_Sampler("s_detail", oT2_Name);
-        // Улучшенный R1 (renderer_vk_r1p): привязка карты bump для пер-пиксельных нормалей.
-        if (ps_r1p)
-            C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
+        bind_bump();
         C.r_End();
         break;
     case SE_R1_NORMAL_LQ:
-        C.r_Pass("impl_dt", "impl_dt", TRUE);
+        C.r_Pass("impl_dt", r1p_terrain ? "r1p_impl_dt" : "impl_dt", TRUE);
         C.r_Sampler("s_base", C.L_textures[0]);
         C.r_Sampler("s_lmap", C.L_textures[1]);
         C.r_Sampler("s_detail", oT2_Name);
-        // Улучшенный R1 (renderer_vk_r1p): привязка карты bump для пер-пиксельных нормалей.
-        if (ps_r1p)
-            C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
+        bind_bump();
         C.r_End();
         break;
     case SE_R1_LPOINT:
-        C.r_Pass("impl_point", "add_point", FALSE, TRUE, FALSE, TRUE, D3DBLEND_ONE, D3DBLEND_ONE, TRUE);
+        C.r_Pass("impl_point", r1p_terrain ? "r1p_add_point_impl" : "add_point", FALSE, TRUE, FALSE, TRUE, D3DBLEND_ONE, D3DBLEND_ONE, TRUE);
         C.r_Sampler("s_base", C.L_textures[0]);
         C.r_Sampler_clf("s_lmap", TEX_POINT_ATT);
         C.r_Sampler_clf("s_att", TEX_POINT_ATT);
-        if (ps_r1p)
-            C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
+        bind_bump();
         C.r_End();
         break;
     case SE_R1_LSPOT:
-        C.r_Pass("impl_spot", "add_spot", FALSE, TRUE, FALSE, TRUE, D3DBLEND_ONE, D3DBLEND_ONE, TRUE);
+        C.r_Pass("impl_spot", r1p_terrain ? "r1p_add_spot_impl" : "add_spot", FALSE, TRUE, FALSE, TRUE, D3DBLEND_ONE, D3DBLEND_ONE, TRUE);
         C.r_Sampler("s_base", C.L_textures[0]);
         C.r_Sampler_clf("s_lmap", "internal" DELIMITER "internal_light_att", true);
         C.r_Sampler_clf("s_att", TEX_SPOT_ATT);
-        if (ps_r1p)
-            C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
+        bind_bump();
         C.r_End();
         break;
     case SE_R1_LMODELS:

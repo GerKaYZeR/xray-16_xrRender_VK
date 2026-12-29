@@ -10,7 +10,11 @@ half4 _main(vf_point I)
 #ifdef R1P
 	// Пер-пиксельная нормаль из bump-карты (в world через TBN): по ней
 	// пересчитывается и diffuse (N·L), и спекуляр (Blinn-Phong) источника.
+#ifdef R1P_TERRAIN
+	half3	bump_n		= r1p_terrain_normal(I.tc0);
+#else
 	half3	bump_n		= unpack_bump_normal(I.tc0);
+#endif
 	if (abs(I.tan_w.w) < 0.001)
 		bump_n		= half3(0.0, 0.0, 1.0);	// декали (wmark_*.vs): s_bump у них не привязан
 	half3	N		= r1p_world_normal(I.norm_w.xyz, I.tan_w, bump_n);
