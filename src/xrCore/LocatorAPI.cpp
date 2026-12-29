@@ -2273,8 +2273,35 @@ void CLocatorAPI::android_mount_mods()
     // а позднему архиву положено перекрывать ранний.
     std::sort(archives.begin(), archives.end(),
         [](const xr_string& a, const xr_string& b) { return strcasecmp(a.c_str(), b.c_str()) < 0; });
+    // Игрок часто держит в этой же папке саму игру (из неё её и ставили). Её архивы -- не мод: подключённые вторыми,
+    // они перекрыли бы файлы порта оригинальными, и игра падала бы при загрузке. Узнаём их по имени и размеру.
+    const size_t own_archives = m_archives.size();
+    const auto file_name = [](pcstr path)
+    {
+        pcstr name = path;
+        for (pcstr c = path; *c; ++c)
+            if (*c == '/' || *c == '\\')
+                name = c + 1;
+        return name;
+    };
+    const auto is_game_archive = [&](const xr_string& path)
+    {
+        struct stat ast;
+        if (stat(path.c_str(), &ast) != 0)
+            return false;
+        for (size_t i = 0; i < own_archives; ++i)
+            if (size_t(m_archives[i].size) == size_t(ast.st_size) &&
+                strcasecmp(file_name(m_archives[i].path.c_str()), file_name(path.c_str())) == 0)
+                return true;
+        return false;
+    };
     for (const xr_string& a : archives)
     {
+        if (is_game_archive(a))
+        {
+            Msg("* Моды: архив самой игры, пропущен: %s", a.c_str());
+            continue;
+        }
         Msg("* Моды: архив %s", a.c_str());
         ProcessArchive(a.c_str());
     }
