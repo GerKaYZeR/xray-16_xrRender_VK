@@ -15,7 +15,7 @@ No game files are included. You need your own licensed copy.
 
 | Platform | File | Release |
 | :--- | :--- | :--- |
-| Android 9+, arm64 | `OpenXrayMobile-1.6.02.002.26OBT-42-android-arm64.apk` | [1.6.02.002.26OBT](https://github.com/GerKaYZeR/xray-16_xrRender_VK/releases/tag/v1.6.02.002.26OBT) |
+| Android 9+, arm64 | `OpenXrayMobile-1.6.02.002.27OBT-43-android-arm64.apk` | [1.6.02.002.27OBT](https://github.com/GerKaYZeR/xray-16_xrRender_VK/releases/tag/v1.6.02.002.27OBT) |
 | Linux, x86_64 | `xray-16-xrRender_VK-1.6.02.002.25-linux-x86_64.tar.gz` | [1.6.02.002.25](https://github.com/GerKaYZeR/xray-16_xrRender_VK/releases/tag/v1.6.02.002.25) |
 
 The prebuilt Linux version does not have `renderer_vk_r1p` yet. To use it, build the engine from source.
@@ -51,6 +51,15 @@ Choose a renderer in Options → Video or with the console command `renderer <na
 | `renderer_vk3`, `renderer_vk_r3`, `renderer_vk_r4` | enhanced dynamic lighting (R3 and R4) |
 
 OpenGL versions are also available on PC: `renderer_r1` … `renderer_r4`.
+
+## What's new in 1.6.02.002.27OBT
+
+- Shadow of Chernobyl: fixed a crash near dogs. The code requested an animation that the game's models don't have. A missing animation is now replaced with a similar one or skipped, and its name is written to the log.
+- Shadow of Chernobyl: fixed a crash when opening Options.
+- Shadow of Chernobyl: the Cordon map in the PDA no longer shows a white area.
+- Shadow of Chernobyl and Clear Sky: `renderer_vk_r1p` now fully works on terrain and buildings. Before, they had no relief, shadows or puddles there, and asphalt ended abruptly where it met grass.
+- Shadow of Chernobyl and Clear Sky: the options now work as in Call of Pripyat. Only the ones that work with the selected renderer are shown, and the `renderer_vk_r1p` options are available.
+- Android: the touchpad button is now in the main menu, inventory and PDA of all three games. Before, it was only in the inventory and PDA of Call of Pripyat.
 
 ## What's new in 1.6.02.002.26OBT
 
