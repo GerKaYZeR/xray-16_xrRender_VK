@@ -349,7 +349,9 @@ void CRenderTarget::phase_combine()
 
     // HOLGER - HACK
 #if !defined(XR_PLATFORM_ANDROID)
-    PP_Complex = TRUE;
+    // Кадр мельче экрана без эффектов идёт мимо: его растягивает phase_upscale, и только так работает FSR 1.
+    if (!scene_scaled || !ps_r_upscale)
+        PP_Complex = TRUE;
 #else
     // Раньше при масштабе рендера ниже 100% постобработка отключалась совсем -- а вместе с ней ПНВ, размытие, серость и
     // прочие эффекты камеры (S26 Ultra, 64%: «ПНВ включается, эффекта нет», 18.11). Теперь, когда эффект нужен,

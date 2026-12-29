@@ -890,7 +890,7 @@ void CRender::Calculate()
 
 void CRender::RenderMenu()
 {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(USE_VK)
     Target->set_menu_frame(true);
 #endif
     Target->Begin();
@@ -930,7 +930,7 @@ void CRender::Render()
 
     g_r = 1;
     BasicStats.Primitives.Begin();
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(USE_VK)
     Target->set_menu_frame(false);
 #endif
     // Begin

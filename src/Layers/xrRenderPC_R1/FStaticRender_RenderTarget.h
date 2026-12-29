@@ -11,7 +11,7 @@ private:
     bool bAvailable;
     u32 rtWidth;
     u32 rtHeight;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(USE_VK)
     // Кадр главного меню: его интерфейс рисуется внутрь цели мира (OnRenderPPUI_main), поэтому меню -- всегда во всю
     // цель, уменьшенная часть («Разрешение рендеринга») -- только для мира на уровне.
     bool menu_frame = false;
@@ -139,12 +139,13 @@ public:
     u32 get_width(CBackend& /*cmd_list*/) { return curWidth; }
     u32 get_height(CBackend& /*cmd_list*/) { return curHeight; }
     u32 get_rtwidth() const { return rtWidth; }
-#if defined(XR_PLATFORM_ANDROID)
-    bool scaled_world() const { return !menu_frame && (rtWidth != Device.dwWidth || rtHeight != Device.dwHeight); }
+#if defined(USE_VK)
+    // Мир мельче экрана. На ПК цель бывает и крупнее (r__supersample) -- это другой путь.
+    bool scaled_world() const { return !menu_frame && (rtWidth < Device.dwWidth || rtHeight < Device.dwHeight); }
     // Часть цели, куда рисуется мир: в меню -- вся, на уровне -- по «Разрешению рендеринга».
     void set_menu_frame(bool v) { menu_frame = v; }
-    u32 region_width() const { return menu_frame ? Device.dwWidth : rtWidth; }
-    u32 region_height() const { return menu_frame ? Device.dwHeight : rtHeight; }
+    u32 region_width() const { return menu_frame ? std::max(rtWidth, u32(Device.dwWidth)) : rtWidth; }
+    u32 region_height() const { return menu_frame ? std::max(rtHeight, u32(Device.dwHeight)) : rtHeight; }
 #else
     bool scaled_world() const { return false; }
     u32 region_width() const { return rtWidth; }

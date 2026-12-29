@@ -31,7 +31,12 @@ CRenderTarget::CRenderTarget()
 #else
     const float amount = ps_r__Supersample ? float(ps_r__Supersample) : 1;
     ps_r__Supersample_applied = ps_r__Supersample;
+#if defined(USE_VK)
+    // На ПК -- r__render_scale (0.4-1, после vid_restart), как у R2 и выше.
+    const float scale = ps_r__render_scale < 0.999f ? ps_r__render_scale : _sqrt(amount);
+#else
     const float scale = _sqrt(amount);
+#endif
 #endif
 #if defined(USE_VK)
     // 2048 -- предел текстур DX9-видеочипов времён r1. Мобильный рендер рисует
@@ -70,6 +75,8 @@ CRenderTarget::CRenderTarget()
     // rtHeight), итоговый проход растягивает эту часть. Меню и пост-обработка пользуются теми же целями в полный
     // размер -- с маленькой целью главное меню (оно рисуется внутрь неё) выходило чёрным.
     const u32 texWidth = Device.dwWidth, texHeight = Device.dwHeight;
+#elif defined(USE_VK)
+    const u32 texWidth = std::max(rtWidth, u32(Device.dwWidth)), texHeight = std::max(rtHeight, u32(Device.dwHeight));
 #else
     const u32 texWidth = rtWidth, texHeight = rtHeight;
 #endif
@@ -224,13 +231,17 @@ void CRenderTarget::calc_tc_noise(Fvector2& p0, Fvector2& p1)
 void CRenderTarget::calc_tc_duality_ss(Fvector2& r0, Fvector2& r1, Fvector2& l0, Fvector2& l1)
 {
     // Calculate ordinaty TCs from blur and SS
-#if defined(XR_PLATFORM_ANDROID)
-    // Мир занимает часть цели (region_*), цель -- в размер экрана: берём только эту часть.
-    const float tw = float(Device.dwWidth);
-    const float th = float(Device.dwHeight);
+#if defined(USE_VK)
+    // Мир занимает часть цели (region_*), цель -- не меньше экрана: берём только эту часть.
+    const float tw = float(std::max(rtWidth, u32(Device.dwWidth)));
+    const float th = float(std::max(rtHeight, u32(Device.dwHeight)));
     // После цветовой таблицы кадр уже растянут на весь экран (phase_combine) -- вторая выборка берёт его целиком.
     const float rw = tc_full_region ? tw : float(region_width());
     const float rh = tc_full_region ? th : float(region_height());
+#if !defined(XR_PLATFORM_ANDROID)
+    if (rtHeight > Device.dwHeight)
+        param_blur = 1.f;
+#endif
 #else
     const float tw = float(rtWidth);
     const float th = float(rtHeight);
@@ -298,7 +309,7 @@ bool CRenderTarget::Perform() const
     // Суперсэмплинга нет (см. конструктор); мир меньше экрана (vid_render_scale) -- тоже через свою цель.
     const bool supersample = scaled_world();
 #else
-    const bool supersample = ps_r__Supersample > 1;
+    const bool supersample = scaled_world() || ps_r__Supersample > 1;
 #endif
     return Available() && ((RImplementation.m_bMakeAsyncSS) || NeedPostProcess() || supersample ||
                               (frame_distort == (Device.dwFrame - 1)));
@@ -548,7 +559,7 @@ void CRenderTarget::phase_combine(bool bDistort, bool bCMap)
         RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
         RCache.set_RT(get_base_rt());
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(USE_VK)
         // «Разрешение рендеринга» меньше 100 %: предпроход растянул часть цели с миром на всю цель цветовой таблицы, а второй
         // проход брал из неё снова только эту часть -- кадр «приближался» (радиация, пси-поле; Tecno Spark 10, «Для очень
         // слабых», 28.10; воспроизведено на Poco). Теперь второй проход читает таблицу целиком.
