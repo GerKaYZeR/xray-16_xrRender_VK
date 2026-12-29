@@ -33,13 +33,19 @@ void CUICustomMap::Initialize(shared_str name, LPCSTR sh_name)
         levelIni = xr_new<CInifile>(map_cfg_fn);
     }
 
-    if (levelIni->section_exist("level_map"))
+    // Тень Чернобыля: границы и картинка карт уровней лежат в game_maps_single.ltx, а [level_map] в level.ltx Кордона
+    // остался от старого формата (без bound_rect, с картинкой, которой в игре нет) -- карта выходила пустой.
+    const bool legacy_map = pGameIni->line_exist(name, "bound_rect") &&
+        !(levelIni->line_exist("level_map", "bound_rect") || levelIni->line_exist(name, "bound_rect"));
+
+    if (levelIni->section_exist("level_map") && !legacy_map)
     {
         Init_internal(name, *levelIni, "level_map", sh_name);
     }
     else
     {
-        Msg("! default LevelMap used for level[%s]", name.c_str());
+        if (!legacy_map)
+            Msg("! default LevelMap used for level[%s]", name.c_str());
         Init_internal(name, *pGameIni, "def_map", sh_name);
         m_name = name;
     }
