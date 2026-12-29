@@ -266,6 +266,39 @@ bool CAI_Dog::check_start_conditions(ControlCom::EControlType type)
     return inherited::check_start_conditions(type);
 }
 
+// Набор движений собаки ТЧ беднее, чем в ЧН и ЗП: нюхания по сторонам, копания, воя под этими именами в нём нет. Берётся
+// ближайшее по смыслу движение из имеющихся. Годятся только доигрывающиеся до конца: по их концу ИИ идёт дальше.
+MotionID CAI_Dog::find_current_animation()
+{
+    IKinematicsAnimated* skeleton = smart_cast<IKinematicsAnimated*>(Visual());
+    MotionID motion = skeleton->ID_Cycle_Safe(get_current_animation());
+    if (motion.valid())
+        return motion;
+
+    pcstr similar = "stand_idle_1";
+    switch (current_anim)
+    {
+    case 1:
+    case 2:
+    case 3:
+    case 4: similar = "stand_sniff_0"; break;
+    case 5: similar = "stand_howling_0"; break;
+    case 6: similar = "stand_threaten_0"; break;
+    case 7: similar = "stand_idle_2"; break;
+    case 9:
+    case 10:
+    case 11: similar = "sit_idle_0"; break;
+    }
+
+    for (pcstr name : { similar, "stand_idle_1", "stand_idle_0" })
+    {
+        motion = skeleton->ID_Cycle_Safe(name);
+        if (motion.valid() && skeleton->LL_GetMotionDef(motion)->StopAtEnd())
+            return motion;
+    }
+    return MotionID();
+}
+
 void CAI_Dog::start_animation()
 {
     // Lain: check if animation is captured
@@ -275,9 +308,18 @@ void CAI_Dog::start_animation()
         return;
     }
 
+    const MotionID motion = find_current_animation();
+    if (!motion.valid()) // играть нечего: считаем анимацию законченной, иначе собака застыла бы в ожидании её конца
+    {
+        b_state_anim = false;
+        b_anim_end = true;
+        b_state_end = true;
+        return;
+    }
+
     b_state_anim = true;
     com_man().script_capture(ControlCom::eControlAnimation);
-    smart_cast<IKinematicsAnimated*>(Visual())->PlayCycle(get_current_animation(), TRUE, animation_end, this);
+    smart_cast<IKinematicsAnimated*>(Visual())->PlayCycle(motion, TRUE, animation_end, this);
     b_state_end = true;
 }
 

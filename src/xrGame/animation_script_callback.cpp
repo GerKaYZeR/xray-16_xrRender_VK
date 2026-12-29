@@ -28,7 +28,14 @@ CBlend* PlayMotionByParts(
 CBlend* anim_script_callback::play_cycle(IKinematicsAnimated* sa, const shared_str& anim)
 {
     MotionID m = sa->LL_MotionID(anim.c_str());
-    R_ASSERT(m.valid());
+    if (!m.valid())
+    {
+        Msg("! MODEL: can't find startup animation: %s", anim.c_str());
+        on_end = false;
+        on_begin = false;
+        is_set = false;
+        return nullptr;
+    }
     if (sa->LL_GetMotionDef(m)->StopAtEnd())
     {
         on_end = false;

@@ -57,6 +57,7 @@ private:
     u32 max_move_dist;
 
     LPCSTR get_current_animation();
+    MotionID find_current_animation();
     static void animation_end(CBlend* B);
 #ifdef _DEBUG
     virtual void debug_on_key(int key);

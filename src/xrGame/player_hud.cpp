@@ -584,7 +584,8 @@ u32 attachable_hud_item::anim_play(const shared_str& anm_name_b, BOOL bMixIn, co
         else if (bDebug)
             Msg("playing item animation [%s]", item_anm_name.c_str());
 
-        R_ASSERT3(M2.valid(), "model has no motion [idle] ", m_visual_name.c_str());
+        if (!M2.valid()) // ни нужной анимации, ни idle: предмет остаётся неподвижным
+            Msg("! HUD: model [%s] has no motion [%s] and no [idle]", m_visual_name.c_str(), item_anm_name.c_str());
 
         if (!m_monolithic)
         {
@@ -597,9 +598,9 @@ u32 attachable_hud_item::anim_play(const shared_str& anm_name_b, BOOL bMixIn, co
         const u16 pc = ka->partitions().count();
         for (u16 pid = 0; pid < pc; ++pid)
         {
-            CBlend* B = ka->PlayCycle(pid, M2, bMixIn);
-            R_ASSERT(B);
-            B->speed *= speed;
+            CBlend* B = M2.valid() ? ka->PlayCycle(pid, M2, bMixIn) : nullptr;
+            if (B)
+                B->speed *= speed;
         }
 
         m_model->CalculateBones_Invalidate();

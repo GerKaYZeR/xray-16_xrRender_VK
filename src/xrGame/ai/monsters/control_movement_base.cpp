@@ -43,6 +43,12 @@ void CControlMovementBase::load_velocity(LPCSTR section, LPCSTR line, u32 veloci
     SVelocityParam velocity_param;
     if (pSettings->line_exist(section, line))
         velocity_param.Load(section, line);
+    else if ((velocity_id == eVelocityParameterWalkSmelling || velocity_id == eVelocityParameterWalkGrowl) &&
+        pSettings->line_exist(section, "Velocity_WalkFwdNormal"))
+    {
+        // ТЧ: этих скоростей в конфигах нет, и собака, решившая пройтись с принюхиванием, стояла на месте. Идёт обычным шагом.
+        velocity_param.Load(section, "Velocity_WalkFwdNormal");
+    }
     m_velocities.insert(std::make_pair(velocity_id, velocity_param));
 
     m_man->path_builder().detail().add_velocity(

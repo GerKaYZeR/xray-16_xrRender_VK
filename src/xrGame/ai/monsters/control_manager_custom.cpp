@@ -224,6 +224,9 @@ void CControlManagerCustom::seq_init()
 
 void CControlManagerCustom::seq_add(MotionID motion)
 {
+    if (!motion.valid()) // такой анимации у модели нет
+        return;
+
     SAnimationSequencerData* ctrl_data = (SAnimationSequencerData*)m_man->data(this, ControlCom::eControlSequencer);
     if (!ctrl_data)
         return;
@@ -234,6 +237,9 @@ void CControlManagerCustom::seq_add(MotionID motion)
 void CControlManagerCustom::seq_switch() { m_man->activate(ControlCom::eControlSequencer); }
 void CControlManagerCustom::seq_run(MotionID motion)
 {
+    if (!motion.valid()) // такой анимации у модели нет
+        return;
+
     if (!m_man->check_start_conditions(ControlCom::eControlSequencer))
         return;
 

@@ -101,6 +101,8 @@ void CControlAnimationBase::set_override_animation(EMotionAnim anim, u32 index)
     if (anim != eAnimUndefined)
     {
         VERIFY2(m_override_animation == eAnimUndefined, "animation already overriden, call clear_override_animation");
+        if (!m_anim_storage[anim]) // у модели нет этого набора: остаётся обычная анимация действия
+            return;
     }
 
     m_override_animation = anim;

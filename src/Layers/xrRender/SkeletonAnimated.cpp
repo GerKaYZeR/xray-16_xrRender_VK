@@ -165,6 +165,17 @@ LPCSTR CKinematicsAnimated::LL_MotionDefName_dbg	(LPVOID ptr)
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
+// Движок просит анимацию, которой в модели нет (модели ТЧ и ЧН беднее, чем ждёт код ЗП; моды). Раньше здесь был R_ASSERT и
+// окно ошибки; теперь имя один раз пишется в журнал, а вызывающий получает неверный MotionID: такой цикл просто не играется.
+static void ReportMissingMotion(pcstr kind, pcstr name)
+{
+    static std::mutex lock;
+    static xr_set<xr_string> reported;
+    std::lock_guard<std::mutex> guard(lock);
+    if (reported.emplace(name ? name : "").second)
+        Msg("! MODEL: can't find %s: %s", kind, name ? name : "");
+}
+
 MotionID CKinematicsAnimated::LL_MotionID(LPCSTR B)
 {
     MotionID motion_ID;
@@ -214,7 +225,8 @@ MotionID CKinematicsAnimated::ID_Cycle_Safe(LPCSTR N)
 MotionID CKinematicsAnimated::ID_Cycle(shared_str N)
 {
     MotionID motion_ID = ID_Cycle_Safe(N);
-    R_ASSERT3(motion_ID.valid(), "! MODEL: can't find cycle: ", N.c_str());
+    if (!motion_ID.valid())
+        ReportMissingMotion("cycle", N.c_str());
     return motion_ID;
 }
 MotionID CKinematicsAnimated::ID_Cycle_Safe(shared_str N)
@@ -235,7 +247,8 @@ MotionID CKinematicsAnimated::ID_Cycle_Safe(shared_str N)
 MotionID CKinematicsAnimated::ID_Cycle(LPCSTR N)
 {
     MotionID motion_ID = ID_Cycle_Safe(N);
-    R_ASSERT3(motion_ID.valid(), "! MODEL: can't find cycle: ", N);
+    if (!motion_ID.valid())
+        ReportMissingMotion("cycle", N);
     return motion_ID;
 }
 void CKinematicsAnimated::LL_FadeCycle(u16 part, float falloff, u8 mask_channel /*= (1<<0)*/)
@@ -288,7 +301,8 @@ void CKinematicsAnimated::LL_CloseCycle(u16 part, u8 mask_channel /*= (1<<0)*/)
 
 float CKinematicsAnimated::get_animation_length(MotionID motion_ID)
 {
-    VERIFY(motion_ID.slot < m_Motions.size());
+    if (!motion_ID.valid() || motion_ID.slot >= m_Motions.size())
+        return 0.f;
 
     SMotionsSlot& slot = m_Motions[motion_ID.slot];
 
@@ -411,7 +425,8 @@ CBlend* CKinematicsAnimated::LL_PlayCycle(u16 part, MotionID motion_ID, BOOL bMi
 CBlend* CKinematicsAnimated::LL_PlayCycle(
     u16 part, MotionID motion_ID, BOOL bMixIn, PlayCallback Callback, LPVOID CallbackParam, u8 channel /*=0*/)
 {
-    VERIFY(motion_ID.valid());
+    if (!motion_ID.valid() || motion_ID.slot >= m_Motions.size())
+        return nullptr;
     CMotionDef* m_def = m_Motions[motion_ID.slot].motions.motion_def(motion_ID.idx);
     VERIFY(m_def);
     return LL_PlayCycle(part, motion_ID, bMixIn, m_def->Accrue(), m_def->Falloff(), m_def->Speed(), m_def->StopAtEnd(),
@@ -421,7 +436,8 @@ CBlend* CKinematicsAnimated::PlayCycle(
     LPCSTR N, BOOL bMixIn, PlayCallback Callback, LPVOID CallbackParam, u8 channel /*= 0*/)
 {
     MotionID motion_ID = ID_Cycle(N);
-    R_ASSERT3_CURE(motion_ID.valid(), "! MODEL: can't find cycle:", N, { return nullptr; });
+    if (!motion_ID.valid())
+        return nullptr;
     return PlayCycle(motion_ID, bMixIn, Callback, CallbackParam, channel);
 }
 CBlend* CKinematicsAnimated::PlayCycle(
@@ -479,12 +495,14 @@ MotionID CKinematicsAnimated::ID_FX_Safe(LPCSTR N)
 MotionID CKinematicsAnimated::ID_FX(LPCSTR N)
 {
     MotionID motion_ID = ID_FX_Safe(N);
-    R_ASSERT3(motion_ID.valid(), "! MODEL: can't find FX: ", N);
+    if (!motion_ID.valid())
+        ReportMissingMotion("FX", N);
     return motion_ID;
 }
 CBlend* CKinematicsAnimated::PlayFX(MotionID motion_ID, float power_scale)
 {
-    VERIFY(motion_ID.valid());
+    if (!motion_ID.valid() || motion_ID.slot >= m_Motions.size())
+        return nullptr;
     CMotionDef* m_def = m_Motions[motion_ID.slot].motions.motion_def(motion_ID.idx);
     VERIFY(m_def);
     return LL_PlayFX(m_def->bone_or_part, motion_ID, m_def->Accrue(), m_def->Falloff(), m_def->Speed(),

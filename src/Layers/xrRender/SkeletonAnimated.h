@@ -145,7 +145,10 @@ public:
 #endif
     u16 LL_MotionsSlotCount() { return (u16)m_Motions.size(); }
     const shared_motions& LL_MotionsSlot(u16 idx) { return m_Motions[idx].motions; }
-    CMotionDef* LL_GetMotionDef(MotionID id) { return m_Motions[id.slot].motions.motion_def(id.idx); }
+    CMotionDef* LL_GetMotionDef(MotionID id)
+    {
+        return id.valid() && id.slot < m_Motions.size() ? m_Motions[id.slot].motions.motion_def(id.idx) : nullptr;
+    }
     CMotion* LL_GetRootMotion(MotionID id) { return &m_Motions[id.slot].bone_motions[iRoot]->at(id.idx); }
     CMotion* LL_GetMotion(MotionID id, u16 bone_id) { return &m_Motions[id.slot].bone_motions[bone_id]->at(id.idx); }
     virtual IBlendDestroyCallback* GetBlendDestroyCallback();

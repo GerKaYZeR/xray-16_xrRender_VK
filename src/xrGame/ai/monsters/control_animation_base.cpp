@@ -106,8 +106,9 @@ float CControlAnimationBase::get_animation_length(EMotionAnim anim, u32 index) c
 {
     MotionID motion;
     float length;
-    bool res = get_animation_info(anim, index, motion, length);
-    R_ASSERT(res);
+    // Набора движений у модели нет: длительность нулевая, ожидающий конца анимации код идёт дальше
+    if (!get_animation_info(anim, index, motion, length))
+        return 0.f;
     return length;
 }
 
@@ -163,7 +164,7 @@ u32 CControlAnimationBase::get_animation_variants_count(EMotionAnim anim) const
 {
     SAnimItem* anim_it = m_anim_storage[anim];
     VERIFY(anim_it);
-    return anim_it->count;
+    return anim_it ? anim_it->count : 0;
 }
 
 void CControlAnimationBase::select_animation(bool anim_end)
@@ -331,6 +332,9 @@ SAAParam& CControlAnimationBase::AA_GetParams(LPCSTR anim_name)
     }
 
     VERIFY3(FALSE, "Error! No animation in AA_VECTOR! Animation = ", anim_name);
+    static SAAParam no_attack{};
+    if (m_attack_anims.empty())
+        return no_attack;
     return (*(m_attack_anims.begin()));
 }
 
@@ -344,6 +348,9 @@ SAAParam& CControlAnimationBase::AA_GetParams(MotionID motion, float time_perc)
     }
 
     VERIFY2(FALSE, "Error! No animation in AA_VECTOR! Animation = [UNKNOWN]");
+    static SAAParam no_attack{};
+    if (m_attack_anims.empty())
+        return no_attack;
     return (*(m_attack_anims.begin()));
 }
 
@@ -398,7 +405,9 @@ float CControlAnimationBase::GetAnimSpeed(EMotionAnim anim)
     SAnimItem* anim_it = m_anim_storage[anim];
     VERIFY(anim_it);
 
-    CMotionDef* def = get_motion_def(anim_it, 0);
+    CMotionDef* def = anim_it ? get_motion_def(anim_it, 0) : nullptr;
+    if (!def)
+        return 1.f;
 
     return (def->Dequantize(def->speed));
 }
@@ -545,20 +554,38 @@ void CControlAnimationBase::UpdateAnimCount()
             return;
 
         string128 s, s_temp;
-        u8 count = 0;
-
-        for (int i = 0;; ++i)
+        const auto count_variants = [&](pcstr target_name)
         {
-            strconcat(sizeof(s_temp), s_temp, (*it)->target_name.c_str(), xr_itoa(i, s, 10));
-            LPCSTR name = s_temp;
-            MotionID id = skel->ID_Cycle_Safe(name);
+            u8 variants = 0;
+            while (skel->ID_Cycle_Safe(strconcat(sizeof(s_temp), s_temp, target_name, xr_itoa(variants, s, 10))).valid())
+                ++variants;
+            return variants;
+        };
 
-            if (id.valid())
+        u8 count = count_variants((*it)->target_name.c_str());
+
+        // Набора нет, но действие монстра ведёт прямо на него, и монстр при этом перемещается (ТЧ: у собаки нет ходьбы с
+        // принюхиванием, у химеры stand_walk_): берётся обычная ходьба или бег из имеющихся, иначе он скользил бы стоя.
+        // Остальные отсутствующие наборы ниже выбрасываются.
+        const auto anim_type = EMotionAnim(std::distance(m_anim_storage.begin(), it));
+        if (count == 0 && !fis_zero((*it)->velocity.velocity.linear) &&
+            std::any_of(m_tMotions.begin(), m_tMotions.end(),
+                [anim_type](const auto& motion) { return motion.second.anim == anim_type; }))
+        {
+            static constexpr pcstr walk_names[] = { "stand_walk_fwd_", "stand_walk_", "stand_run_fwd_", "stand_run_" };
+            static constexpr pcstr run_names[] = { "stand_run_fwd_", "stand_run_", "stand_walk_fwd_", "stand_walk_" };
+            static constexpr pcstr drag_names[] = { "stand_drag_", "stand_walk_fwd_", "stand_walk_", "stand_run_" };
+            const auto& names = anim_type == eAnimRun ? run_names : anim_type == eAnimDragCorpse ? drag_names : walk_names;
+            for (pcstr name : names)
             {
-                count++;
-            }
-            else
+                count = count_variants(name);
+                if (count == 0)
+                    continue;
+                Msg("~ Monster %s: no animation %s, using %s", m_object->cName().c_str(), (*it)->target_name.c_str(), name);
+                (*it)->target_name = name;
+                (*it)->spec_id = -1;
                 break;
+            }
         }
 
         if (count != 0)
@@ -585,12 +612,14 @@ void CControlAnimationBase::UpdateAnimCount()
                 break;
             m_tReplacedAnims.erase(it);
         }
-        const auto it = std::find_if(m_tMotions.begin(), m_tMotions.end(), [idx](const std::pair<EAction, SMotionItem>& item)
+        // На один набор могут вести несколько действий
+        for (auto it = m_tMotions.begin(); it != m_tMotions.end();)
         {
-            return item.second.anim == idx;
-        });
-        if (it != m_tMotions.end())
-            m_tMotions.erase(it);
+            if (it->second.anim == idx)
+                it = m_tMotions.erase(it);
+            else
+                ++it;
+        }
     }
 }
 
@@ -602,7 +631,7 @@ CMotionDef* CControlAnimationBase::get_motion_def(SAnimItem* it, u32 index) cons
     IKinematicsAnimated* skeleton_animated = smart_cast<IKinematicsAnimated*>(m_object->Visual());
     const MotionID& motion_id =
         skeleton_animated->ID_Cycle_Safe(strconcat(sizeof(s2), s2, it->target_name.c_str(), xr_itoa(index, s1, 10)));
-    return (skeleton_animated->LL_GetMotionDef(motion_id));
+    return motion_id.valid() ? skeleton_animated->LL_GetMotionDef(motion_id) : nullptr;
 }
 
 MotionID CControlAnimationBase::get_motion_id(EMotionAnim a, u32 index) const
@@ -610,6 +639,8 @@ MotionID CControlAnimationBase::get_motion_id(EMotionAnim a, u32 index) const
     // получить элемент SAnimItem, соответствующий текущей анимации
     SAnimItem* anim_it = m_anim_storage[a];
     VERIFY(anim_it);
+    if (!anim_it || !anim_it->count)
+        return MotionID();
 
     // определить необходимый индекс
     if (index == u32(-1))

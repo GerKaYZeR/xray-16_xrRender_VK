@@ -629,6 +629,14 @@ bool CScriptEntity::bfScriptAnimation()
         IKinematicsAnimated* skeleton_animated = smart_cast<IKinematicsAnimated*>(object().Visual());
         LPCSTR animation_id = GetCurrentAction()->m_tAnimationAction.m_caAnimationToPlay.c_str();
         MotionID animation = skeleton_animated->ID_Cycle(animation_id);
+        if (!animation.valid())
+        {
+            // Анимации в модели нет: конец цикла не придёт никогда, поэтому действие завершается сразу, иначе скрипт ждал бы вечно.
+            GetCurrentAction()->m_tAnimationAction.m_bCompleted = true;
+            m_tpScriptAnimation.invalidate();
+            object().callback(GameObject::eActionTypeAnimation)(object().lua_game_object(), u32(eActionTypeAnimation));
+            return (false);
+        }
         CBlend* result = 0;
         for (u16 i = 0; i < MAX_PARTS; ++i)
         {

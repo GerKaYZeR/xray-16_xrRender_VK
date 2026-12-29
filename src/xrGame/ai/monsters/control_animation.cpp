@@ -304,6 +304,8 @@ float CControlAnimation::motion_time(MotionID motion_id, IRenderVisual* visual)
     VERIFY(skeleton_animated);
     CMotionDef* motion_def = skeleton_animated->LL_GetMotionDef(motion_id);
     VERIFY(motion_def);
+    if (!motion_def) // такой анимации у модели нет
+        return 0.f;
     CMotion* motion = skeleton_animated->LL_GetRootMotion(motion_id);
     VERIFY(motion);
     return (motion->GetLength() / motion_def->Speed());
