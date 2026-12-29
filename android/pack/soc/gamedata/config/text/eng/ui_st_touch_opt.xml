@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="windows-1252" ?>
+<!-- android/tools/gen_opt_list.py -->
+<string_table>
+	<string id="ui_mm_r1p_sun_shadow">
+		<text>Sun shadows</text>
+	</string>
+	<string id="ui_mm_r1p_sun_dist">
+		<text>Sun shadow distance</text>
+	</string>
+	<string id="ui_mm_r1p_torch_shadow">
+		<text>Flashlight shadows</text>
+	</string>
+	<string id="ui_mm_r1p_lamp_shadows">
+		<text>Lamp shadows</text>
+	</string>
+	<string id="ui_mm_r1p_wet">
+		<text>Wet surfaces</text>
+	</string>
+	<string id="ui_mm_r1p_parallax">
+		<text>Relief depth</text>
+	</string>
+	<string id="ui_mm_detail_radius">
+		<text>Grass distance</text>
+	</string>
+	<string id="ui_mm_r2_smap_size">
+		<text>Shadow map size</text>
+	</string>
+	<string id="ui_mm_r1_detail_textures">
+		<text>Detail textures</text>
+	</string>
+	<string id="ui_mm_r3_dynamic_wet_surfaces_near">
+		<text>Wet surfaces: near</text>
+	</string>
+	<string id="ui_mm_r3_dynamic_wet_surfaces_far">
+		<text>Wet surfaces: far</text>
+	</string>
+	<string id="ui_mm_hud_fov">
+		<text>Hands field of view</text>
+	</string>
+	<string id="ui_mm_crouch_toggle">
+		<text>Toggle crouch</text>
+	</string>
+	<string id="ui_mm_simplified_item_pickup">
+		<text>Simplified item pickup</text>
+	</string>
+	<string id="ui_mm_multi_item_pickup">
+		<text>Hold to pick up</text>
+	</string>
+	<string id="ui_mm_loadingstages">
+		<text>Loading stages</text>
+	</string>
+	<string id="st_unload_magazine_after_pickup">
+		<text>Unload on pickup</text>
+	</string>
+	<string id="st_opt_extreme">
+		<text>Extreme</text>
+	</string>
+	<string id="st_opt_off">
+		<text>Disabled</text>
+	</string>
+	<string id="st_opt_low">
+		<text>Low</text>
+	</string>
+	<string id="st_opt_medium">
+		<text>Medium</text>
+	</string>
+	<string id="st_opt_high">
+		<text>High</text>
+	</string>
+	<string id="st_opt_ultra">
+		<text>Ultra</text>
+	</string>
+	<string id="ui_mm_r2_detail_bump">
+		<text>Detail bump</text>
+	</string>
+	<string id="ui_mm_r2_steep_parallax">
+		<text>Parallax</text>
+	</string>
+	<string id="ui_mm_r2_sun_quality">
+		<text>Sun quality</text>
+	</string>
+	<string id="ui_mm_sun_shafts">
+		<text>Sun rays</text>
+	</string>
+	<string id="ui_mm_soft_water">
+		<text>Soft water</text>
+	</string>
+	<string id="ui_mm_soft_particles">
+		<text>Soft particles</text>
+	</string>
+	<string id="ui_mm_dof">
+		<text>Depth of field</text>
+	</string>
+	<string id="ui_mm_volumetric_light">
+		<text>Volumetric light</text>
+	</string>
+	<string id="ui_mm_r3_dynamic_wet_surfaces">
+		<text>Wet surfaces</text>
+	</string>
+</string_table>

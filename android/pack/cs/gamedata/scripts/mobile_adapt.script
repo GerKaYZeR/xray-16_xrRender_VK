@@ -26,6 +26,16 @@ local function after(class_table, method, extra)
 	end
 end
 
+-- InitControls вкладки получает разметку, которая запоминает созданное (ui_mm_opt_list.recorder).
+local function recorded(class_table, extra)
+	local base = class_table.InitControls
+	class_table.InitControls = function(self, x, y, xml, handler)
+		local rec = ui_mm_opt_list.recorder(xml)
+		base(self, x, y, rec.xml, handler)
+		extra(self, xml, handler, rec)
+	end
+end
+
 -- ui_mm_opt_controls: кнопка «Опции мобильного управления» на вкладке клавиатуры.
 function ui_mm_opt_controls(ns)
 	if not mobile() or ns.opt_controls == nil then
@@ -44,18 +54,22 @@ function ui_mm_opt_video(ns)
 	if not mobile() or ns.opt_video == nil then
 		return
 	end
-	after(ns.opt_video, "InitControls", function(self, x, y, xml, handler)
+	recorded(ns.opt_video, function(self, xml, handler, rec)
+		ui_mm_opt_list.trim_video(self, rec)
 		ui_mm_opt_mobile.add_video_rows(self, xml, handler)
 	end)
 end
 
--- ui_mm_opt_video_adv: «Тень от травы» и «Туман» в конце расширенных настроек (24.10).
+-- ui_mm_opt_video_adv: строки только для выбранного рендера, как в Зове Припяти (ui_mm_opt_list.script). Если вкладка
+-- мода устроена иначе -- лишь «Тень от травы» и «Туман» в конце (24.10).
 function ui_mm_opt_video_adv(ns)
 	if not mobile() or ns.opt_video_adv == nil then
 		return
 	end
-	after(ns.opt_video_adv, "InitControls", function(self, x, y, xml, handler)
-		ui_mm_opt_mobile.add_video_adv_rows(self, xml, handler, ns)
+	recorded(ns.opt_video_adv, function(self, xml, handler, rec)
+		if not ui_mm_opt_list.build_adv(self, handler, rec) then
+			ui_mm_opt_mobile.add_video_adv_rows(self, xml, handler, ns)
+		end
 	end)
 end
 
@@ -64,8 +78,8 @@ function ui_mm_opt_gameplay(ns)
 	if not mobile() or ns.opt_gameplay == nil then
 		return
 	end
-	after(ns.opt_gameplay, "InitControls", function(self, x, y, xml, handler)
-		ui_mm_opt_mobile.add_gameplay(self, handler)
+	recorded(ns.opt_gameplay, function(self, xml, handler, rec)
+		ui_mm_opt_mobile.add_gameplay(self, handler, rec)
 	end)
 end
 
@@ -99,6 +113,10 @@ function ui_mm_opt_main(ns)
 			ui_mm_opt_pad.add_pad_button(self.dlg_controls_touch, self, "touch_tab")
 			ui_mm_opt_pad.attach(self, xml)
 		end
+	end)
+
+	after(cls, "UpdateDependControls", function(self)
+		ui_mm_opt_list.update_adv(self)
 	end)
 
 	after(cls, "InitCallBacks", function(self)

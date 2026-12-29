@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="windows-1251" ?>
+<!-- android/tools/gen_opt_list.py -->
+<string_table>
+	<string id="ui_mm_r1p_sun_shadow">
+		<text>Тени от солнца</text>
+	</string>
+	<string id="ui_mm_r1p_sun_dist">
+		<text>Дальность теней солнца</text>
+	</string>
+	<string id="ui_mm_r1p_torch_shadow">
+		<text>Тени от фонаря</text>
+	</string>
+	<string id="ui_mm_r1p_lamp_shadows">
+		<text>Тени от ламп</text>
+	</string>
+	<string id="ui_mm_r1p_wet">
+		<text>Мокрые поверхности</text>
+	</string>
+	<string id="ui_mm_r1p_parallax">
+		<text>Объёмный рельеф</text>
+	</string>
+	<string id="ui_mm_detail_radius">
+		<text>Дальность травы</text>
+	</string>
+	<string id="ui_mm_r2_smap_size">
+		<text>Размер карт теней</text>
+	</string>
+	<string id="ui_mm_r1_detail_textures">
+		<text>Детальные текстуры</text>
+	</string>
+	<string id="ui_mm_r3_dynamic_wet_surfaces_near">
+		<text>Намокание вблизи</text>
+	</string>
+	<string id="ui_mm_r3_dynamic_wet_surfaces_far">
+		<text>Намокание вдали</text>
+	</string>
+	<string id="ui_mm_hud_fov">
+		<text>Угол обзора рук</text>
+	</string>
+	<string id="ui_mm_crouch_toggle">
+		<text>Присед без удержания</text>
+	</string>
+	<string id="ui_mm_simplified_item_pickup">
+		<text>Простой подбор предметов</text>
+	</string>
+	<string id="ui_mm_multi_item_pickup">
+		<text>Подбор удержанием</text>
+	</string>
+	<string id="ui_mm_loadingstages">
+		<text>Стадии загрузки</text>
+	</string>
+	<string id="st_unload_magazine_after_pickup">
+		<text>Разряжать при подборе</text>
+	</string>
+	<string id="st_opt_extreme">
+		<text>максимально</text>
+	</string>
+	<string id="st_opt_off">
+		<text>отключено</text>
+	</string>
+	<string id="st_opt_low">
+		<text>низко</text>
+	</string>
+	<string id="st_opt_medium">
+		<text>средне</text>
+	</string>
+	<string id="st_opt_high">
+		<text>высоко</text>
+	</string>
+	<string id="st_opt_ultra">
+		<text>ультра</text>
+	</string>
+	<string id="ui_mm_r2_detail_bump">
+		<text>Детальный рельеф</text>
+	</string>
+	<string id="ui_mm_r2_steep_parallax">
+		<text>Параллакс</text>
+	</string>
+	<string id="ui_mm_r2_sun_quality">
+		<text>Качество солнца</text>
+	</string>
+	<string id="ui_mm_sun_shafts">
+		<text>Солнечные лучи</text>
+	</string>
+	<string id="ui_mm_soft_water">
+		<text>Мягкая вода</text>
+	</string>
+	<string id="ui_mm_soft_particles">
+		<text>Мягкие частицы</text>
+	</string>
+	<string id="ui_mm_dof">
+		<text>Глубина резкости</text>
+	</string>
+	<string id="ui_mm_volumetric_light">
+		<text>Объёмный свет</text>
+	</string>
+	<string id="ui_mm_r3_dynamic_wet_surfaces">
+		<text>Намокание поверхностей</text>
+	</string>
+</string_table>

@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="windows-1252" ?>
+<!-- android/tools/gen_opt_list.py -->
+<string_table>
+	<string id="ui_mm_r1p_sun_shadow">
+		<text>Sonnenschatten</text>
+	</string>
+	<string id="ui_mm_r1p_sun_dist">
+		<text>Sonnenschatten: Weite</text>
+	</string>
+	<string id="ui_mm_r1p_torch_shadow">
+		<text>Taschenlampenschatten</text>
+	</string>
+	<string id="ui_mm_r1p_lamp_shadows">
+		<text>Lampenschatten</text>
+	</string>
+	<string id="ui_mm_r1p_wet">
+		<text>Nasse Oberflächen</text>
+	</string>
+	<string id="ui_mm_r1p_parallax">
+		<text>Relieftiefe</text>
+	</string>
+	<string id="ui_mm_detail_radius">
+		<text>Grasreichweite</text>
+	</string>
+	<string id="ui_mm_r2_smap_size">
+		<text>Schattenkartengröße</text>
+	</string>
+	<string id="ui_mm_r1_detail_textures">
+		<text>Detailtexturen</text>
+	</string>
+	<string id="ui_mm_r3_dynamic_wet_surfaces_near">
+		<text>Nässe: nah</text>
+	</string>
+	<string id="ui_mm_r3_dynamic_wet_surfaces_far">
+		<text>Nässe: fern</text>
+	</string>
+	<string id="ui_mm_hud_fov">
+		<text>Sichtfeld der Hände</text>
+	</string>
+	<string id="ui_mm_crouch_toggle">
+		<text>Ducken umschalten</text>
+	</string>
+	<string id="ui_mm_simplified_item_pickup">
+		<text>Vereinfachtes Aufheben</text>
+	</string>
+	<string id="ui_mm_multi_item_pickup">
+		<text>Halten zum Aufheben</text>
+	</string>
+	<string id="ui_mm_loadingstages">
+		<text>Ladefortschritt</text>
+	</string>
+	<string id="st_unload_magazine_after_pickup">
+		<text>Beim Aufheben entladen</text>
+	</string>
+	<string id="st_opt_extreme">
+		<text>Extrem</text>
+	</string>
+	<string id="st_opt_off">
+		<text>Deaktiviert</text>
+	</string>
+	<string id="st_opt_low">
+		<text>Niedrig</text>
+	</string>
+	<string id="st_opt_medium">
+		<text>Mittel</text>
+	</string>
+	<string id="st_opt_high">
+		<text>Hoch</text>
+	</string>
+	<string id="st_opt_ultra">
+		<text>Ultra</text>
+	</string>
+	<string id="ui_mm_r2_detail_bump">
+		<text>Detailrelief</text>
+	</string>
+	<string id="ui_mm_r2_steep_parallax">
+		<text>Parallax</text>
+	</string>
+	<string id="ui_mm_r2_sun_quality">
+		<text>Sonnenqualität</text>
+	</string>
+	<string id="ui_mm_sun_shafts">
+		<text>Sonnenstrahlen</text>
+	</string>
+	<string id="ui_mm_soft_water">
+		<text>Weiches Wasser</text>
+	</string>
+	<string id="ui_mm_soft_particles">
+		<text>Weiche Partikel</text>
+	</string>
+	<string id="ui_mm_dof">
+		<text>Tiefenschärfe</text>
+	</string>
+	<string id="ui_mm_volumetric_light">
+		<text>Volumetrisches Licht</text>
+	</string>
+	<string id="ui_mm_r3_dynamic_wet_surfaces">
+		<text>Nasse Oberflächen</text>
+	</string>
+</string_table>

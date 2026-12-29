@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="windows-1251" ?>
+<!-- android/tools/gen_opt_list.py -->
+<string_table>
+	<string id="ui_mm_r1p_sun_shadow">
+		<text>Тіні від сонця</text>
+	</string>
+	<string id="ui_mm_r1p_sun_dist">
+		<text>Дальність тіней сонця</text>
+	</string>
+	<string id="ui_mm_r1p_torch_shadow">
+		<text>Тіні від ліхтаря</text>
+	</string>
+	<string id="ui_mm_r1p_lamp_shadows">
+		<text>Тіні від ламп</text>
+	</string>
+	<string id="ui_mm_r1p_wet">
+		<text>Мокрі поверхні</text>
+	</string>
+	<string id="ui_mm_r1p_parallax">
+		<text>Об'ємний рельєф</text>
+	</string>
+	<string id="ui_mm_detail_radius">
+		<text>Дальність трави</text>
+	</string>
+	<string id="ui_mm_r2_smap_size">
+		<text>Розмір карт тіней</text>
+	</string>
+	<string id="ui_mm_r1_detail_textures">
+		<text>Детальні текстури</text>
+	</string>
+	<string id="ui_mm_r3_dynamic_wet_surfaces_near">
+		<text>Намокання поблизу</text>
+	</string>
+	<string id="ui_mm_r3_dynamic_wet_surfaces_far">
+		<text>Намокання вдалині</text>
+	</string>
+	<string id="ui_mm_hud_fov">
+		<text>Кут огляду рук</text>
+	</string>
+	<string id="ui_mm_crouch_toggle">
+		<text>Присід без утримання</text>
+	</string>
+	<string id="ui_mm_simplified_item_pickup">
+		<text>Простий підбір предметів</text>
+	</string>
+	<string id="ui_mm_multi_item_pickup">
+		<text>Підбір утриманням</text>
+	</string>
+	<string id="ui_mm_loadingstages">
+		<text>Стадії завантаження</text>
+	</string>
+	<string id="st_unload_magazine_after_pickup">
+		<text>Розряджати при підборі</text>
+	</string>
+	<string id="st_opt_extreme">
+		<text>максимально</text>
+	</string>
+</string_table>

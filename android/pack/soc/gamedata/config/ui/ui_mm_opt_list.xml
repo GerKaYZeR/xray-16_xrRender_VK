@@ -1,0 +1,340 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- android/tools/gen_opt_list.py: руками не править -->
+<w>
+	<opt_list>
+		<templ_item width="450" height="30"/>
+		<templ_btn width="450" height="34"/>
+		<scroll_gp x="0" y="10" width="457" height="275" right_ident="0" left_ident="0" top_indent="0" bottom_indent="0" vert_interval="0" always_show_scroll="0"/>
+		<cap_detail_radius x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_detail_radius</text>
+		</cap_detail_radius>
+		<ctl_detail_radius x="194" y="0" width="245" height="21" step="10" is_integer="1">
+			<options_item entry="r__detail_radius" group="mm_opt_video_adv" depend="vid"/>
+		</ctl_detail_radius>
+		<cap_r2_smap_size x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_r2_smap_size</text>
+		</cap_r2_smap_size>
+		<ctl_r2_smap_size x="194" y="0" width="245" height="21" list_length="8">
+			<options_item entry="r2_smap_size" group="mm_opt_video" depend="vid"/>
+			<text_color>
+				<e r="216" g="186" b="140"/>
+				<d r="227" g="199" b="178"/>
+			</text_color>
+			<list_font_s r="240" g="217" b="182"/>
+			<list_font r="216" g="186" b="140" font="letterica16"/>
+		</ctl_r2_smap_size>
+		<cap_r1_detail_textures x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_r1_detail_textures</text>
+		</cap_r1_detail_textures>
+		<ctl_r1_detail_textures x="194" y="0" width="30" height="21">
+			<options_item entry="r1_detail_textures" group="mm_opt_video"/>
+		</ctl_r1_detail_textures>
+		<cap_r2_detail_bump x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_r2_detail_bump</text>
+		</cap_r2_detail_bump>
+		<ctl_r2_detail_bump x="194" y="0" width="30" height="21">
+			<options_item entry="r2_detail_bump" group="mm_opt_video"/>
+		</ctl_r2_detail_bump>
+		<cap_r2_steep_parallax x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_r2_steep_parallax</text>
+		</cap_r2_steep_parallax>
+		<ctl_r2_steep_parallax x="194" y="0" width="30" height="21">
+			<options_item entry="r2_steep_parallax" group="mm_opt_video"/>
+		</ctl_r2_steep_parallax>
+		<cap_r2_sun_quality x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_r2_sun_quality</text>
+		</cap_r2_sun_quality>
+		<ctl_r2_sun_quality x="194" y="0" width="245" height="21" list_length="3">
+			<options_item entry="r2_sun_quality" group="mm_opt_video" depend="vid"/>
+			<text_color>
+				<e r="216" g="186" b="140"/>
+				<d r="227" g="199" b="178"/>
+			</text_color>
+			<list_font_s r="240" g="217" b="182"/>
+			<list_font r="216" g="186" b="140" font="letterica16"/>
+		</ctl_r2_sun_quality>
+		<cap_sun_shafts x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_sun_shafts</text>
+		</cap_sun_shafts>
+		<ctl_sun_shafts x="194" y="0" width="245" height="21">
+			<options_item entry="r2_sun_shafts" group="mm_opt_video" depend="vid"/>
+			<text_color>
+				<e r="216" g="186" b="140"/>
+				<d r="227" g="199" b="178"/>
+			</text_color>
+			<list_font_s r="240" g="217" b="182"/>
+			<list_font r="216" g="186" b="140" font="letterica16"/>
+		</ctl_sun_shafts>
+		<cap_soft_water x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_soft_water</text>
+		</cap_soft_water>
+		<ctl_soft_water x="194" y="0" width="30" height="21">
+			<options_item entry="r2_soft_water" group="mm_opt_video_adv" depend="vid"/>
+		</ctl_soft_water>
+		<cap_soft_particles x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_soft_particles</text>
+		</cap_soft_particles>
+		<ctl_soft_particles x="194" y="0" width="30" height="21">
+			<options_item entry="r2_soft_particles" group="mm_opt_video_adv" depend="vid"/>
+		</ctl_soft_particles>
+		<cap_dof x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_dof</text>
+		</cap_dof>
+		<ctl_dof x="194" y="0" width="30" height="21">
+			<options_item entry="r2_dof_enable" group="mm_opt_video_adv" depend="vid"/>
+		</ctl_dof>
+		<cap_volumetric_light x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_volumetric_light</text>
+		</cap_volumetric_light>
+		<ctl_volumetric_light x="194" y="0" width="30" height="21">
+			<options_item entry="r2_volumetric_lights" group="mm_opt_video_adv" depend="vid"/>
+		</ctl_volumetric_light>
+		<cap_r3_dynamic_wet_surfaces x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_r3_dynamic_wet_surfaces</text>
+		</cap_r3_dynamic_wet_surfaces>
+		<ctl_r3_dynamic_wet_surfaces x="194" y="0" width="30" height="21">
+			<options_item entry="r3_dynamic_wet_surfaces" group="mm_opt_video"/>
+		</ctl_r3_dynamic_wet_surfaces>
+		<cap_r3_dynamic_wet_surfaces_near x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_r3_dynamic_wet_surfaces_near</text>
+		</cap_r3_dynamic_wet_surfaces_near>
+		<ctl_r3_dynamic_wet_surfaces_near x="194" y="0" width="245" height="21">
+			<options_item entry="r3_dynamic_wet_surfaces_near" group="mm_opt_video" depend="runtime"/>
+		</ctl_r3_dynamic_wet_surfaces_near>
+		<cap_r3_dynamic_wet_surfaces_far x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_r3_dynamic_wet_surfaces_far</text>
+		</cap_r3_dynamic_wet_surfaces_far>
+		<ctl_r3_dynamic_wet_surfaces_far x="194" y="0" width="245" height="21">
+			<options_item entry="r3_dynamic_wet_surfaces_far" group="mm_opt_video" depend="runtime"/>
+		</ctl_r3_dynamic_wet_surfaces_far>
+		<cap_r1p_sun_shadow x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_r1p_sun_shadow</text>
+		</cap_r1p_sun_shadow>
+		<ctl_r1p_sun_shadow x="194" y="0" width="30" height="21">
+			<options_item entry="r1p_sun_shadow" group="mm_opt_video_adv"/>
+		</ctl_r1p_sun_shadow>
+		<cap_r1p_sun_dist x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_r1p_sun_dist</text>
+		</cap_r1p_sun_dist>
+		<ctl_r1p_sun_dist x="194" y="0" width="245" height="21" step="5">
+			<options_item entry="r1p_sun_dist" group="mm_opt_video_adv"/>
+		</ctl_r1p_sun_dist>
+		<cap_r1p_torch_shadow x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_r1p_torch_shadow</text>
+		</cap_r1p_torch_shadow>
+		<ctl_r1p_torch_shadow x="194" y="0" width="30" height="21">
+			<options_item entry="r1p_torch_shadow" group="mm_opt_video_adv"/>
+		</ctl_r1p_torch_shadow>
+		<cap_r1p_lamp_shadows x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_r1p_lamp_shadows</text>
+		</cap_r1p_lamp_shadows>
+		<ctl_r1p_lamp_shadows x="194" y="0" width="245" height="21" list_length="4">
+			<options_item entry="r1p_lamp_shadows" group="mm_opt_video_adv"/>
+			<text_color>
+				<e r="216" g="186" b="140"/>
+				<d r="227" g="199" b="178"/>
+			</text_color>
+			<list_font_s r="240" g="217" b="182"/>
+			<list_font r="216" g="186" b="140" font="letterica16"/>
+		</ctl_r1p_lamp_shadows>
+		<cap_r1p_wet x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_r1p_wet</text>
+		</cap_r1p_wet>
+		<ctl_r1p_wet x="194" y="0" width="30" height="21">
+			<options_item entry="r1p_wet" group="mm_opt_video_adv"/>
+		</ctl_r1p_wet>
+		<cap_r1p_parallax x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_r1p_parallax</text>
+		</cap_r1p_parallax>
+		<ctl_r1p_parallax x="194" y="0" width="245" height="21" list_length="3">
+			<options_item entry="r1p_parallax" group="mm_opt_video_adv" depend="restart"/>
+			<text_color>
+				<e r="216" g="186" b="140"/>
+				<d r="227" g="199" b="178"/>
+			</text_color>
+			<list_font_s r="240" g="217" b="182"/>
+			<list_font r="216" g="186" b="140" font="letterica16"/>
+		</ctl_r1p_parallax>
+		<cap_msaa x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_supersample</text>
+		</cap_msaa>
+		<ctl_msaa x="194" y="0" width="245" height="21" list_length="4">
+			<options_item entry="r3_msaa" group="mm_opt_video_adv" depend="vid"/>
+			<text_color>
+				<e r="216" g="186" b="140"/>
+				<d r="227" g="199" b="178"/>
+			</text_color>
+			<list_font_s r="240" g="217" b="182"/>
+			<list_font r="216" g="186" b="140" font="letterica16"/>
+		</ctl_msaa>
+		<cap_gp_difficulty x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_difficulty</text>
+		</cap_gp_difficulty>
+		<ctl_gp_difficulty x="194" y="0" width="245" height="21">
+			<options_item entry="g_game_difficulty" group="mm_opt_gameplay"/>
+			<text_color>
+				<e r="216" g="186" b="140"/>
+				<d r="227" g="199" b="178"/>
+			</text_color>
+			<list_font_s r="240" g="217" b="182"/>
+			<list_font r="216" g="186" b="140" font="letterica16"/>
+		</ctl_gp_difficulty>
+		<cap_gp_hud_fov x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_hud_fov</text>
+		</cap_gp_hud_fov>
+		<ctl_gp_hud_fov x="194" y="0" width="245" height="21" min="0.1" max="1.0" step="0.025">
+			<options_item entry="hud_fov" group="mm_opt_gameplay"/>
+		</ctl_gp_hud_fov>
+		<cap_gp_tips x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_tips</text>
+		</cap_gp_tips>
+		<ctl_gp_tips x="194" y="0" width="30" height="21">
+			<options_item entry="hud_info" group="mm_opt_gameplay"/>
+		</ctl_gp_tips>
+		<cap_gp_crosshair x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_show_crosshair</text>
+		</cap_gp_crosshair>
+		<ctl_gp_crosshair x="194" y="0" width="30" height="21">
+			<options_item entry="hud_crosshair" group="mm_opt_gameplay"/>
+		</ctl_gp_crosshair>
+		<cap_gp_dyn_crosshair x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_dyn_crosshair</text>
+		</cap_gp_dyn_crosshair>
+		<ctl_gp_dyn_crosshair x="194" y="0" width="30" height="21">
+			<options_item entry="cl_dynamiccrosshair" group="mm_opt_gameplay"/>
+		</ctl_gp_dyn_crosshair>
+		<cap_gp_show_weapon x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_show_weapon</text>
+		</cap_gp_show_weapon>
+		<ctl_gp_show_weapon x="194" y="0" width="30" height="21">
+			<options_item entry="hud_weapon" group="mm_opt_gameplay"/>
+		</ctl_gp_show_weapon>
+		<cap_gp_dist x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_crosshair_distance</text>
+		</cap_gp_dist>
+		<ctl_gp_dist x="194" y="0" width="30" height="21">
+			<options_item entry="hud_crosshair_dist" group="mm_opt_gameplay"/>
+		</ctl_gp_dist>
+		<cap_gp_crouch_toggle x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_crouch_toggle</text>
+		</cap_gp_crouch_toggle>
+		<ctl_gp_crouch_toggle x="194" y="0" width="30" height="21">
+			<options_item entry="g_crouch_toggle" group="mm_opt_gameplay"/>
+		</ctl_gp_crouch_toggle>
+		<cap_gp_simple_pickup x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_simplified_item_pickup</text>
+		</cap_gp_simple_pickup>
+		<ctl_gp_simple_pickup x="194" y="0" width="30" height="21">
+			<options_item entry="cl_cod_pickup_mode" group="mm_opt_gameplay" is_integer="1"/>
+		</ctl_gp_simple_pickup>
+		<cap_gp_multi_pickup x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_multi_item_pickup</text>
+		</cap_gp_multi_pickup>
+		<ctl_gp_multi_pickup x="194" y="0" width="30" height="21">
+			<options_item entry="g_multi_item_pickup" group="mm_opt_gameplay"/>
+		</ctl_gp_multi_pickup>
+		<cap_gp_loadingstages x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_loadingstages</text>
+		</cap_gp_loadingstages>
+		<ctl_gp_loadingstages x="194" y="0" width="30" height="21">
+			<options_item entry="g_loading_stages" group="mm_opt_gameplay" is_integer="1"/>
+		</ctl_gp_loadingstages>
+		<cap_gp_unload x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">st_unload_magazine_after_pickup</text>
+		</cap_gp_unload>
+		<ctl_gp_unload x="194" y="0" width="30" height="21">
+			<options_item entry="g_unload_ammo_after_pick_up" group="mm_opt_gameplay" is_integer="1"/>
+		</ctl_gp_unload>
+		<cap_gp_autosave x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_autosave</text>
+		</cap_gp_autosave>
+		<ctl_gp_autosave x="194" y="0" width="30" height="21"/>
+		<cap_gp_grenades x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_npc_grenades</text>
+		</cap_gp_grenades>
+		<ctl_gp_grenades x="194" y="0" width="30" height="21"/>
+		<cap_gp_intro x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_intro</text>
+		</cap_gp_intro>
+		<ctl_gp_intro x="194" y="0" width="30" height="21"/>
+		<cap_gp_mods x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_mods</text>
+		</cap_gp_mods>
+		<ctl_gp_mods x="194" y="0" width="30" height="21"/>
+		<cap_gp_version_1004 x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_version_1004</text>
+		</cap_gp_version_1004>
+		<ctl_gp_version_1004 x="194" y="0" width="30" height="21"/>
+		<cap_gp_zm x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_zone_master</text>
+		</cap_gp_zm>
+		<ctl_gp_zm x="194" y="0" width="30" height="21"/>
+		<cap_grass x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_grass_shadow</text>
+		</cap_grass>
+		<ctl_grass x="194" y="0" width="30" height="21">
+			<options_item entry="r__grass_shadow" group="mm_opt_video_adv"/>
+		</ctl_grass>
+		<cap_fog x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_fog</text>
+		</cap_fog>
+		<ctl_fog x="194" y="0" width="30" height="21">
+			<options_item entry="r__fog" group="mm_opt_video_adv"/>
+		</ctl_fog>
+		<cap_gp_fps x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_show_fps</text>
+		</cap_gp_fps>
+		<ctl_gp_fps x="194" y="0" width="30" height="21">
+			<options_item entry="rs_fps" group="mm_opt_gameplay"/>
+		</ctl_gp_fps>
+		<cap_gp_text_lang x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_text_lang</text>
+		</cap_gp_text_lang>
+		<ctl_gp_text_lang x="194" y="0" width="245" height="21">
+			<options_item entry="android_text_lang" group="mm_opt_gameplay"/>
+			<text_color>
+				<e r="216" g="186" b="140"/>
+				<d r="227" g="199" b="178"/>
+			</text_color>
+			<list_font_s r="240" g="217" b="182"/>
+			<list_font r="216" g="186" b="140" font="letterica16"/>
+		</ctl_gp_text_lang>
+		<cap_gp_voice_lang x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_voice_lang</text>
+		</cap_gp_voice_lang>
+		<ctl_gp_voice_lang x="194" y="0" width="245" height="21">
+			<options_item entry="android_voice_lang" group="mm_opt_gameplay"/>
+			<text_color>
+				<e r="216" g="186" b="140"/>
+				<d r="227" g="199" b="178"/>
+			</text_color>
+			<list_font_s r="240" g="217" b="182"/>
+			<list_font r="216" g="186" b="140" font="letterica16"/>
+		</ctl_gp_voice_lang>
+		<edit_gp_autosave x="234" y="0" width="36" height="21">
+			<texture>ui_linetext_e</texture>
+			<text x="3" font="letterica16" r="240" g="217" b="182"/>
+		</edit_gp_autosave>
+		<cap_gp_autosave_min x="286" y="0" width="60" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_autosave_min</text>
+		</cap_gp_autosave_min>
+		<cap_gp_fov x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_fov</text>
+		</cap_gp_fov>
+		<ctl_gp_fov x="194" y="0" width="179" height="21" step="0.5" min="45" max="90">
+			<options_item entry="fov" group="mm_opt_gameplay"/>
+		</ctl_gp_fov>
+		<edit_gp_fov x="379" y="0" width="50" height="21">
+			<texture>ui_linetext_e</texture>
+			<text x="3" font="letterica16" r="240" g="217" b="182"/>
+		</edit_gp_fov>
+		<btn_install_mod x="20" y="0" width="120" height="29">
+			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_install_mod</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_install_mod>
+		<btn_delete_mods x="148" y="0" width="120" height="29">
+			<text align="c" font="letterica16" r="227" g="199" b="178">ui_mm_delete_mods</text>
+			<texture>ui_button_ordinary</texture>
+		</btn_delete_mods>
+	</opt_list>
+</w>

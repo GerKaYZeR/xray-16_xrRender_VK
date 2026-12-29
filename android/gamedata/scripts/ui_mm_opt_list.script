@@ -1,0 +1,427 @@
+-- Настройки Тени Чернобыля и Чистого неба «как в Зове Припяти»: строки списком, и видны только те, что работают
+-- с выбранным рендером.
+--
+-- Вкладки по-прежнему строит скрипт самой игры (или мода), но разметку он получает через recorder: тот запоминает,
+-- какие строки и элементы созданы. Дальше строки раскладываются в порядке ORDER, нерабочие не показываются, недостающие
+-- берутся из ui_mm_opt_list.xml (его делает android/tools/gen_opt_list.py). Незнакомые строки (их добавил мод) всегда
+-- остаются -- в конце списка.
+--
+-- Вызывается из mobile_adapt.script и ui_mm_opt_mobile.script (у ТЧ и ЧН свои). В Зове Припяти не используется.
+
+local OFF = -10000
+
+local function console()
+	return get_console()
+end
+
+local function soc()
+	return is_shadow_of_chernobyl ~= nil and is_shadow_of_chernobyl()
+end
+
+local function list_xml()
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_mm_opt_list.xml")
+	return xml
+end
+
+-- Убрать элемент с глаз. Не Show(false): вкладка при показе включает детей обратно.
+local function hide(wnd)
+	if wnd ~= nil then
+		wnd:SetWndPos(vector2():set(OFF, OFF))
+	end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- Разметка, которая запоминает созданное.
+--   rec.xml            -- отдать скрипту вкладки вместо настоящей;
+--   rec.controls[путь] -- элемент;
+--   rec.rows           -- строки прокручиваемого списка: { wnd, key, controls = { путь = элемент } }.
+------------------------------------------------------------------------------------------------------------------------
+function recorder(xml)
+	local rec = { controls = {}, rows = {}, scroll = nil, by_wnd = {} }
+
+	local function call(method, path, parent, ...)
+		if type(path) ~= "string" then
+			return xml[method](xml, path, parent, ...)
+		end
+		if method == "InitStatic" and rec.scroll ~= nil and rawequal(parent, rec.scroll) and string.find(path, "templ_item", 1, true) then
+			local wnd = xml:InitStatic(path, nil)
+			local row = { wnd = wnd, controls = {} }
+			table.insert(rec.rows, row)
+			rec.by_wnd[wnd] = row
+			return wnd
+		end
+		local ctl = xml[method](xml, path, parent, ...)
+		rec.controls[path] = ctl
+		if method == "InitScrollView" and rec.scroll == nil then
+			rec.scroll = ctl
+		end
+		local row = parent ~= nil and rec.by_wnd[parent] or nil
+		if row ~= nil then
+			row.controls[path] = ctl
+			local key = string.match(path, ":cap_(.+)$")
+			if key ~= nil and row.key == nil then
+				row.key = key
+			end
+		end
+		return ctl
+	end
+
+	rec.xml = setmetatable({}, { __index = function(_, method)
+		return function(_, ...)
+			return call(method, ...)
+		end
+	end })
+	return rec
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- Видео
+------------------------------------------------------------------------------------------------------------------------
+
+-- Галка рисуется во всю ширину элемента, а в разметке ТЧ («Свет фонариков НПС», «EAX») он шириной в полстроки.
+function narrow_checks(controls)
+	for path, ctl in pairs(controls) do
+		if string.find(path, ":check_", 1, true) and ctl:GetWidth() > 30 then
+			ctl:SetWidth(30) -- не SetWndSize: он не меняет фон кнопки
+		end
+	end
+end
+
+-- «Полный экран» на телефоне ничего не меняет.
+function trim_video(wnd, rec)
+	hide(rec.controls["tab_video:check_fullscreen"])
+	hide(rec.controls["tab_video:cap_fullscreen"])
+end
+
+-- Номера рендеров: r1p -4, lite2 -3, lite -2, r1 0, r2a 1, r2 2, r2.5 3, r3 4, r4 5.
+local function all_modes(id) return true end
+local function mode_1(id) return id <= 0 end
+local function mode_r1p(id) return id == -4 end
+local function mode_ge_2a(id) return id >= 1 end
+local function mode_ge_2(id) return id >= 2 end
+local function mode_ge_25(id) return id >= 3 end
+local function mode_ge_3(id) return id >= 4 end
+
+-- Порядок строк и рендеры, с которыми они работают. Третье поле -- чем создать строку, если у игры её нет.
+local ORDER = {
+	{ "vis_dist", all_modes },
+	{ "geometry_lod", all_modes },
+	{ "texture_lod", all_modes },
+	{ "aniso", all_modes },
+	{ "ssample", mode_ge_3 },
+	{ "msaa", mode_ge_3, "InitComboBox" },
+	{ "detail_density", all_modes },
+	{ "detail_radius", all_modes, "InitTrackBar" },
+	{ "r2_sun", mode_ge_2 },
+	{ "r2_sun_details", mode_ge_2 },
+	{ "grass", mode_ge_2, "InitCheck" },
+	{ "light_distance", mode_ge_2a },
+	{ "particles_distance", mode_ge_2a },
+	{ "r2_smap_size", mode_ge_2a, "InitComboBox" },
+	{ "npc_torch", all_modes },
+	{ "r1_detail_textures", mode_1, "InitCheck" },
+	{ "r1p_sun_shadow", mode_r1p, "InitCheck" },
+	{ "r1p_sun_dist", mode_r1p, "InitTrackBar" },
+	{ "r1p_torch_shadow", mode_r1p, "InitCheck" },
+	{ "r1p_lamp_shadows", mode_r1p, "InitComboBox" },
+	{ "r1p_wet", mode_r1p, "InitCheck" },
+	{ "r1p_parallax", mode_r1p, "InitComboBox" },
+	{ "r2_detail_bump", mode_ge_25, "InitCheck" },
+	{ "r2_steep_parallax", mode_ge_25, "InitCheck" },
+	{ "r2_sun_quality", mode_ge_25, "InitComboBox" },
+	{ "sun_shafts", mode_ge_25, "InitComboBox" },
+	{ "soft_water", mode_ge_25, "InitCheck" },
+	{ "soft_particles", mode_ge_25, "InitCheck" },
+	{ "dof", mode_ge_25, "InitCheck" },
+	{ "volumetric_light", mode_ge_25, "InitCheck" },
+	{ "r3_dynamic_wet_surfaces", mode_ge_2a, "InitCheck" },
+	{ "r3_dynamic_wet_surfaces_near", mode_ge_2a, "InitTrackBar" },
+	{ "r3_dynamic_wet_surfaces_far", mode_ge_2a, "InitTrackBar" },
+	{ "fog", all_modes, "InitCheck" },
+	{ "vsync", all_modes },
+}
+
+-- Строки игры, которые на Android ничего не делают (или таких переменных в движке нет).
+local DROP = {
+	r1_no_detail_textures = true, ssao = true, r3_volumetric_smoke = true, r3_msaa_alphatest = true, r3_msaa_opt = true,
+	["60hz"] = true,
+}
+
+local function wet_limits(handler, near, far)
+	handler:Register(near, "track_wet_near")
+	handler:Register(far, "track_wet_far")
+	handler:AddCallback("track_wet_near", ui_events.BUTTON_CLICKED, function()
+		if near:GetFValue() > far:GetFValue() then
+			console():execute("r3_dynamic_wet_surfaces_far " .. near:GetFValue() + 1)
+		end
+		far:SetCurrentValue()
+	end, handler)
+	handler:AddCallback("track_wet_far", ui_events.BUTTON_CLICKED, function()
+		if far:GetFValue() < near:GetFValue() then
+			console():execute("r3_dynamic_wet_surfaces_near " .. far:GetFValue() - 1)
+		end
+		near:SetCurrentValue()
+	end, handler)
+end
+
+-- Разложить «Расширенные настройки». false -- вкладка устроена иначе (мод), остаётся прежний вид.
+function build_adv(wnd, handler, rec)
+	if rec.scroll == nil or #rec.rows == 0 then
+		return false
+	end
+	local is_soc = soc()
+	local list = list_xml()
+
+	local have = {}
+	for _, row in ipairs(rec.rows) do
+		if row.key ~= nil and have[row.key] == nil then
+			have[row.key] = row
+		end
+	end
+	-- Тень Чернобыля: «Сглаживание» игры -- старое, для своих рендеров; вместо него своя строка MSAA.
+	-- «Тени от травы» солнца там те же, что «Тень от травы» порта.
+	local skip = is_soc and { ssample = true, grass = have.r2_sun_details ~= nil } or { msaa = true }
+
+	local function make(key, init)
+		local st = list:InitStatic("opt_list:templ_item", nil)
+		list:InitStatic("opt_list:cap_" .. key, st)
+		return st, list[init](list, "opt_list:ctl_" .. key, st)
+	end
+
+	local rows, known, made = {}, {}, {}
+	for _, o in ipairs(ORDER) do
+		local key, func, init = o[1], o[2], o[3]
+		known[key] = true
+		if not skip[key] then
+			if have[key] ~= nil then
+				table.insert(rows, { wnd = have[key].wnd, func = func })
+				-- Строки видны по рендеру: гасить элементы внутри них больше незачем.
+				if handler.m_preconditions ~= nil then
+					for _, ctl in pairs(have[key].controls) do
+						handler.m_preconditions[ctl] = nil
+					end
+				end
+				narrow_checks(have[key].controls)
+				if key == "ssample" then
+					hide(have[key].controls["video_adv:track_ssample"])
+				end
+			elseif init ~= nil then
+				local st, ctl = make(key, init)
+				made[key] = ctl
+				table.insert(rows, { wnd = st, func = func })
+			end
+		end
+	end
+	for _, row in ipairs(rec.rows) do
+		row.wnd:SetAutoDelete(false)
+		if row.key == nil or not (known[row.key] or DROP[row.key]) then
+			table.insert(rows, { wnd = row.wnd, func = all_modes })
+		end
+	end
+	if made.r3_dynamic_wet_surfaces_near ~= nil and made.r3_dynamic_wet_surfaces_far ~= nil then
+		wet_limits(handler, made.r3_dynamic_wet_surfaces_near, made.r3_dynamic_wet_surfaces_far)
+	end
+	handler.opt_adv = { scroll = rec.scroll, rows = rows }
+	return true
+end
+
+-- Показать строки выбранного рендера (после UpdateDependControls игры).
+function update_adv(handler)
+	sync_pickup(handler)
+	local adv = handler.opt_adv
+	local combo = handler.combo_renderer or handler.combo_r2
+	if adv == nil or combo == nil then
+		return
+	end
+	local id = combo:CurrentID()
+	if id == adv.id then
+		return
+	end
+	adv.id = id
+	adv.scroll:Clear()
+	for _, row in ipairs(adv.rows) do
+		if row.func(id) then
+			adv.scroll:AddWindow(row.wnd, true)
+			row.wnd:SetAutoDelete(false)
+		end
+	end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- Игра
+------------------------------------------------------------------------------------------------------------------------
+
+local GAMEPLAY_KNOWN = {
+	["frame_gameplay"] = true,
+	["tab_gameplay:cap_difficulty"] = true,
+	["tab_gameplay:list_difficulty"] = true,
+	["tab_gameplay:check_tips"] = true,
+	["tab_gameplay:check_crosshair"] = true,
+	["tab_gameplay:check_dyn_crosshair"] = true,
+	["tab_gameplay:check_show_weapon"] = true,
+	["tab_gameplay:check_dist"] = true,
+	["tab_gameplay:btn_check_updates"] = true,
+}
+
+-- Список -- только если во вкладке нет ничего своего от мода: его элементы без подписей не разложить.
+function can_build_gameplay(rec)
+	if rec == nil or rec.controls["tab_gameplay:list_difficulty"] == nil or (is_olr ~= nil and is_olr()) then
+		return false
+	end
+	for path in pairs(rec.controls) do
+		if not GAMEPLAY_KNOWN[path] then
+			return false
+		end
+	end
+	return true
+end
+
+function sync_pickup(handler)
+	if handler.check_simple_pickup ~= nil and handler.check_multi_pickup ~= nil then
+		handler.check_multi_pickup:Enable(handler.check_simple_pickup:GetCheck())
+	end
+end
+
+-- api -- обработчики из ui_mm_opt_mobile.script игры. Возвращает поля чисел: автосохранение, { поле зрения }.
+function build_gameplay(wnd, handler, rec, api)
+	for path, ctl in pairs(rec.controls) do
+		if path ~= "frame_gameplay" then
+			hide(ctl)
+		end
+	end
+
+	local xml = list_xml()
+	local scroll = xml:InitScrollView("opt_list:scroll_gp", wnd)
+
+	local function row(templ)
+		local st = xml:InitStatic("opt_list:" .. (templ or "templ_item"), nil)
+		scroll:AddWindow(st, true)
+		return st
+	end
+	local function add(key, init)
+		local st = row()
+		xml:InitStatic("opt_list:cap_gp_" .. key, st)
+		return xml[init](xml, "opt_list:ctl_gp_" .. key, st), st
+	end
+	-- Флажок, который ведёт скрипт: применяется сразу, без «Применить».
+	local function scripted(key, name, cvar, on_change)
+		local check, st = add(key, "InitCheck")
+		handler:Register(check, name)
+		check:SetCheck(console():get_integer(cvar) == 1)
+		handler:AddCallback(name, ui_events.BUTTON_CLICKED, function()
+			console():execute(cvar .. " " .. (check:GetCheck() and "1" or "0"))
+			if on_change ~= nil then
+				on_change(check:GetCheck())
+			end
+		end, handler)
+		return check, st
+	end
+
+	add("difficulty", "InitComboBox")
+	if console():get_string("android_langs") ~= "" then
+		for _, key in ipairs({ "text_lang", "voice_lang" }) do
+			local combo = add(key, "InitComboBox")
+			handler:Register(combo, "list_" .. key)
+			handler:AddCallback("list_" .. key, ui_events.LIST_ITEM_SELECT, api.on_lang_changed, handler)
+		end
+	end
+	add("hud_fov", "InitTrackBar")
+	add("tips", "InitCheck")
+	add("crosshair", "InitCheck")
+	add("dyn_crosshair", "InitCheck")
+	add("show_weapon", "InitCheck")
+	add("dist", "InitCheck")
+
+	-- «Автосохранение [v] [5] мин.»
+	local check, st = scripted("autosave", "check_autosave", "autosave_timer")
+	handler.autosave_check = check
+	local autosave = ui_touch_numbox.add_plain(st, xml, "opt_list:edit_gp_autosave", "autosave_minutes", 1, 1440)
+	ui_touch_numbox.hook(handler, autosave, "edit_autosave")
+	xml:InitStatic("opt_list:cap_gp_autosave_min", st)
+
+	scripted("grenades", "check_grenades", soc() and "g_npc_grenades" or "ai_throw_grenades")
+	handler.intro_check = scripted("intro", "check_intro", "intro_enabled")
+	add("crouch_toggle", "InitCheck")
+
+	-- Как в ЗП: подбор удержанием работает только вместе с простым подбором.
+	handler.check_simple_pickup = add("simple_pickup", "InitCheck")
+	handler.check_multi_pickup = add("multi_pickup", "InitCheck")
+	handler:Register(handler.check_simple_pickup, "check_simple_pickup")
+	handler:AddCallback("check_simple_pickup", ui_events.BUTTON_CLICKED, sync_pickup, handler)
+
+	add("loadingstages", "InitCheck")
+	add("unload", "InitCheck")
+	add("fps", "InitCheck")
+
+	handler.mods_check = add("mods", "InitCheck")
+	handler:Register(handler.mods_check, "check_mods")
+	handler.mods_check:SetCheck(console():get_integer("mods_enabled") == 1 and api.has_access())
+	handler:AddCallback("check_mods", ui_events.BUTTON_CLICKED, api.on_mods_clicked, handler)
+
+	local btn_row = row("templ_btn")
+	handler.mods_install_btn = xml:Init3tButton("opt_list:btn_install_mod", btn_row)
+	handler:Register(handler.mods_install_btn, "btn_install_mod")
+	handler:AddCallback("btn_install_mod", ui_events.BUTTON_CLICKED, api.on_install_clicked, handler)
+	handler.mods_delete_btn = xml:Init3tButton("opt_list:btn_delete_mods", btn_row)
+	handler:Register(handler.mods_delete_btn, "btn_delete_mods")
+	handler:AddCallback("btn_delete_mods", ui_events.BUTTON_CLICKED, api.on_delete_clicked, handler)
+
+	local zm_row
+	handler.zm_check, zm_row = add("zm", "InitCheck")
+	handler:Register(handler.zm_check, "check_zm")
+	handler.zm_check:SetCheck(console():get_integer("zone_master") == 1)
+	handler.zm_msg = CUIMessageBoxEx()
+	handler:Register(handler.zm_msg, "zm_msg")
+	handler:AddCallback("check_zm", ui_events.BUTTON_CLICKED, api.on_zm_clicked, handler)
+	handler:AddCallback("zm_msg", ui_events.MESSAGE_BOX_YES_CLICKED, api.on_zm_yes, handler)
+	handler:AddCallback("zm_msg", ui_events.MESSAGE_BOX_NO_CLICKED, api.on_zm_no, handler)
+
+	if soc() then
+		handler.v1004_check = scripted("version_1004", "check_version_1004", "soc_version_1004", function(on)
+			api.show_message(handler, on and "ui_mm_version_1004_on" or "ui_mm_version_1004_off", "info")
+		end)
+	end
+
+	handler.mods_msg = CUIMessageBoxEx()
+	handler:Register(handler.mods_msg, "mods_msg")
+	handler:AddCallback("mods_msg", ui_events.MESSAGE_BOX_OK_CLICKED, api.on_mods_msg_ok, handler)
+
+	local track, fov_row = add("fov", "InitTrackBar")
+	handler:Register(track, "track_fov")
+	local fov = ui_touch_numbox.add(fov_row, xml, "opt_list:edit_gp_fov", track, "fov", 45, 90, 1)
+	ui_touch_numbox.hook(handler, fov, "edit_fov")
+
+	handler.opt_gp = { scroll = scroll, rows = {
+		{ wnd = btn_row, h = btn_row:GetHeight(), kids = { handler.mods_install_btn, handler.mods_delete_btn } },
+		{ wnd = zm_row, h = zm_row:GetHeight(), kids = {} },
+	} }
+	refresh_mods(handler)
+	return autosave, { fov }
+end
+
+-- Строки под «Моды» видны, пока моды включены; иначе схлопываются. Вызывается каждый кадр: вкладка при показе
+-- включает всех детей обратно.
+function refresh_mods(handler)
+	local gp = handler.opt_gp
+	if gp == nil then
+		return false
+	end
+	local on = handler.mods_check:GetCheck()
+	local relayout = false
+	for _, row in ipairs(gp.rows) do
+		row.wnd:Show(on)
+		for _, kid in ipairs(row.kids) do
+			kid:Show(on)
+		end
+		local want = on and row.h or 0
+		if row.wnd:GetHeight() ~= want then
+			row.wnd:SetHeight(want)
+			relayout = true
+		end
+	end
+	if relayout then
+		gp.scroll:ForceUpdate()
+	end
+	return true
+end

@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="windows-1252" ?>
+<!-- android/tools/gen_opt_list.py -->
+<string_table>
+	<string id="ui_mm_r1p_sun_shadow">
+		<text>Ombre del sole</text>
+	</string>
+	<string id="ui_mm_r1p_sun_dist">
+		<text>Distanza ombre del sole</text>
+	</string>
+	<string id="ui_mm_r1p_torch_shadow">
+		<text>Ombre della torcia</text>
+	</string>
+	<string id="ui_mm_r1p_lamp_shadows">
+		<text>Ombre delle lampade</text>
+	</string>
+	<string id="ui_mm_r1p_wet">
+		<text>Superfici bagnate</text>
+	</string>
+	<string id="ui_mm_r1p_parallax">
+		<text>Profondità del rilievo</text>
+	</string>
+	<string id="ui_mm_detail_radius">
+		<text>Distanza dell'erba</text>
+	</string>
+	<string id="ui_mm_r2_smap_size">
+		<text>Dimensione mappe ombre</text>
+	</string>
+	<string id="ui_mm_r1_detail_textures">
+		<text>Texture dettagliate</text>
+	</string>
+	<string id="ui_mm_r3_dynamic_wet_surfaces_near">
+		<text>Bagnato: vicino</text>
+	</string>
+	<string id="ui_mm_r3_dynamic_wet_surfaces_far">
+		<text>Bagnato: lontano</text>
+	</string>
+	<string id="ui_mm_hud_fov">
+		<text>Campo visivo delle mani</text>
+	</string>
+	<string id="ui_mm_crouch_toggle">
+		<text>Accovacciarsi senza tenere</text>
+	</string>
+	<string id="ui_mm_simplified_item_pickup">
+		<text>Raccolta semplificata</text>
+	</string>
+	<string id="ui_mm_multi_item_pickup">
+		<text>Tieni per raccogliere</text>
+	</string>
+	<string id="ui_mm_loadingstages">
+		<text>Fasi di caricamento</text>
+	</string>
+	<string id="st_unload_magazine_after_pickup">
+		<text>Scarica alla raccolta</text>
+	</string>
+	<string id="st_opt_extreme">
+		<text>Estremo</text>
+	</string>
+</string_table>

@@ -49,6 +49,9 @@ end
 -- каждый кадр: вкладка при показе включает всех детей обратно). Нажатие открывает окно выбора архива или папки с модом;
 -- дальше приложение само находит в них gamedata и ставит мод (ModInstaller.kt), со следующего запуска игры.
 local function refresh_install(handler)
+	if ui_mm_opt_list.refresh_mods(handler) then
+		return
+	end
 	local btn = handler.mods_install_btn
 	if btn ~= nil and handler.mods_check ~= nil then
 		btn:Show(handler.mods_check:GetCheck())
@@ -216,7 +219,18 @@ local function make_scrollable(wnd, xml, handler)
 	page:SetWndSize(vector2():set(page:GetWidth(), math.max(bottom + 14, scroll:GetHeight() + 1)))
 end
 
-function add_gameplay(wnd, handler)
+function add_gameplay(wnd, handler, rec)
+	-- Вкладка игры без своих добавок -- списком, как в Зове Припяти.
+	if ui_mm_opt_list.can_build_gameplay(rec) then
+		autosave_numbox, gameplay_numboxes = ui_mm_opt_list.build_gameplay(wnd, handler, rec, {
+			has_access = has_access, show_message = show_message, on_lang_changed = on_lang_changed,
+			on_mods_clicked = on_mods_clicked, on_mods_msg_ok = on_mods_msg_ok,
+			on_install_clicked = on_install_clicked, on_delete_clicked = on_delete_clicked,
+			on_zm_clicked = on_zm_clicked, on_zm_yes = on_zm_yes, on_zm_no = on_zm_no,
+		})
+		add_send_logs(wnd, handler, gameplay_node() .. ":btn_send_logs")
+		return
+	end
 	local xml = CScriptXmlInit()
 	xml:ParseFile("ui_mm_opt_touch.xml")
 	xml:InitCheck(gameplay_node() .. ":check_fps", wnd)

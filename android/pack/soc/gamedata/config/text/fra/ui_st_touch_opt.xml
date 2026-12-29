@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="windows-1252" ?>
+<!-- android/tools/gen_opt_list.py -->
+<string_table>
+	<string id="ui_mm_r1p_sun_shadow">
+		<text>Ombres du soleil</text>
+	</string>
+	<string id="ui_mm_r1p_sun_dist">
+		<text>Portée des ombres du soleil</text>
+	</string>
+	<string id="ui_mm_r1p_torch_shadow">
+		<text>Ombres de la lampe torche</text>
+	</string>
+	<string id="ui_mm_r1p_lamp_shadows">
+		<text>Ombres des lampes</text>
+	</string>
+	<string id="ui_mm_r1p_wet">
+		<text>Surfaces mouillées</text>
+	</string>
+	<string id="ui_mm_r1p_parallax">
+		<text>Relief en profondeur</text>
+	</string>
+	<string id="ui_mm_detail_radius">
+		<text>Distance de l'herbe</text>
+	</string>
+	<string id="ui_mm_r2_smap_size">
+		<text>Taille des ombres</text>
+	</string>
+	<string id="ui_mm_r1_detail_textures">
+		<text>Textures détaillées</text>
+	</string>
+	<string id="ui_mm_r3_dynamic_wet_surfaces_near">
+		<text>Humidité : près</text>
+	</string>
+	<string id="ui_mm_r3_dynamic_wet_surfaces_far">
+		<text>Humidité : loin</text>
+	</string>
+	<string id="ui_mm_hud_fov">
+		<text>Champ de vision des mains</text>
+	</string>
+	<string id="ui_mm_crouch_toggle">
+		<text>S'accroupir sans maintenir</text>
+	</string>
+	<string id="ui_mm_simplified_item_pickup">
+		<text>Ramassage simplifié</text>
+	</string>
+	<string id="ui_mm_multi_item_pickup">
+		<text>Maintenir pour ramasser</text>
+	</string>
+	<string id="ui_mm_loadingstages">
+		<text>Étapes de chargement</text>
+	</string>
+	<string id="st_unload_magazine_after_pickup">
+		<text>Décharger au ramassage</text>
+	</string>
+	<string id="st_opt_extreme">
+		<text>Extrême</text>
+	</string>
+	<string id="st_opt_off">
+		<text>Désactivé</text>
+	</string>
+	<string id="st_opt_low">
+		<text>Faible</text>
+	</string>
+	<string id="st_opt_medium">
+		<text>Moyen</text>
+	</string>
+	<string id="st_opt_high">
+		<text>Élevé</text>
+	</string>
+	<string id="st_opt_ultra">
+		<text>Ultra</text>
+	</string>
+	<string id="ui_mm_r2_detail_bump">
+		<text>Relief détaillé</text>
+	</string>
+	<string id="ui_mm_r2_steep_parallax">
+		<text>Parallaxe</text>
+	</string>
+	<string id="ui_mm_r2_sun_quality">
+		<text>Qualité du soleil</text>
+	</string>
+	<string id="ui_mm_sun_shafts">
+		<text>Rayons du soleil</text>
+	</string>
+	<string id="ui_mm_soft_water">
+		<text>Eau adoucie</text>
+	</string>
+	<string id="ui_mm_soft_particles">
+		<text>Particules adoucies</text>
+	</string>
+	<string id="ui_mm_dof">
+		<text>Profondeur de champ</text>
+	</string>
+	<string id="ui_mm_volumetric_light">
+		<text>Lumière volumétrique</text>
+	</string>
+	<string id="ui_mm_r3_dynamic_wet_surfaces">
+		<text>Surfaces mouillées</text>
+	</string>
+</string_table>

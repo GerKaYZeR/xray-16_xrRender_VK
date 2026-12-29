@@ -57,6 +57,11 @@ function mode_ge_25(render_id)
 	return render_id>=3
 end
 
+-- SSAO на Android движок выключает сам
+local function pc_mode_ge_25(render_id)
+	return pc_only(render_id) and mode_ge_25(render_id)
+end
+
 function mode_less_3(render_id)
 	return render_id<4
 end
@@ -216,13 +221,13 @@ function opt_video_adv:InitControls(x, y, xml, handler)
 	ctl = xml:InitTab("video_adv:radio_tab_ao_options", _st)
 	handler.tab_ao_opt = ctl
 	handler:Register(ctl, "tab_ao_opt")
-	table.insert(handler.m_preconditions, {func=mode_ge_25, control=_st})
+	table.insert(handler.m_preconditions, {func=pc_mode_ge_25, control=_st})
 
 	_st = xml:InitStatic("video_adv:templ_item", nil)
 	xml:InitStatic("video_adv:cap_ssao", _st)
 	ctl = xml:InitComboBox("video_adv:combo_ssao", _st)
 	handler.combo_ssao = ctl
-	table.insert(handler.m_preconditions, {func=mode_ge_25, control=_st})
+	table.insert(handler.m_preconditions, {func=pc_mode_ge_25, control=_st})
 
 	_st = xml:InitStatic("video_adv:templ_item", nil)
 	xml:InitStatic("video_adv:cap_soft_water", _st)
