@@ -682,6 +682,7 @@ struct pf_state
 {
     std::mutex mtx;
     std::condition_variable cv;
+    std::condition_variable cv_done; // заказ готов (vk_texture_prefetch_wait)
     std::unordered_map<std::string, std::shared_ptr<pf_entry>> map;
     std::deque<std::shared_ptr<pf_entry>> queue; // полные текстуры
     std::deque<std::shared_ptr<pf_entry>> queue_hi; // предпросмотры: лёгкие, идут вне очереди
@@ -748,6 +749,7 @@ void pf_worker()
         e->bytes = e->result ? e->result->bytes() : 0;
         e->state = e->result ? vk_prefetch_state::ready : vk_prefetch_state::failed;
         st.ready_bytes += e->bytes;
+        st.cv_done.notify_all();
     }
 }
 } // namespace
@@ -859,6 +861,18 @@ vk_prefetch_state vk_texture_prefetch_state(LPCSTR name, bool preview)
     if (it->second->state == vk_prefetch_state::pending)
         it->second->touched = Device.dwTimeContinual;
     return it->second->state;
+}
+
+void vk_texture_prefetch_wait(LPCSTR name)
+{
+    pf_state& st = pf();
+    const std::string key = pf_key(name, false);
+    std::unique_lock lock(st.mtx);
+    st.cv_done.wait(lock, [&]
+    {
+        const auto it = st.map.find(key);
+        return it == st.map.end() || it->second->state != vk_prefetch_state::pending;
+    });
 }
 
 std::shared_ptr<vk_tex_prepared> vk_texture_prefetch_take(LPCSTR name, bool preview)

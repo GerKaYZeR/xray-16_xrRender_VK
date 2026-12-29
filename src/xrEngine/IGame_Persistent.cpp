@@ -406,9 +406,11 @@ void IGame_Persistent::Prefetch()
     Log("Loading objects...");
     ObjectPool.prefetch();
 
+    Msg("* [prefetch] objects: %d ms", timer.GetElapsed_ms());
     Log("Loading models...");
     GEnv.Render->models_Prefetch();
 
+    Msg("* [prefetch] objects+models: %d ms", timer.GetElapsed_ms());
     Log("Loading textures...");
     GEnv.Render->ResourcesDeferredUpload();
 
@@ -442,6 +444,9 @@ void IGame_Persistent::LoadBegin()
 #endif
         loaded = false;
         phase_timer.Start();
+        load_timer.Start();
+        phase_name = "начало";
+        load_draw_ticks = 0;
         load_stage = 0;
 #if defined(XR_PLATFORM_ANDROID)
         xr_stall_loading(true);
@@ -454,8 +459,10 @@ void IGame_Persistent::LoadEnd()
     ll_dwReference--;
     if (0 == ll_dwReference)
     {
-        Msg("* phase time: %d ms", phase_timer.GetElapsed_ms());
+        Msg("* phase time: %d ms [%s]", phase_timer.GetElapsed_ms(), phase_name.c_str());
         Msg("* phase cmem: %d K", Memory.mem_usage() / 1024);
+        Msg("* Загрузка: всего %d мс, из них рисование полосы %d мс", load_timer.GetElapsed_ms(),
+            int(load_draw_ticks * 1000 / CPU::qpc_freq));
         Console->Execute("stat_memory");
         loaded = true;
 #if defined(XR_PLATFORM_ANDROID)
@@ -517,6 +524,7 @@ void IGame_Persistent::LoadTitle(pcstr ls_title, bool change_tip, shared_str map
     }
 
     LoadStage();
+    phase_name = ls_title ? ls_title : "подсказка";
 }
 
 void IGame_Persistent::LoadStage(bool draw /*= true*/)
@@ -524,7 +532,7 @@ void IGame_Persistent::LoadStage(bool draw /*= true*/)
     VERIFY(ll_dwReference);
     if (!load_screen_renderer.IsActive())
     {
-        Msg("* phase time: %d ms", phase_timer.GetElapsed_ms());
+        Msg("* phase time: %d ms [%s]", phase_timer.GetElapsed_ms(), phase_name.c_str());
         Msg("* phase cmem: %d K", Memory.mem_usage() / 1024);
         phase_timer.Start();
     }
@@ -570,6 +578,7 @@ void IGame_Persistent::LoadDraw() const
     xr_stall_beat();
 #endif
 
+    const u64 draw_started = CPU::QPC();
     if (!Device.RenderBegin())
         return;
 
@@ -580,6 +589,7 @@ void IGame_Persistent::LoadDraw() const
         load_draw_internal();
 
     Device.RenderEnd();
+    load_draw_ticks += CPU::QPC() - draw_started;
 }
 
 void IGame_Persistent::load_draw_internal() const

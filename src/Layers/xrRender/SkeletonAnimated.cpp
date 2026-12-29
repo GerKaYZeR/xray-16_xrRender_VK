@@ -776,6 +776,8 @@ CBlend* CKinematicsAnimated::IBlend_Create()
     FATAL("Too many blended motions requisted");
     return nullptr;
 }
+u64 g_motions_load_ticks = 0; // для записи о первой загрузке модели (ModelPool.cpp)
+
 void CKinematicsAnimated::Load(const char* N, IReader* data, u32 dwFlags)
 {
     inherited::Load(N, data, dwFlags);
@@ -808,6 +810,7 @@ void CKinematicsAnimated::Load(const char* N, IReader* data, u32 dwFlags)
         }
 
         // Check compatibility
+        const u64 motions_started = CPU::QPC();
         m_Motions.push_back(SMotionsSlot());
         bool create_res = true;
         if (!g_pMotionsContainer->has(_path)) //optimize fs operations
@@ -823,6 +826,7 @@ void CKinematicsAnimated::Load(const char* N, IReader* data, u32 dwFlags)
             m_Motions.pop_back();
             Msg("! error in model [%s]. Unable to load motion file '%s', section '%s'.", N, _path, current_player_hud_sect.c_str());
         }
+        g_motions_load_ticks += CPU::QPC() - motions_started;
     };
 
     // Load animation

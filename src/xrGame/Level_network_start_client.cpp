@@ -270,7 +270,14 @@ bool CLevel::net_start_client6()
         }
 
         g_pGamePersistent->LoadTitle("st_client_synchronising");
+        // Прогрев: камера делает полный оборот, чтобы текстуры и конвейеры загрузились до показа. При шаге в 15 градусов
+        // каждое направление всё ещё попадает в несколько кадров, а ждать приходится в два с половиной раза меньше (30.12).
+#if defined(XR_PLATFORM_ANDROID)
+        extern ENGINE_API bool android_fast_load();
+        Device.PreCache(android_fast_load() ? 24 : 60, true);
+#else
         Device.PreCache(60, true);
+#endif
         net_start_result_total = TRUE;
     }
     else

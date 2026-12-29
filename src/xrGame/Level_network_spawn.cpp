@@ -64,13 +64,13 @@ void CLevel::cl_Process_Spawn(NET_Packet& P)
     game_spawn_queue.push_back(E);
     if (g_bDebugEvents)		ProcessGameSpawns();
     /*/
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_PLATFORM_ANDROID) || defined(XR_PLATFORM_LINUX)
     const u64 diag_t0 = CPU::QPC();
     const shared_str diag_name = E->name_replace();
     const shared_str diag_sect = E->s_name;
 #endif
     g_sv_Spawn(E);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_PLATFORM_ANDROID) || defined(XR_PLATFORM_LINUX)
     {
         const double ms = double(CPU::QPC() - diag_t0) * 1000.0 / double(CPU::qpc_freq);
         if (ms > 15.0)

@@ -16,10 +16,29 @@
 struct CBorderMergePredicate
 {
     CSpaceRestrictionShape* m_restriction;
+    // Перебор идёт по полосе через весь уровень, а ограничитель занимает в ней малую часть. Вершины, которые по Z
+    // дальше ограничивающей сферы (с запасом в две клетки), внутрь не попадут -- точная проверка для них не нужна.
+    u32 m_row_length;
+    int m_min_z;
+    int m_max_z;
 
-    IC CBorderMergePredicate(CSpaceRestrictionShape* restriction) { m_restriction = restriction; }
+    IC CBorderMergePredicate(CSpaceRestrictionShape* restriction, const Fsphere& bounds) : m_restriction(restriction)
+    {
+        const CLevelGraph& graph = ai().level_graph();
+        const float cell = graph.header().cell_size();
+        const float center = (bounds.P.z - graph.header().box().vMin.z) / cell;
+        const float radius = bounds.R / cell + 2.f;
+        m_row_length = graph.row_length();
+        m_min_z = iFloor(center - radius);
+        m_max_z = iCeil(center + radius);
+    }
+
     IC void operator()(const CLevelGraph::CLevelVertex& vertex) const
     {
+        const int z = int(vertex.position().xz() % m_row_length);
+        if (z < m_min_z || z > m_max_z)
+            return;
+
         if (m_restriction->inside(ai().level_graph().vertex_id(&vertex), true) &&
             !m_restriction->inside(ai().level_graph().vertex_id(&vertex), false))
             m_restriction->m_border.push_back(ai().level_graph().vertex_id(&vertex));
@@ -79,7 +98,7 @@ void CSpaceRestrictionShape::fill_shape(const CCF_Shape::shape_def& shape)
     }
     default: NODEFAULT;
     }
-    ai().level_graph().iterate_vertices(start, dest, CBorderMergePredicate(this));
+    ai().level_graph().iterate_vertices(start, dest, CBorderMergePredicate(this, sphere()));
 
 #ifdef DEBUG
     ai().level_graph().iterate_vertices(start, dest, CShapeTestPredicate(this));
@@ -97,7 +116,7 @@ void CSpaceRestrictionShape::build_border()
         fill_shape(*I);
 
     {
-        m_border.erase(std::remove_if(m_border.begin(), m_border.end(), CBorderMergePredicate(this)), m_border.end());
+        m_border.erase(std::remove_if(m_border.begin(), m_border.end(), CBorderMergePredicate(this, sphere())), m_border.end());
     }
 
     process_borders();

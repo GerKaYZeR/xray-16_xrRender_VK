@@ -12,6 +12,10 @@
 #include "tss.h"
 #include "Blender.h"
 #include "Blender_Recorder.h"
+#if defined(USE_VK) && defined(XR_PLATFORM_ANDROID)
+#include "Layers/xrRenderVK/vkTexturePrep.h"
+extern ENGINE_API bool android_fast_load();
+#endif
 
 namespace xray::render::RENDER_NAMESPACE
 {
@@ -423,6 +427,8 @@ void CResourceManager::DeferredUpload()
     xr_set<CTexture*> idle_only;
     RImplementation.Models->CollectIdleTextures(RImplementation.Visuals, idle_only);
     u32 skipped = 0;
+    xr_vector<CTexture*> wanted;
+    wanted.reserve(m_textures.size());
     for (auto& texture : m_textures)
     {
         // Только персонажи и мутанты (act\\): они появляются спавном, обычно вдали, и подготовка успевает. Оружие в руках и
@@ -433,9 +439,44 @@ void CResourceManager::DeferredUpload()
             ++skipped;
             continue;
         }
-        texture.second->Load();
+        wanted.push_back(texture.second);
     }
     Msg("* Текстуры: пропущено %u из %u -- их модели на уровне отсутствуют", skipped, u32(m_textures.size()));
+
+    // Чтение файла и разбор идут на рабочих потоках с опережением в несколько десятков текстур, поток кадра по порядку
+    // забирает готовое и пишет в видеопамять (30.12). Окно ограничено: готовые данные лежат в оперативной памяти.
+    CTimer upload_timer;
+    upload_timer.Start();
+    u64 waited = 0;
+    u32 from_workers = 0;
+    const bool parallel = android_fast_load() && g_vk_tex_async;
+    constexpr size_t ahead = 48;
+    const auto plain_dds = [](const CTexture* t)
+    {
+        const pcstr name = t->cName.c_str();
+        if (!name || !name[0] || name[0] == '$' || t->flags.bLoaded)
+            return false;
+        string_path fn;
+        return !FS.exist(fn, "$game_textures$", name, ".mp4") && !FS.exist(fn, "$game_textures$", name, ".ogm") &&
+            !FS.exist(fn, "$game_textures$", name, ".seq");
+    };
+    xr_vector<u8> ordered(wanted.size(), 0);
+    size_t next = 0;
+    for (size_t i = 0; i < wanted.size(); ++i)
+    {
+        for (; parallel && next < wanted.size() && next < i + ahead; ++next)
+            ordered[next] = plain_dds(wanted[next]) && vk_texture_prefetch(wanted[next]->cName.c_str(), false);
+        if (ordered[i])
+        {
+            const u64 wait_started = CPU::QPC();
+            vk_texture_prefetch_wait(wanted[i]->cName.c_str());
+            waited += CPU::QPC() - wait_started;
+            ++from_workers;
+        }
+        wanted[i]->Load();
+    }
+    Msg("* Загрузка: текстуры %u шт. за %d мс (рабочими потоками %u, ожидание их %d мс)", u32(wanted.size()),
+        upload_timer.GetElapsed_ms(), from_workers, int(waited * 1000 / CPU::qpc_freq));
     return;
 #endif
 

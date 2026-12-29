@@ -44,6 +44,8 @@ enum class vk_prefetch_state
 bool vk_texture_prefetch(LPCSTR name, bool preview);
 vk_prefetch_state vk_texture_prefetch_state(LPCSTR name, bool preview);
 std::shared_ptr<vk_tex_prepared> vk_texture_prefetch_take(LPCSTR name, bool preview);
+// Ждёт, пока рабочий поток закончит заказанную текстуру (загрузка уровня: заставки нет, спешить некуда).
+void vk_texture_prefetch_wait(LPCSTR name);
 // true -- грузить в потоке кадра без заглушки (эффекты, оружие, интерфейс, небо)
 bool vk_texture_load_now(LPCSTR name);
 // Текстуры оружия (wpn\...) нельзя показывать заглушкой, но готовить их на рабочем потоке можно заранее, при появлении модели:

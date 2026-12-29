@@ -1,5 +1,8 @@
 #include "stdafx.h"
 #if defined(XR_PLATFORM_ANDROID)
+#include <sys/system_properties.h>
+#endif
+#if defined(XR_PLATFORM_ANDROID)
 #if defined(XR_PLATFORM_ANDROID) || defined(XR_PLATFORM_LINUX)
 #include <sys/resource.h>
 #endif
@@ -187,6 +190,19 @@ bool CRenderDevice::RenderBegin()
 
 void CRenderDevice::Clear() { GEnv.Render->Clear(); }
 
+#if defined(XR_PLATFORM_ANDROID)
+// Ускорения загрузки (30.12): debug.xray.fast_load 0 -- прежнее поведение, для сравнения на одной сборке.
+ENGINE_API bool android_fast_load()
+{
+    static const bool on = []
+    {
+        char v[PROP_VALUE_MAX]{};
+        return !(__system_property_get("debug.xray.fast_load", v) > 0 && atoi(v) == 0);
+    }();
+    return on;
+}
+#endif
+
 void CRenderDevice::RenderEnd(void)
 {
     if (GEnv.isDedicatedServer)
@@ -195,6 +211,26 @@ void CRenderDevice::RenderEnd(void)
     ZoneScoped;
     if (dwPrecacheFrame)
     {
+#if defined(XR_PLATFORM_ANDROID)
+        // Из чего складывается прогрев: сколько кадров, сколько они шли и какой был самым долгим.
+        {
+            static u64 started = 0, previous = 0, longest = 0;
+            const u64 now = CPU::QPC();
+            if (dwPrecacheFrame == dwPrecacheTotal || !started)
+            {
+                started = previous = now;
+                longest = 0;
+            }
+            longest = std::max(longest, now - previous);
+            previous = now;
+            if (dwPrecacheFrame == 1)
+            {
+                Msg("* Загрузка: прогрев %u кадров после первого -- %u мс, самый долгий %u мс", dwPrecacheTotal - 1,
+                    u32((now - started) * 1000 / CPU::qpc_freq), u32(longest * 1000 / CPU::qpc_freq));
+                started = 0;
+            }
+        }
+#endif
         GEnv.Sound->set_master_volume(0.f);
         dwPrecacheFrame--;
         if (!dwPrecacheFrame)
@@ -708,6 +744,9 @@ void CRenderDevice::ProcessFrame()
         const int rate = int(psDeviceMode.RefreshRate);
         cap_value = rate >= 60 ? rate : 60;
     }
+    // Экран загрузки: предел FPS растягивал прогрев (60 кадров при пределе 30 -- две секунды впустую).
+    if (android_fast_load() && (dwPrecacheFrame || !g_loading_events.empty()))
+        cap_value = 0;
     if (cap_value > 0 && !GEnv.isDedicatedServer)
     {
         using clock = std::chrono::steady_clock;

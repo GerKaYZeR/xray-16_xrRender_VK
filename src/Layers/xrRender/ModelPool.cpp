@@ -391,12 +391,22 @@ dxRender_Visual* CModelPool::Create(const char* name, IReader* data)
         if (nullptr == Base)
         {
             // 2. If not found
+            // Первое появление модели посреди игры стоит кадру десятков миллисекунд: запись, на что они ушли (30.12).
+            extern u64 g_motions_load_ticks;
+            const u64 load_started = CPU::QPC();
+            const u64 motions_before = g_motions_load_ticks;
             bAllowChildrenDuplicate = FALSE;
             if (data)
                 Base = Instance_Load(low_name, data, TRUE);
             else
                 Base = Instance_Load(low_name, TRUE);
             bAllowChildrenDuplicate = TRUE;
+            {
+                const double ms = double(CPU::QPC() - load_started) * 1000.0 / double(CPU::qpc_freq);
+                if (ms > 10.0)
+                    Msg("* Модель %s: первая загрузка %.1f мс, из них анимации %.1f мс", low_name, ms,
+                        double(g_motions_load_ticks - motions_before) * 1000.0 / double(CPU::qpc_freq));
+            }
 #ifdef _EDITOR
             if (!Base)
                 return 0;

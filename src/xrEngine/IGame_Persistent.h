@@ -96,6 +96,9 @@ private:
     int load_stage{};
     int max_load_stage{};
     CTimer phase_timer;
+    CTimer load_timer;
+    xr_string phase_name;
+    mutable u64 load_draw_ticks{};
 
     bool loaded{};
 
