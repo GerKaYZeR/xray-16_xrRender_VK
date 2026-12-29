@@ -1,0 +1,158 @@
+<div align="center">
+  <img src="misc/media/OpenXRayCover.png" alt="OpenXRay" />
+  <h1>xrRender_VK</h1>
+  <p><a href="README.md">Русский</a> · <b>English</b></p>
+</div>
+
+A fork of [OpenXRay](https://github.com/OpenXRay/xray-16), the X-Ray engine for the S.T.A.L.K.E.R. games, with a Vulkan renderer for Android and Linux. This is a fan project and is not affiliated with GSC Game World.
+
+- **Android:** Shadow of Chernobyl (1.0006), Clear Sky (1.5.10) and Call of Pripyat (1.6.02) in one app.
+- **Linux:** Call of Pripyat (1.6.02).
+
+No game files are included. You need your own licensed copy.
+
+## Download
+
+| Platform | File | Release |
+| :--- | :--- | :--- |
+| Android 9+, arm64 | `OpenXrayMobile-1.6.02.002.26OBT-42-android-arm64.apk` | [1.6.02.002.26OBT](https://github.com/GerKaYZeR/xray-16_xrRender_VK/releases/tag/v1.6.02.002.26OBT) |
+| Linux, x86_64 | `xray-16-xrRender_VK-1.6.02.002.25-linux-x86_64.tar.gz` | [1.6.02.002.25](https://github.com/GerKaYZeR/xray-16_xrRender_VK/releases/tag/v1.6.02.002.25) |
+
+The prebuilt Linux version does not have `renderer_vk_r1p` yet. To use it, build the engine from source.
+
+### Installing on Android
+
+1. Install the APK and allow access to all files.
+2. Choose a game. The launcher finds its files or asks you to pick the folder.
+3. If the system Vulkan driver works poorly, load a zip archive with another one in the launcher, such as Turnip for Adreno.
+
+Saves, mods and logs are in `STALKER/<game>` in internal storage. Drivers are in `STALKER/drivers`.
+
+### Installing on Linux
+
+Unpack the archive into the game folder, next to `resources` and `levels`, and run `./xr_3da`. Dependencies for Debian and Ubuntu:
+
+```bash
+sudo apt install libsdl2-2.0-0 libopenal1 libogg0 libvorbis0a libvorbisfile3 libtheora0 \
+    liblzo2-2 libvulkan1 mesa-vulkan-drivers libgl1 libastcenc5d
+```
+
+## Renderers
+
+Choose a renderer in Options → Video or with the console command `renderer <name>`.
+
+| Name | Description |
+| :--- | :--- |
+| `renderer_vk_lite2`, `renderer_vk_lite` | lightweight static lighting for slow devices |
+| `renderer_vk_r1` | static lighting |
+| `renderer_vk_r1p` | enhanced static lighting: bump mapping, shadows, puddles |
+| `renderer_vk_r2a` | object dynamic lighting |
+| `renderer_vk` | dynamic lighting (R2) |
+| `renderer_vk3`, `renderer_vk_r3`, `renderer_vk_r4` | enhanced dynamic lighting (R3 and R4) |
+
+OpenGL versions are also available on PC: `renderer_r1` … `renderer_r4`.
+
+## What's new in 1.6.02.002.26OBT
+
+**New renderer: `renderer_vk_r1p`.** Lighting stays static, as in R1, with these additions:
+
+- bump mapping and specular highlights, including from the flashlight and lamps;
+- soft transitions between dirt, asphalt and grass;
+- shadows from the sun, the flashlight and the three nearest lamps;
+- wet surfaces and puddles in the rain;
+- parallax mapping at close range.
+
+Shadows, puddles and parallax can be turned off in Options → Video → Advanced.
+
+**Settings and controls**
+
+- Removed options that did nothing on the selected renderer or on phones.
+- Surface wetness can be adjusted from `renderer_vk_r2a` up. Before, this required r3.
+- Android: the PDA and inventory in Call of Pripyat have a button that turns the screen into a trackpad with a pointer.
+- Android: the crash window copies the report and opens GitHub Issues.
+- Android: the launcher checks for updates.
+
+**Fixes**
+
+- Black grass in shadow on PC (R1).
+- Crash in the Call of Pripyat menu on Adreno after changing the Vulkan driver.
+
+## Performance
+
+**OnePlus 8 Pro** (Snapdragon 865, Turnip driver): Call of Pripyat, Jupiter, rain, 1656×752, same spot.
+
+| Renderer | FPS |
+| :--- | ---: |
+| `renderer_vk_lite` | 112 |
+| `renderer_vk_r1` | 93 |
+| `renderer_vk_r1p`, shadows, puddles and parallax off | 57–80 |
+| **`renderer_vk_r1p`, all effects, medium parallax** | **47** |
+| `renderer_vk_r2a` | 31 |
+
+The renderers were tested one after another, top to bottom, and the phone heated up along the way, so the lower rows were measured in worse conditions than the upper ones.
+
+**Intel UHD 620** (Linux, 1280×800, average of two runs):
+
+| Renderer | FPS |
+| :--- | ---: |
+| `renderer_vk_lite2` | 156.6 |
+| `renderer_vk_lite` | 122.5 |
+| `renderer_vk_r1` | 105.7 |
+| `renderer_vk_r2a` | 48.9 |
+| `renderer_vk` | 44.6 |
+| `renderer_r2` (OpenGL) | 36.6 |
+| `renderer_vk3` | 36.0 |
+| `renderer_vk_r4` | 36.0 |
+| `renderer_vk_r3` | 33.2 |
+| `renderer_r3` (OpenGL) | 32.7 |
+
+## Building from source
+
+### Linux
+
+```bash
+sudo apt install build-essential cmake ninja-build git \
+    libsdl2-dev libopenal-dev libjpeg-dev libogg-dev libvorbis-dev \
+    libtheora-dev liblzo2-dev libvulkan-dev libgl-dev libastcenc-dev
+
+git clone --recursive https://github.com/GerKaYZeR/xray-16_xrRender_VK.git
+cd xray-16_xrRender_VK
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target xr_3da xrdb_astc -j"$(nproc)"
+```
+
+The result is in `bin/x86_64/Release/`. To run the game, copy `xr_3da`, all `xr*.so` files, `res/fsgame.ltx` and `res/gamedata/` into its folder.
+
+### Android
+
+You need JDK 17, Android SDK 35, NDK r27c, CMake 3.31 or newer, Ninja and Python 3. Set the SDK path in `android/local.properties`. CMake downloads the dependencies during the first build.
+
+```bash
+export ANDROID_HOME="$HOME/android-sdk"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/r27c"
+
+bash android/configure.sh
+ninja -C build-android
+bash android/prepare.sh
+cd android
+./gradlew assembleRelease
+```
+
+The APK appears in `android/app/build/outputs/apk/release/`. For a debug build, use `assembleDebug` instead of `assembleRelease`.
+
+### xrdb_astc
+
+This tool converts textures in the game archives to ASTC so that GPUs without BCn support can read them directly. See [its README](src/utils/xrdb_astc/README.md) (in Russian) for how to build and run it.
+
+## Reporting a bug
+
+Open an [issue](https://github.com/GerKaYZeR/xray-16_xrRender_VK/issues) with your device model, the renderer, what you were doing, and the text from the crash window or a log.
+
+## Credits
+
+- **NEVVision**, author of the original xrRender_VK and the mobile build this fork is based on: [MobileStalker](https://mobilestalker.com/).
+- [OpenXRay contributors](https://github.com/OpenXRay/xray-16/graphs/contributors), for the engine.
+- GSC Game World, for the games and the X-Ray engine.
+
+Terms of use: [License.txt](License.txt).
