@@ -566,8 +566,9 @@ public:
     // рисующему нужно и то, и другое, чтобы понять, что показывать.
     [[nodiscard]] bool TouchAutoRun() const { return touchAutoRun; }
     [[nodiscard]] bool TouchInventoryOpen() const { return touchInventoryOpen; }
-    // Кнопка «Тачпад» в КПК и в окнах инвентаря: переключает режим курсора (touch_cursor_mode).
+    // Кнопка «Тачпад» в меню игры, в КПК и в окнах инвентаря: переключает режим курсора (touch_cursor_mode).
     [[nodiscard]] bool TouchPadButtonVisible() const;
+    [[nodiscard]] bool TouchPadButtonInMenu() const { return touchMenuActive; }
     [[nodiscard]] Fvector2 TouchPadButtonPos(float& radius) const;
     [[nodiscard]] bool TouchPadButtonPressed() const;
     [[nodiscard]] bool TouchSprintReached() const { return touchSprintReached; }

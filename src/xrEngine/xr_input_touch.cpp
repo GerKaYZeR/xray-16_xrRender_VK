@@ -3458,22 +3458,32 @@ void CInput::TouchFingerDown(SDL_FingerID finger, const Fvector2& pos, bool game
 
 // Доли экрана: пустая полоса справа и от КПК, и от окон инвентаря, под большим пальцем.
 constexpr float TOUCH_PAD_BUTTON_X = 0.95f;
+constexpr float TOUCH_PAD_BUTTON_MENU_X = 0.97f; // меню: правее окна настроек (у ТЧ оно до 0.94)
 constexpr float TOUCH_PAD_BUTTON_Y = 0.5f;
+constexpr float TOUCH_PAD_BUTTON_SOC_X = 0.945f; // инвентарь и КПК ТЧ и ЧН: правый верхний угол, там окна не доходят
+constexpr float TOUCH_PAD_BUTTON_SOC_Y = 0.2f;
 constexpr float TOUCH_PAD_BUTTON_RADIUS = 0.05f; // от высоты
 constexpr u32 TOUCH_PAD_BUTTON_FLASH = 150;
 
-// Только Зов Припяти: у ТЧ и ЧН другая разметка окон, и кнопка на этом месте накрыла бы чужие.
+// Меню игры, КПК и окна инвентаря -- во всех трёх частях; место в окнах у ТЧ и ЧН своё (TouchPadButtonPos).
 bool CInput::TouchPadButtonVisible() const
 {
-    return (touchPdaOpen || touchActorMenuOpen) && touchInGameDialog && !touchEditMode && touchWasLast &&
-        !ClearSkyMode && !ShadowOfChernobylMode;
+    if (touchEditMode || !touchWasLast)
+        return false;
+    if (touchMenuActive)
+        return true;
+    return (touchPdaOpen || touchActorMenuOpen) && touchInGameDialog;
 }
 
 Fvector2 CInput::TouchPadButtonPos(float& radius) const
 {
     // Не шире полосы: на экранах ближе к квадрату она уже.
     radius = std::min(TOUCH_PAD_BUTTON_RADIUS * float(Device.dwHeight), 0.045f * float(Device.dwWidth));
-    return Fvector2().set(TOUCH_PAD_BUTTON_X * float(Device.dwWidth), TOUCH_PAD_BUTTON_Y * float(Device.dwHeight));
+    const float width = float(Device.dwWidth);
+    if (!touchMenuActive && (ClearSkyMode || ShadowOfChernobylMode))
+        return Fvector2().set(TOUCH_PAD_BUTTON_SOC_X * width, TOUCH_PAD_BUTTON_SOC_Y * float(Device.dwHeight));
+    const float x = touchMenuActive ? std::min(TOUCH_PAD_BUTTON_MENU_X * width, width - radius * 1.1f) : TOUCH_PAD_BUTTON_X * width;
+    return Fvector2().set(x, TOUCH_PAD_BUTTON_Y * float(Device.dwHeight));
 }
 
 bool CInput::TouchPadButtonPressed() const

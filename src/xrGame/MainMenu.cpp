@@ -539,6 +539,7 @@ bool CMainMenu::OnRenderPPUI_query() { return IsActive() && !m_Flags.test(flGame
 
 #if defined(XR_PLATFORM_ANDROID)
 void TouchDrawEditor(); // HUDManager.cpp
+void TouchDrawMenuPadButton();
 #endif
 
 void CMainMenu::OnRender()
@@ -575,6 +576,7 @@ void CMainMenu::OnRender()
         DoRenderDialogs();
 #if defined(XR_PLATFORM_ANDROID)
         TouchDrawEditor();
+        TouchDrawMenuPadButton();
         // Подписи редактора кнопок (и меню «Добавить кнопки») без загруженной игры -- здесь же, вместе с окнами.
         // Обычно их рисует конец кадра (TouchOverlay), но после слоя меню на пути Vulkan 1.1 (Mali-G57, Infinix
         // Hot 40 Pro) тот вывод не доходил до экрана: значки были, подписей и заголовка -- нет (20.10). Дважды за
@@ -608,6 +610,7 @@ void CMainMenu::OnRenderPPUI_main()
         DoRenderDialogs();
 #if defined(XR_PLATFORM_ANDROID)
         TouchDrawEditor();
+        TouchDrawMenuPadButton();
 #endif
         UI().RenderFont();
     }

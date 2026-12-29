@@ -701,10 +701,10 @@ void TouchDrawStick()
     }
 }
 
-// «Тачпад» в КПК и окнах инвентаря: зелёное кольцо -- курсор водят свайпами, без кольца -- касание.
-void TouchDrawPadButton()
+// «Тачпад» в меню (menu, его рисует CMainMenu), в КПК и окнах инвентаря: зелёное кольцо -- курсор водят свайпами, без кольца -- касание.
+void TouchDrawPadButton(bool menu)
 {
-    if (!pInput || !GEnv.UIRender || !pInput->TouchPadButtonVisible())
+    if (!pInput || !GEnv.UIRender || !pInput->TouchPadButtonVisible() || pInput->TouchPadButtonInMenu() != menu)
         return;
     TouchEnsureButtonShaders();
     float radius;
@@ -1167,6 +1167,12 @@ static void TouchDrawGrid()
     line(w - t * 2.f, 0.f, w, h, 220);
 }
 
+// «Тачпад» в меню игры (CMainMenu).
+void TouchDrawMenuPadButton()
+{
+    TouchDrawPadButton(true);
+}
+
 // Кнопки поверх меню, пока открыт редактор раскладки (MainMenu.cpp).
 void TouchDrawEditor()
 {
@@ -1339,7 +1345,7 @@ void CHUDManager::RenderUI()
     TouchDrawStick();
     TouchDrawWheel();
     TouchDrawQuickSlots();
-    TouchDrawPadButton();
+    TouchDrawPadButton(false);
     PadHudDraw();
 #endif
 
