@@ -213,7 +213,8 @@ CUI3tButton* CScriptXmlInit::Init3tButton(LPCSTR path, CUIWindow* parent)
 CUITabControl* CScriptXmlInit::InitTab(LPCSTR path, CUIWindow* parent)
 {
     CUITabControl* pWnd = xr_new<CUITabControl>();
-    CUIXmlInit::InitTabControl(m_xml, path, 0, pWnd);
+    // В разметке Тени Чернобыля у вкладок нет id (опции меню): скрипты различают их по номеру.
+    CUIXmlInit::InitTabControl(m_xml, path, 0, pWnd, true, ShadowOfChernobylMode);
     _attach_child(pWnd, parent);
     return pWnd;
 }
