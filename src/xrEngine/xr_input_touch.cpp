@@ -2663,6 +2663,19 @@ void CInput::TouchFingerDown(SDL_FingerID finger, const Fvector2& pos, bool game
         return;
     }
 
+    // «Тачпад» -- раньше всего остального: кнопка лежит поверх окна и нажимается пальцем прямо, в любом режиме.
+    if (!gameplay && TouchPadButtonVisible())
+    {
+        float radius;
+        const Fvector2 centre = TouchPadButtonPos(radius);
+        if (pos.distance_to(centre) <= radius * 1.15f)
+        {
+            TouchLog("тачпад", pos);
+            TouchPadToggle();
+            return;
+        }
+    }
+
     // Редактор раскладки: палец на кнопке выбирает её и берёт за собой, мимо
     // кнопок -- обычное касание меню (ползунки, «Готово»).
     if (touchEditMode)
@@ -3440,6 +3453,61 @@ void CInput::TouchFingerDown(SDL_FingerID finger, const Fvector2& pos, bool game
         }
         cbStack.back()->IR_OnMouseMove(0, 0);
         touchClick = TouchClick::Pressed;
+    }
+}
+
+// Доли экрана: пустая полоса справа и от КПК, и от окон инвентаря, под большим пальцем.
+constexpr float TOUCH_PAD_BUTTON_X = 0.95f;
+constexpr float TOUCH_PAD_BUTTON_Y = 0.5f;
+constexpr float TOUCH_PAD_BUTTON_RADIUS = 0.05f; // от высоты
+constexpr u32 TOUCH_PAD_BUTTON_FLASH = 150;
+
+// Только Зов Припяти: у ТЧ и ЧН другая разметка окон, и кнопка на этом месте накрыла бы чужие.
+bool CInput::TouchPadButtonVisible() const
+{
+    return (touchPdaOpen || touchActorMenuOpen) && touchInGameDialog && !touchEditMode && touchWasLast &&
+        !ClearSkyMode && !ShadowOfChernobylMode;
+}
+
+Fvector2 CInput::TouchPadButtonPos(float& radius) const
+{
+    // Не шире полосы: на экранах ближе к квадрату она уже.
+    radius = std::min(TOUCH_PAD_BUTTON_RADIUS * float(Device.dwHeight), 0.045f * float(Device.dwWidth));
+    return Fvector2().set(TOUCH_PAD_BUTTON_X * float(Device.dwWidth), TOUCH_PAD_BUTTON_Y * float(Device.dwHeight));
+}
+
+bool CInput::TouchPadButtonPressed() const
+{
+    return touchPadButtonTime && Device.dwTimeContinual - touchPadButtonTime < TOUCH_PAD_BUTTON_FLASH;
+}
+
+void CInput::TouchPadToggle()
+{
+    // Другой палец мог держать щелчок или вести курсор: в новом режиме его отпускание поймут иначе, и кнопка
+    // мыши осталась бы зажатой.
+    if (touchClick != TouchClick::None)
+    {
+        if (!cbStack.empty())
+            cbStack.back()->IR_OnMouseRelease(MOUSE_1);
+        TouchHoldMouse(false);
+        touchClick = TouchClick::None;
+    }
+    touchPadDown = false;
+    touchPadMoved = false;
+    touchPadDrag = false;
+    touchLookHeld = false;
+    touchLookReleasePending = false;
+
+    g_touch_cursor_mode = g_touch_cursor_mode == 1 ? 0 : 1;
+    touchPadButtonTime = Device.dwTimeContinual;
+
+    // Курсор стрелкой -- в середину экрана, а не под палец: оттуда его видно и удобно вести.
+    if (g_touch_cursor_mode == 1)
+    {
+        touchPadCursor.set(float(Device.dwWidth) * 0.5f, float(Device.dwHeight) * 0.5f);
+        touchCursor.set(iFloor(touchPadCursor.x), iFloor(touchPadCursor.y));
+        if (!cbStack.empty())
+            cbStack.back()->IR_OnMouseMove(0, 0);
     }
 }
 

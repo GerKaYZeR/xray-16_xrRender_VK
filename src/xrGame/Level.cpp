@@ -899,7 +899,10 @@ void CLevel::OnRender()
             // 30.09). Show() окна включает флаг ещё до выбора режима, поэтому
             // здесь он пересчитывается каждый кадр.
             if (pInput)
+            {
                 pInput->TouchSetInventoryOpen(menu && menu->GetMenuMode() == mmInventory);
+                pInput->TouchSetActorMenuOpen(menu != nullptr);
+            }
         }
     }
 

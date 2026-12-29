@@ -239,6 +239,7 @@ enum class TouchIcon : u8
     Medkit, Bandage, Antirad, Food, Reload, Tasks,
     Screenshot,
     ZoomIn, ZoomOut,
+    Trackpad,
     Count
 };
 
@@ -272,6 +273,7 @@ constexpr pcstr kTouchIconFile[size_t(TouchIcon::Count)] =
     "ui_touch_ic_medkit", "ui_touch_ic_bandage", "ui_touch_ic_antirad", "ui_touch_ic_food", "ui_touch_ic_reload",
     "ui_touch_ic_tasks",
     "ui_touch_ic_screenshot", "ui_touch_ic_zoom_in", "ui_touch_ic_zoom_out",
+    "ui_touch_ic_trackpad",
 };
 
 ui_shader* g_touch_icon_sh[size_t(TouchIcon::Count)] = {};
@@ -697,6 +699,25 @@ void TouchDrawStick()
         TouchQuad(*g_touch_btn_active_sh, at.x, at.y, side, side, c);
         TouchQuad(*sprint_icon, at.x, at.y, side, side, c);
     }
+}
+
+// «Тачпад» в КПК и окнах инвентаря: зелёное кольцо -- курсор водят свайпами, без кольца -- касание.
+void TouchDrawPadButton()
+{
+    if (!pInput || !GEnv.UIRender || !pInput->TouchPadButtonVisible())
+        return;
+    TouchEnsureButtonShaders();
+    float radius;
+    const Fvector2 at = pInput->TouchPadButtonPos(radius);
+    const float d = radius * 2.f;
+    const u32 c = color_rgba(255, 255, 255, 255);
+    TouchQuad(*g_touch_btn_normal_sh, at.x, at.y, d, d, c);
+    if (g_touch_cursor_mode == 1)
+        TouchQuad(*g_touch_btn_active_sh, at.x, at.y, d, d, c);
+    if (pInput->TouchPadButtonPressed())
+        TouchQuad(*g_touch_btn_pressed_sh, at.x, at.y, d, d, c);
+    if (ui_shader* icon = GetTouchIcon(TouchIcon::Trackpad))
+        TouchQuad(*icon, at.x, at.y, d, d, c);
 }
 
 // Количество в быстром слоте -- как у предмета в инвентаре (cell_item_text в
@@ -1318,6 +1339,7 @@ void CHUDManager::RenderUI()
     TouchDrawStick();
     TouchDrawWheel();
     TouchDrawQuickSlots();
+    TouchDrawPadButton();
     PadHudDraw();
 #endif
 

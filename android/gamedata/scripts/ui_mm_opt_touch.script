@@ -20,6 +20,13 @@ function sync_numboxes(window)
 			b.sync()
 		end
 	end
+	-- Режим курсора переключают и кнопкой в КПК и инвентаре -- список идёт за настройкой.
+	if window ~= nil and window.list_cursor ~= nil then
+		local mode = get_console():get_integer("touch_cursor_mode") == 1 and 1 or 0
+		if window.list_cursor:CurrentID() ~= mode then
+			window.list_cursor:SetCurrentID(mode)
+		end
+	end
 	if window ~= nil and window.list_aim ~= nil then
 		local on = window.list_aim:CurrentID() ~= 0
 		local gyro_on = window.gyro_check ~= nil and window.gyro_check:GetCheck()

@@ -164,9 +164,11 @@ public:
 #if defined(XR_PLATFORM_ANDROID)
     void TouchSetPdaOpen(bool open) { touchPdaOpen = open; }
     void TouchSetInventoryOpen(bool open) { touchInventoryOpen = open; }
+    void TouchSetActorMenuOpen(bool open) { touchActorMenuOpen = open; }
 #else
     void TouchSetPdaOpen(bool) {}
     void TouchSetInventoryOpen(bool) {}
+    void TouchSetActorMenuOpen(bool) {}
 #endif
     [[nodiscard]] IInputReceiver* TouchReceiver(int dik) const;
     [[nodiscard]] bool TouchRoutesToLevel(int dik) const;
@@ -564,6 +566,10 @@ public:
     // рисующему нужно и то, и другое, чтобы понять, что показывать.
     [[nodiscard]] bool TouchAutoRun() const { return touchAutoRun; }
     [[nodiscard]] bool TouchInventoryOpen() const { return touchInventoryOpen; }
+    // Кнопка «Тачпад» в КПК и в окнах инвентаря: переключает режим курсора (touch_cursor_mode).
+    [[nodiscard]] bool TouchPadButtonVisible() const;
+    [[nodiscard]] Fvector2 TouchPadButtonPos(float& radius) const;
+    [[nodiscard]] bool TouchPadButtonPressed() const;
     [[nodiscard]] bool TouchSprintReached() const { return touchSprintReached; }
     // Где стоял стик в последний раз: во время автобега там кнопка бега.
     [[nodiscard]] Fvector2 TouchStickLastCentre() const { return touchStickCentre; }
@@ -664,6 +670,7 @@ private:
     bool touchPadMoved{};
     bool touchPadDrag{};
     [[nodiscard]] bool TouchPadMode(bool gameplay) const;
+    void TouchPadToggle();
     // Тачпад в редакторе раскладки (22.10): свайп водит курсор, тап -- касание в точке курсора, удержание на
     // месте -- палец «опущен» в точке курсора и тянет то, что под ним, пока не поднят.
     SDL_FingerID touchEdPadFinger{};
@@ -772,6 +779,9 @@ private:
     // Открыт ли рюкзак: там стик остаётся, чтобы можно было отойти, не
     // закрывая его. Ставится из игры -- движок про диалоги не знает.
     bool touchInventoryOpen{};
+    // Открыто любое окно с рюкзаком: инвентарь, обыск, торговля, улучшение.
+    bool touchActorMenuOpen{};
+    u32 touchPadButtonTime{}; // когда нажали кнопку «Тачпад» -- для подсветки
     // В каком кадре кнопки уже нарисованы: рисовать их просят из двух мест.
     u32 touchDrawnFrame{};
     // Когда по счётчику патронов нажимали в прошлый раз -- для двойного тапа.
