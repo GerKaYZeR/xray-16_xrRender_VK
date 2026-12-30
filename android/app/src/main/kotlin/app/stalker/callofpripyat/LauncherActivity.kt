@@ -2,6 +2,7 @@ package app.stalker.callofpripyat
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -15,15 +16,24 @@ import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.ColorDrawable
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.text.TextUtils
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
+import android.view.Window
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
-import android.widget.Button
+import android.view.animation.DecelerateInterpolator
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -33,23 +43,17 @@ import java.nio.charset.Charset
 import java.util.Locale
 
 /**
- * Точка входа: экран выбора игры (ТЧ / ЧН / ЗП) на каждом запуске.
- *
- * Сначала проверяем доступ к файлам (StartupAccess), затем показываем выбор игры, общий пул
- * Vulkan-драйверов и результат crash-guard прошлой сессии. При нажатии «Играть» выбранная игра
- * готовится (пак лаунчера в `files/<id>/`, лицензионные архивы из выбранной папки/автопоиска) и
- * запускается в своём процессе (`:soc` / `:cs` / `:cop`). Лаунчер при этом не закрывается --
- * после выхода из игры игрок снова попадает на экран выбора.
- *
- * Вид загрузочного экрана -- как у загрузки Зова Припяти: шрифт Letterica игры (растровый,
- * assets/loading/font.*) и полоса с чёрточками, которая заполняется голубым (assets/loading/bar_*.png).
+ * Лаунчер 3-в-1 (ТЧ / ЧН / ЗП) в стиле UI классического КПК S.T.A.L.K.E.R. (референс 00310168.jpg).
+ * Без аппаратного корпуса: весь экран отдан под сам интерфейс КПК — тёмные панели, стальные рамки,
+ * янтарные акценты, нижняя панель вкладок «Игра // Обновления», кнопка драйвера Turnip / PanVK
+ * рядом с часами и адаптивный масштаб под любые соотношения сторон.
  */
 class LauncherActivity : Activity() {
     private lateinit var status: FontText
     private lateinit var bar: LoadingBar
     private lateinit var detail: FontText
     private lateinit var buttons: LinearLayout
-    private lateinit var foundButton: Button
+    private lateinit var foundButton: PdaButton
 
     @Volatile
     private var worker: Thread? = null
@@ -57,16 +61,35 @@ class LauncherActivity : Activity() {
     private fun ru(): Boolean = Locale.getDefault().language.let { it == "ru" || it == "uk" || it == "be" }
 
     private var screen = SCREEN_NONE
+    private var activeTab = TAB_GAME
+    private var selectedGameIndex = 0
     private var selectedGame: Game? = null
     private var awaitingGameReturn = false
     private var guardChecking = false
     private var driverBusy = false
+    private var updateChecking = false
+    private var updateCheckedOnce = false
+    private var updateResult: SiteLink.UpdateCheckResult? = null
+    private var cachedReleases: List<SiteLink.ReleaseEntry> = emptyList()
     private val handler = Handler(Looper.getMainLooper())
-    private val gameStatusViews = HashMap<Game, TextView>()
-    private var driverStatusView: TextView? = null
-    private val driverButtons = ArrayList<Button>()
 
-    // Ждём доступа к файлам (StartupAccess): пока его нет, дальше экрана не идём.
+    private val gameCards = HashMap<Game, PdaGameCard>()
+    private val gameArtworks = HashMap<Game, Bitmap?>()
+    private var screenRoot: PdaScreenRoot? = null
+    private var tabBar: PdaTabBar? = null
+    private var tabContentHost: FrameLayout? = null
+    private var gameTabView: View? = null
+    private var updatesTabView: View? = null
+    private var aboutTabView: View? = null
+
+    // Элементы вкладки «Обновления»
+    private var updStatusDot: View? = null
+    private var updStatusText: TextView? = null
+    private var updProgress: PdaProgressBar? = null
+    private var updActionBtn: PdaButton? = null
+    private var updChangelogList: LinearLayout? = null
+
+    // Ждём доступа к файлам (StartupAccess).
     private var waitingAccess = false
     private var leftForAccess = false
 
@@ -81,6 +104,7 @@ class LauncherActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyFullscreen()
         LauncherLog.open(this)
         if (!StartupAccess.granted(this)) {
             LauncherLog.write("доступа к файлам нет -- спрашиваем")
@@ -91,9 +115,37 @@ class LauncherActivity : Activity() {
         onAccessReady()
     }
 
+    private fun applyFullscreen() {
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+            // Не window.insetsController: до setContentView у окна ещё нет DecorView, и он падает с NPE.
+            window.decorView.windowInsetsController?.let {
+                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    or View.SYSTEM_UI_FLAG_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                )
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyFullscreen()
+    }
+
     private fun onAccessReady() {
         LauncherLog.open(this)
         StartupAccess.grantedNow(this)
+        cachedReleases = SiteLink.getCachedReleases(this)
         showChooser()
         scheduleCrashGuardCheck(0L)
     }
@@ -105,6 +157,7 @@ class LauncherActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        applyFullscreen()
         if (waitingAccess && leftForAccess) {
             leftForAccess = false
             accessAnswered(StartupAccess.granted(this))
@@ -115,7 +168,6 @@ class LauncherActivity : Activity() {
             awaitingGameReturn = false
             selectedGame = null
             showChooser()
-            // Даём системе записать ApplicationExitInfo и движку дописать журнал после выхода из игры.
             scheduleCrashGuardCheck(1800L)
         } else if (screen == SCREEN_CHOOSER) {
             refreshChooserStatuses()
@@ -125,6 +177,10 @@ class LauncherActivity : Activity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        for (bmp in gameArtworks.values) {
+            runCatching { bmp?.recycle() }
+        }
+        gameArtworks.clear()
         super.onDestroy()
     }
 
@@ -141,7 +197,7 @@ class LauncherActivity : Activity() {
             LauncherLog.write("доступ к файлам выдан")
             waitingAccess = false
             StartupAccess.grantedNow(this)
-            LauncherLog.open(this) // переключаем журнал в общие папки игр
+            LauncherLog.open(this)
             onAccessReady()
         } else {
             LauncherLog.write("доступ к файлам не выдан")
@@ -163,12 +219,13 @@ class LauncherActivity : Activity() {
         if (guardChecking || isFinishing) return
         guardChecking = true
         Thread({
-            val result = try { DriverCrashGuard.check(applicationContext) } catch (t: Throwable) { null }
+            val result = try { DriverCrashGuard.check(applicationContext) } catch (_: Throwable) { null }
             runOnUiThread {
                 guardChecking = false
                 if (result != null && !isFinishing) {
-                    LauncherLog.write("crash-guard: драйвер ${result.driverName} " +
-                        (if (result.deleted) "удалён" else "отключён") + " (${result.game.id})")
+                    LauncherLog.write(
+                        "crash-guard: драйвер ${result.driverName} отключён (${result.game.id})",
+                    )
                     if (screen == SCREEN_CHOOSER) refreshDriverStatus()
                     showDriverRemovedDialog(result)
                 }
@@ -178,24 +235,105 @@ class LauncherActivity : Activity() {
 
     private fun showDriverRemovedDialog(result: DriverCrashGuard.Result) {
         val ruText = ru()
-        val verbRu = if (result.deleted) "удалён" else "отключён"
-        val verbEn = if (result.deleted) "was deleted" else "was disabled"
-        val msg = if (ruText)
-            "Драйвер ${result.driverName} $verbRu: прошлый запуск (${result.game.titleRu}) упал в Vulkan-рендере. " +
-                "Сейчас используется системный Vulkan."
-        else
-            "Driver ${result.driverName} $verbEn: the previous ${result.game.titleEn} session crashed in the Vulkan renderer. " +
-                "System Vulkan is now in use."
-        AlertDialog.Builder(this)
-            .setTitle(if (ruText) "Драйвер отключён" else "Driver disabled")
-            .setMessage(msg)
-            .setPositiveButton(android.R.string.ok, null)
-            .show()
+        val msg = if (ruText) {
+            "${result.driverName} отключён (${result.game.titleRu}).\nVulkan → System."
+        } else {
+            "${result.driverName} was disabled (${result.game.titleEn}).\nVulkan → System."
+        }
+        showPdaMessageDialog(
+            title = if (ruText) "ДРАЙВЕР ОТКЛЮЧЁН" else "DRIVER DISABLED",
+            message = msg,
+            accentColor = PdaPalette.RED,
+        )
     }
 
-    // ---------- Экран выбора игры ----------
+    // ---------- Общие вспомогательные ----------
 
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    private fun dp(v: Int): Int = dpi(v.toFloat())
+
+    private fun artworkFor(game: Game): Bitmap? {
+        if (gameArtworks.containsKey(game)) return gameArtworks[game]
+        val resId = when (game) {
+            Game.SOC -> R.drawable.ic_game_soc
+            Game.CS -> R.drawable.ic_game_cs
+            Game.COP -> R.drawable.ic_game_cop
+        }
+        val bmp = runCatching { BitmapFactory.decodeResource(resources, resId) }.getOrNull()
+        gameArtworks[game] = bmp
+        return bmp
+    }
+
+    private fun installedVersionLabel(): String {
+        val name = SiteLink.installedName(this).ifEmpty { "—" }
+        val code = runCatching { SiteLink.installedCode(this) }.getOrDefault(0L)
+        return if (code > 0L) "$name (#$code)" else name
+    }
+
+    private fun openUrl(u: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
+        } catch (_: Exception) {
+            Toast.makeText(this, if (ru()) "Не удалось открыть ссылку" else "Could not open link", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun createPdaDialog(title: String, accentColor: Int = PdaPalette.ACCENT, maxWidthDp: Float = 460f): Pair<Dialog, LinearLayout> {
+        val dlg = Dialog(this)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = PdaPanelDrawable(
+                this@LauncherActivity,
+                topColor = Color.rgb(28, 29, 32),
+                botColor = Color.rgb(17, 18, 20),
+                borderColor = PdaPalette.BORDER_BRIGHT,
+            )
+        }
+        val hdr = PdaHeaderBar(this).apply {
+            this.title = title
+            this.badgeColor = accentColor
+        }
+        card.addView(hdr, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(34)))
+
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        card.addView(body, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        dlg.setContentView(card)
+        dlg.setOnShowListener {
+            val dm = resources.displayMetrics
+            val w = minOf((dm.widthPixels * 0.84f).toInt(), dpi(maxWidthDp))
+            dlg.window?.setLayout(w, WindowManager.LayoutParams.WRAP_CONTENT)
+        }
+        return dlg to body
+    }
+
+    private fun showPdaMessageDialog(title: String, message: String, accentColor: Int = PdaPalette.ACCENT) {
+        val (dlg, body) = createPdaDialog(title, accentColor, maxWidthDp = 420f)
+        body.addView(TextView(this).apply {
+            text = message
+            textSize = 13f
+            setTextColor(PdaPalette.TEXT_BRIGHT)
+            typeface = Typeface.MONOSPACE
+            setLineSpacing(dpf(2f), 1.05f)
+        })
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, dp(12), 0, 0)
+        }
+        row.addView(PdaButton(this, "OK", PdaIcon.CHECK, PdaButton.Style.PRIMARY, minWidthDp = 88f, minHeightDp = 34f).apply {
+            setOnClickListener { dlg.dismiss() }
+        })
+        body.addView(row)
+        dlg.show()
+    }
+
+    // ---------- Главный экран лаунчера (UI КПК) ----------
 
     private fun showChooser() {
         screen = SCREEN_CHOOSER
@@ -203,175 +341,799 @@ class LauncherActivity : Activity() {
         autoSearched = false
         foundSource = null
         lastMissing = emptyList()
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val ruText = ru()
-        val root = LinearLayout(this).apply {
+
+        val root = PdaScreenRoot(this)
+        screenRoot = root
+
+        val shell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(18, 17, 15))
-            setPadding(dp(18), dp(18), dp(18), dp(18))
-        }
-        root.addView(TextView(this).apply {
-            text = "OpenXrayMobile"
-            textSize = 25f
-            setTextColor(Color.rgb(240, 217, 182))
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-        })
-        root.addView(TextView(this).apply {
-            text = if (ruText) "Выберите игру" else "Choose a game"
-            textSize = 15f
-            setTextColor(Color.rgb(180, 170, 150))
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(10))
-        })
-
-        gameStatusViews.clear()
-        for (game in Game.entries) {
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = GradientDrawable().apply {
-                    setColor(Color.rgb(32, 30, 26))
-                    setStroke(dp(1), Color.rgb(90, 82, 68))
-                    cornerRadius = dp(6).toFloat()
-                }
-                setPadding(dp(14), dp(10), dp(14), dp(10))
-            }
-            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            col.addView(TextView(this).apply {
-                text = game.title(ruText)
-                textSize = 16f
-                setTextColor(Color.rgb(240, 217, 182))
-                typeface = Typeface.DEFAULT_BOLD
-            })
-            val st = TextView(this).apply {
-                textSize = 12f
-                setTextColor(Color.rgb(160, 160, 160))
-                setPadding(0, dp(2), 0, 0)
-            }
-            col.addView(st)
-            gameStatusViews[game] = st
-            card.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            val play = Button(this).apply {
-                text = if (ruText) "Играть" else "Play"
-                isAllCaps = false
-                textSize = 15f
-                setTextColor(Color.rgb(20, 20, 18))
-                background = GradientDrawable().apply {
-                    setColor(Color.rgb(214, 190, 145))
-                    cornerRadius = dp(4).toFloat()
-                }
-                setPadding(dp(16), dp(5), dp(16), dp(5))
-                setOnClickListener { onGameChosen(game) }
-            }
-            card.addView(play, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                leftMargin = dp(12)
-            })
-            root.addView(card, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(7)
-            })
         }
 
-        root.addView(TextView(this).apply {
-            text = if (ruText) "Драйвер Vulkan" else "Vulkan driver"
-            textSize = 15f
-            setTextColor(Color.rgb(240, 217, 182))
-            setPadding(0, dp(6), 0, dp(1))
-        })
-        driverStatusView = TextView(this).apply {
-            textSize = 12f
-            setTextColor(Color.rgb(160, 160, 160))
+        // Верхняя полоса: подпись, вкладки и драйвер Turnip / PanVK
+        val tbar = PdaTabBar(this).apply {
+            tabs = if (ruText) listOf("Игра", "Обновления", "О порте") else listOf("Game", "Updates", "About")
+            driverLabel = "Turnip / PanVK"
+            onTabSelected = { idx -> switchTab(idx, animate = true) }
+            onDriverClick = { showDriverDialog() }
         }
-        root.addView(driverStatusView)
-        val drow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        driverButtons.clear()
-        fun driverButton(label: String, click: () -> Unit) = Button(this).apply {
-            text = label
-            isAllCaps = false
-            textSize = 13f
-            setTextColor(Color.rgb(240, 217, 182))
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(40, 38, 34))
-                setStroke(dp(1), Color.rgb(120, 110, 90))
-                cornerRadius = dp(4).toFloat()
-            }
-            setPadding(dp(14), dp(5), dp(14), dp(5))
-            setOnClickListener { click() }
-        }
-        val upload = driverButton(if (ruText) "Загрузить драйвер" else "Load driver") { pickDriver() }
-        val reset = driverButton(if (ruText) "Сбросить" else "Reset") { resetDriver() }
-        driverButtons.add(upload)
-        driverButtons.add(reset)
-        drow.addView(upload, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(10) })
-        drow.addView(reset, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        root.addView(drow, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
-        root.addView(TextView(this).apply {
-            text = if (ruText) "Общий пул: /storage/emulated/0/STALKER/drivers"
-            else "Shared pool: /storage/emulated/0/STALKER/drivers"
-            textSize = 11f
-            setTextColor(Color.rgb(120, 120, 120))
-            setPadding(0, dp(6), 0, dp(2))
-        })
-        root.addView(TextView(this).apply {
-            text = if (ruText)
-                "Сейвы, моды и журналы каждой игры лежат в /storage/emulated/0/STALKER/<игра>."
-            else "Saves, mods and logs of each game live in /storage/emulated/0/STALKER/<game>."
-            textSize = 11f
-            setTextColor(Color.rgb(120, 120, 120))
-        })
+        tabBar = tbar
+        val barHeight = (resources.displayMetrics.heightPixels / resources.displayMetrics.density * 0.115f)
+            .coerceIn(38f, 48f)
+        shell.addView(tbar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpi(barHeight)))
 
-        setContentView(ScrollView(this).apply {
-            isFillViewport = true
-            setBackgroundColor(Color.rgb(18, 17, 15))
-            addView(root)
-        })
+        // Центральный контейнер вкладок
+        val contentHost = FrameLayout(this)
+        tabContentHost = contentHost
+        shell.addView(
+            contentHost,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                topMargin = dp(5)
+            },
+        )
+
+        val gView = buildGameTab()
+        val uView = buildUpdatesTab(ruText)
+        gameTabView = gView
+        updatesTabView = uView
+        val aView = buildAboutTab(ruText)
+        aboutTabView = aView
+        contentHost.addView(gView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        contentHost.addView(uView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        contentHost.addView(aView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+        root.setScreenContent(shell)
+        setContentView(root)
+
+        switchTab(activeTab, animate = false)
         refreshChooserStatuses()
         refreshDriverStatus()
+        refreshUpdatesUi()
+        root.playBootSweep()
+    }
+
+    private fun switchTab(tab: Int, animate: Boolean) {
+        val target = tab.coerceIn(TAB_GAME, TAB_ABOUT)
+        val prev = activeTab
+        activeTab = target
+        val ruText = ru()
+        tabBar?.activeTab = target
+        tabBar?.title = "FFD@32-45\\\\" + (tabBar?.tabs?.getOrNull(target) ?: "") + "   " + SiteLink.installedName(this)
+
+        val views = listOf(gameTabView ?: return, updatesTabView ?: return, aboutTabView ?: return)
+        val incoming = views[target]
+        for (v in views) {
+            if (v !== incoming) {
+                v.animate().cancel()
+                v.visibility = View.GONE
+            }
+        }
+
+        if (!animate || prev == target) {
+            incoming.visibility = View.VISIBLE
+            incoming.alpha = 1f
+            incoming.translationX = 0f
+        } else {
+            val dir = if (target > prev) 1f else -1f
+            val shift = dpf(18f)
+            incoming.animate().cancel()
+            incoming.visibility = View.VISIBLE
+            incoming.alpha = 0f
+            incoming.translationX = dir * shift
+            incoming.animate()
+                .alpha(1f)
+                .translationX(0f)
+                .setDuration(190L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
+
+        if (target == TAB_UPDATES && !updateCheckedOnce && !updateChecking) {
+            checkUpdatesFromGitHub()
+        }
+    }
+
+    /** Вкладка «Игра»: выбор кампании 3-в-1 через иконки 1:1. */
+    private fun buildGameTab(): View {
+        val panel = FrameLayout(this).apply {
+            background = PdaPanelDrawable(this@LauncherActivity)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        gameCards.clear()
+        val games = Game.entries
+        for (i in games.indices) {
+            val game = games[i]
+            val card = PdaGameCard(this, game, artworkFor(game)).apply {
+                selectedState = (i == selectedGameIndex)
+                setOnClickListener {
+                    selectedGameIndex = i
+                    syncCardSelection()
+                    onGameChosen(game)
+                }
+            }
+            gameCards[game] = card
+            val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                if (i > 0) leftMargin = dp(6)
+            }
+            row.addView(card, lp)
+        }
+        panel.addView(row, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        return panel
+    }
+
+    private fun syncCardSelection() {
+        val games = Game.entries
+        for (i in games.indices) {
+            gameCards[games[i]]?.selectedState = (i == selectedGameIndex)
+        }
+    }
+
+    /** Вкладка «Обновления»: двухколоночная вёрстка КПК (слева статус + кнопка, справа чейнджлог из GitHub). */
+    private fun buildUpdatesTab(ruText: Boolean): View {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        // Левая колонка: версия, статус, прогресс, кнопка проверки/обновления
+        val left = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = PdaPanelDrawable(this@LauncherActivity)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+
+        left.addView(TextView(this).apply {
+            text = if (ruText) "ВЕРСИЯ" else "VERSION"
+            textSize = 10f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(PdaPalette.TEXT_DIM)
+        })
+        left.addView(TextView(this).apply {
+            text = installedVersionLabel()
+            textSize = 12.5f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(PdaPalette.TEXT_BRIGHT)
+            setPadding(0, dp(2), 0, dp(10))
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        })
+
+        // Строка статуса с цветным LED
+        val stRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
+        }
+        val dot = View(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(PdaPalette.TEXT_DIM)
+            }
+        }
+        updStatusDot = dot
+        stRow.addView(dot, LinearLayout.LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(7) })
+        val stTxt = TextView(this).apply {
+            textSize = 11.5f
+            typeface = Typeface.MONOSPACE
+            setTextColor(PdaPalette.CLOCK_TEXT)
+            maxLines = 2
+        }
+        updStatusText = stTxt
+        stRow.addView(stTxt, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        left.addView(stRow)
+
+        val prog = PdaProgressBar(this).apply {
+            visibility = View.INVISIBLE
+        }
+        updProgress = prog
+        left.addView(prog, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(11)).apply {
+            bottomMargin = dp(10)
+        })
+
+        // Заполнитель, чтобы кнопки всегда были аккуратно прижаты к низу колонки
+        left.addView(View(this), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        val actionBtn = PdaButton(
+            this,
+            label = if (ruText) "ПРОВЕРИТЬ" else "CHECK",
+            icon = PdaIcon.REFRESH,
+            style = PdaButton.Style.PRIMARY,
+            textSp = 11.5f,
+            minHeightDp = 38f,
+        ).apply {
+            setOnClickListener { onUpdateActionClick() }
+        }
+        updActionBtn = actionBtn
+        left.addView(actionBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38)).apply {
+            bottomMargin = dp(7)
+        })
+
+        val ghBtn = PdaButton(
+            this,
+            label = "GitHub",
+            icon = PdaIcon.GITHUB,
+            style = PdaButton.Style.SECONDARY,
+            textSp = 11f,
+            minHeightDp = 34f,
+        ).apply {
+            setOnClickListener { openUrl(SiteLink.RELEASES_URL) }
+        }
+        left.addView(ghBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(34)))
+
+        root.addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.34f).apply {
+            rightMargin = dp(6)
+        })
+
+        // Правая колонка: прокручиваемый Changelog из GitHub
+        val right = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = PdaPanelDrawable(this@LauncherActivity)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        right.addView(TextView(this).apply {
+            text = "CHANGELOG"
+            textSize = 10f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(PdaPalette.ACCENT)
+            setPadding(dp(2), 0, 0, dp(6))
+        })
+
+        val clList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        updChangelogList = clList
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = true
+            isScrollbarFadingEnabled = false
+            addView(clList, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        }
+        right.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        root.addView(right, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.66f))
+        return root
+    }
+
+    /** Вкладка «О порте»: слева разработчики со ссылками, справа -- благодарность тестерам. */
+    private fun buildAboutTab(ruText: Boolean): View {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+
+        fun text(value: String, size: Float, color: Int, bold: Boolean = false, top: Int = 0) = TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            typeface = Typeface.create(Typeface.SANS_SERIF, if (bold) Typeface.BOLD else Typeface.NORMAL)
+            setLineSpacing(dpf(2f), 1f)
+            setPadding(0, dp(top), 0, 0)
+        }
+        fun column(weight: Float, gap: Int): LinearLayout {
+            val body = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(10), dp(14), dp(12))
+            }
+            val scroll = ScrollView(this).apply {
+                background = PdaPanelDrawable(this@LauncherActivity)
+                addView(body, FrameLayout.LayoutParams(-1, -2))
+            }
+            root.addView(scroll, LinearLayout.LayoutParams(0, -1, weight).apply { rightMargin = dp(gap) })
+            return body
+        }
+        fun link(label: String, icon: PdaIcon, url: String) =
+            PdaButton(this, label, icon, PdaButton.Style.SECONDARY, textSp = 13f, minHeightDp = 38f).apply {
+                setOnClickListener { openUrl(url) }
+            }
+
+        val left = column(0.56f, 6)
+        left.addView(text(if (ruText) "РАЗРАБОТЧИКИ" else "DEVELOPERS", 13f, PdaPalette.ACCENT, bold = true))
+        fun developer(role: String, vararg links: PdaButton) {
+            left.addView(text(role, 13f, PdaPalette.TEXT_BRIGHT, top = 10))
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(4), 0, 0)
+            }
+            for (b in links) row.addView(b, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(6) })
+            left.addView(row)
+        }
+        developer(
+            if (ruText) "Рендер Vulkan и идея" else "Vulkan renderer and the idea",
+            link("@NXVVision", PdaIcon.EXTERNAL, "https://t.me/NXVVision"),
+        )
+        developer(
+            if (ruText) "Оптимизация и правки движка" else "Optimization and engine fixes",
+            link("@Storm911_1", PdaIcon.EXTERNAL, "https://t.me/Storm911_1"),
+        )
+        developer(
+            if (ruText) "Оптимизация и правки движка" else "Optimization and engine fixes",
+            link("GerKaYZeR", PdaIcon.GITHUB, "https://github.com/GerKaYZeR/xray-16_xrRender_VK"),
+        )
+
+        left.addView(text(if (ruText) "КАНАЛ ПРОЕКТА" else "PROJECT CHANNEL", 13f, PdaPalette.ACCENT, bold = true, top = 14))
+        left.addView(
+            link("Mobile S.T.A.L.K.E.R.", PdaIcon.EXTERNAL, "https://t.me/mobile_stalker"),
+            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) },
+        )
+
+        val right = column(0.44f, 0)
+        right.addView(text(if (ruText) "ОТДЕЛЬНАЯ БЛАГОДАРНОСТЬ ТЕСТЕРАМ" else "SPECIAL THANKS TO THE TESTERS", 13f, PdaPalette.ACCENT, bold = true))
+        right.addView(text(TESTERS.joinToString(", "), 13f, PdaPalette.TEXT_BRIGHT, top = 8))
+        return root
     }
 
     private fun refreshChooserStatuses() {
         if (screen != SCREEN_CHOOSER) return
         val ruText = ru()
-        for ((game, view) in gameStatusViews) {
+        for ((game, card) in gameCards) {
             val root = game.root(this)
             val state = GameFiles(this, root, game).state()
             val packNeeded = runCatching { PackInstaller(this, root, game).needed() }.getOrDefault(false)
-            val base = when (state) {
-                GameFiles.State.OK ->
-                    if (ruText) "Лицензионные архивы на месте (версия ${game.version})"
-                    else "Licensed archives ready (version ${game.version})"
-                GameFiles.State.OLD_VERSION ->
-                    if (ruText) "Файлы игры устарели: нужна версия ${game.version}"
-                    else "Game files are outdated: version ${game.version} required"
-                GameFiles.State.MISSING ->
-                    if (ruText) "Нужны лицензионные файлы игры версии ${game.version}"
-                    else "Licensed game files version ${game.version} required"
+            when {
+                state == GameFiles.State.OK && !packNeeded -> {
+                    card.badgeState = PdaGameCard.BadgeState.READY
+                    card.badgeLabel = "OK"
+                }
+                state == GameFiles.State.OK && packNeeded -> {
+                    card.badgeState = PdaGameCard.BadgeState.PACK_NEEDED
+                    card.badgeLabel = if (ruText) "ПАК" else "PACK"
+                }
+                else -> {
+                    card.badgeState = PdaGameCard.BadgeState.MISSING
+                    card.badgeLabel = if (ruText) "ФАЙЛЫ" else "FILES"
+                }
             }
-            view.text = base + if (packNeeded)
-                (if (ruText) "\nДанные лаунчера будут распакованы при запуске" else "\nLauncher data will be unpacked on start")
-            else ""
-            view.setTextColor(if (state == GameFiles.State.OK) Color.rgb(140, 190, 120) else Color.rgb(190, 160, 110))
         }
     }
 
     private fun refreshDriverStatus() {
         if (screen != SCREEN_CHOOSER) return
-        val ruText = ru()
-        val view = driverStatusView ?: return
+        val tbar = tabBar ?: return
         val active = runCatching { DriverPool.resolveActive(this) }.getOrNull()
-        view.text = when {
-            driverBusy -> if (ruText) "Проверка и импорт драйвера..." else "Checking and importing driver..."
-            active != null -> if (ruText) "Активен: ${active.name} (общий пул)" else "Active: ${active.name} (shared pool)"
-            else -> if (ruText) "Системный Vulkan" else "System Vulkan"
+        tbar.driverLabel = "Turnip / PanVK"
+        tbar.driverDotColor = when {
+            driverBusy -> PdaPalette.WARN
+            active != null -> PdaPalette.GREEN
+            else -> PdaPalette.TEXT_DIM
         }
-        val enabled = !driverBusy && !installing
-        for (b in driverButtons) b.isEnabled = enabled
     }
+
+    // ---------- Обновления и Changelog (GitHub) ----------
+
+    private fun onUpdateActionClick() {
+        if (updateChecking || installing) return
+        val res = updateResult
+        if (res != null && res.status == SiteLink.CheckStatus.UPDATE_AVAILABLE && SiteLink.updatePhase == "avail") {
+            askUpdate { refreshUpdatesUi() }
+        } else {
+            checkUpdatesFromGitHub()
+        }
+    }
+
+    private fun checkUpdatesFromGitHub() {
+        if (updateChecking) return
+        updateChecking = true
+        updateCheckedOnce = true
+        refreshUpdatesUi()
+        Thread({
+            val res = try {
+                SiteLink.checkUpdatesAndChangelog(applicationContext, timeoutMs = 8000)
+            } catch (_: Exception) {
+                SiteLink.UpdateCheckResult(SiteLink.CheckStatus.ERROR, cachedReleases)
+            }
+            runOnUiThread {
+                updateChecking = false
+                updateResult = res
+                if (res.releases.isNotEmpty()) cachedReleases = res.releases
+                if (isFinishing) return@runOnUiThread
+                refreshUpdatesUi()
+            }
+        }, "github-updates").start()
+    }
+
+    private fun refreshUpdatesUi() {
+        val ruText = ru()
+        val hasAvail = updateResult?.status == SiteLink.CheckStatus.UPDATE_AVAILABLE && SiteLink.updatePhase == "avail"
+        tabBar?.updateDotVisible = hasAvail
+
+        val dot = updStatusDot
+        val stTxt = updStatusText
+        val prog = updProgress
+        val btn = updActionBtn
+
+        val (dotCol, labelText) = when {
+            updateChecking -> Pair(PdaPalette.CYAN, if (ruText) "Проверка GitHub..." else "Checking GitHub...")
+            hasAvail -> {
+                val nm = updateResult?.updateName.orEmpty()
+                val mb = updateResult?.updateSizeMb ?: 0L
+                val sz = if (mb > 0L) " ($mb MB)" else ""
+                Pair(PdaPalette.GREEN, (if (ruText) "Доступно: " else "Available: ") + nm + sz)
+            }
+            updateResult?.status == SiteLink.CheckStatus.UP_TO_DATE ->
+                Pair(PdaPalette.GREEN, if (ruText) "Актуальная версия" else "Up to date")
+            updateResult?.status == SiteLink.CheckStatus.NO_NETWORK ->
+                Pair(PdaPalette.WARN, if (ruText) "Нет сети" else "No network")
+            updateResult?.status == SiteLink.CheckStatus.ERROR ->
+                Pair(PdaPalette.RED, if (ruText) "Ошибка GitHub" else "GitHub error")
+            else ->
+                Pair(PdaPalette.TEXT_DIM, if (ruText) "Нажмите «Проверить»" else "Tap Check")
+        }
+
+        (dot?.background as? android.graphics.drawable.GradientDrawable)?.setColor(dotCol)
+        stTxt?.text = labelText
+        stTxt?.setTextColor(if (dotCol == PdaPalette.TEXT_DIM) PdaPalette.CLOCK_TEXT else PdaPalette.TEXT_BRIGHT)
+
+        prog?.let {
+            if (updateChecking) {
+                it.visibility = View.VISIBLE
+                it.accentColor = PdaPalette.CYAN
+                it.indeterminate = true
+            } else {
+                it.indeterminate = false
+                it.visibility = View.INVISIBLE
+            }
+        }
+
+        btn?.let {
+            it.busy = updateChecking
+            it.isEnabled = !updateChecking && !installing
+            if (hasAvail) {
+                it.label = if (ruText) "ОБНОВИТЬ" else "UPDATE"
+                it.icon = PdaIcon.DOWNLOAD
+                it.style = PdaButton.Style.PRIMARY
+                it.shimmer = true
+            } else {
+                it.label = if (ruText) "ПРОВЕРИТЬ" else "CHECK"
+                it.icon = PdaIcon.REFRESH
+                it.style = if (updateResult == null) PdaButton.Style.PRIMARY else PdaButton.Style.SECONDARY
+                it.shimmer = false
+            }
+        }
+
+        renderChangelog(ruText)
+    }
+
+    private fun cleanMarkdown(raw: String): String {
+        return raw.lineSequence()
+            .map { line ->
+                var s = line.trim()
+                when {
+                    s.startsWith("### ") -> s = s.removePrefix("### ").trim()
+                    s.startsWith("## ") -> s = s.removePrefix("## ").trim()
+                    s.startsWith("# ") -> s = s.removePrefix("# ").trim()
+                    s.startsWith("- ") -> s = "• " + s.removePrefix("- ").trim()
+                    s.startsWith("* ") -> s = "• " + s.removePrefix("* ").trim()
+                }
+                s.replace("**", "").replace("`", "")
+            }
+            .filter { it.isNotEmpty() }
+            .joinToString("\n")
+    }
+
+    private fun renderChangelog(ruText: Boolean) {
+        val list = updChangelogList ?: return
+        list.removeAllViews()
+        val items = cachedReleases
+        if (items.isEmpty()) {
+            list.addView(TextView(this).apply {
+                text = when {
+                    updateChecking -> if (ruText) "Загрузка..." else "Loading..."
+                    updateResult?.status == SiteLink.CheckStatus.NO_NETWORK -> if (ruText) "Нет сети" else "No network"
+                    else -> "—"
+                }
+                textSize = 12f
+                typeface = Typeface.MONOSPACE
+                setTextColor(PdaPalette.TEXT_DIM)
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+            })
+            return
+        }
+
+        for (i in items.indices) {
+            val rel = items[i]
+            val isTop = i == 0
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = PdaPanelDrawable(
+                    this@LauncherActivity,
+                    topColor = if (isTop) Color.rgb(30, 32, 31) else Color.rgb(21, 24, 26),
+                    botColor = Color.rgb(15, 17, 19),
+                    borderColor = if (isTop) PdaPalette.ACCENT else PdaPalette.BORDER_DIM,
+                )
+                setPadding(dp(10), dp(7), dp(10), dp(8))
+                setOnClickListener { openUrl(rel.url) }
+            }
+
+            val topRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            topRow.addView(TextView(this).apply {
+                text = rel.name.ifEmpty { rel.tag }
+                textSize = 11.5f
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                setTextColor(if (isTop) PdaPalette.ACCENT else PdaPalette.TEXT_BRIGHT)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            if (rel.date.isNotEmpty()) {
+                topRow.addView(TextView(this).apply {
+                    text = rel.date
+                    textSize = 9.5f
+                    typeface = Typeface.MONOSPACE
+                    setTextColor(PdaPalette.TEXT_DIM)
+                    setPadding(dp(8), 0, 0, 0)
+                })
+            }
+            card.addView(topRow)
+
+            val notes = cleanMarkdown(rel.body)
+            if (notes.isNotEmpty()) {
+                card.addView(TextView(this).apply {
+                    text = notes
+                    textSize = 10.5f
+                    typeface = Typeface.MONOSPACE
+                    setTextColor(PdaPalette.CLOCK_TEXT)
+                    setLineSpacing(dpf(1.5f), 1.05f)
+                    setPadding(0, dp(4), 0, 0)
+                })
+            }
+
+            list.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(6)
+            })
+        }
+    }
+
+    // ---------- Драйвер Vulkan (Turnip / PanVK) ----------
+
+    private fun showDriverDialog() {
+        if (driverBusy || installing) return
+        val ruText = ru()
+        val active = runCatching { DriverPool.resolveActive(this) }.getOrNull()
+        val poolFiles = runCatching { DriverPool.poolZips().sortedByDescending { it.lastModified() } }.getOrDefault(emptyList())
+
+        val (dlg, body) = createPdaDialog("TURNIP / PANVK", if (active != null) PdaPalette.GREEN else PdaPalette.ACCENT, maxWidthDp = 470f)
+
+        // Текущий активный драйвер
+        val curRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = PdaPanelDrawable(
+                this@LauncherActivity,
+                topColor = Color.rgb(20, 23, 25),
+                botColor = Color.rgb(15, 17, 19),
+                borderColor = if (active != null) PdaPalette.GREEN else PdaPalette.BORDER,
+            )
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        val led = View(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(if (active != null) PdaPalette.GREEN else PdaPalette.TEXT_DIM)
+            }
+        }
+        curRow.addView(led, LinearLayout.LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(8) })
+        curRow.addView(TextView(this).apply {
+            text = active?.name ?: "System Vulkan"
+            textSize = 12f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(PdaPalette.TEXT_BRIGHT)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        body.addView(curRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(10)
+        })
+
+        // Быстрый выбор уже скачанных zip из STALKER/drivers
+        if (poolFiles.isNotEmpty()) {
+            val poolBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val scroll = ScrollView(this)
+            for (f in poolFiles.take(8)) {
+                val isCur = active?.file?.absolutePath == f.absolutePath
+                val item = PdaButton(
+                    this,
+                    label = f.name,
+                    icon = if (isCur) PdaIcon.CHECK else PdaIcon.DRIVER,
+                    style = if (isCur) PdaButton.Style.PRIMARY else PdaButton.Style.GHOST,
+                    textSp = 10.5f,
+                    minHeightDp = 32f,
+                ).apply {
+                    dotColor = if (isCur) PdaPalette.GREEN else 0
+                    setOnClickListener {
+                        dlg.dismiss()
+                        activatePoolDriver(f)
+                    }
+                }
+                poolBox.addView(item, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(32)).apply {
+                    bottomMargin = dp(4)
+                })
+            }
+            scroll.addView(poolBox)
+            val maxH = minOf(dp(118), poolFiles.size * dp(36))
+            body.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, maxH).apply {
+                bottomMargin = dp(8)
+            })
+        }
+
+        // Основные кнопки: Импорт .zip и Сброс
+        val mainRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        mainRow.addView(PdaButton(
+            this,
+            label = if (ruText) "ЗАГРУЗИТЬ .ZIP" else "LOAD .ZIP",
+            icon = PdaIcon.FOLDER,
+            style = PdaButton.Style.PRIMARY,
+            textSp = 11f,
+            minHeightDp = 36f,
+        ).apply {
+            setOnClickListener {
+                dlg.dismiss()
+                pickDriver()
+            }
+        }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { rightMargin = dp(6) })
+
+        mainRow.addView(PdaButton(
+            this,
+            label = if (ruText) "СБРОСИТЬ" else "RESET",
+            icon = PdaIcon.RESET,
+            style = PdaButton.Style.SECONDARY,
+            textSp = 11f,
+            minHeightDp = 36f,
+        ).apply {
+            isEnabled = active != null
+            setOnClickListener {
+                dlg.dismiss()
+                resetDriver()
+            }
+        }, LinearLayout.LayoutParams(0, dp(36), 0.75f))
+        body.addView(mainRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(8)
+        })
+
+        // Ссылки на релизы Turnip (Adreno) и PanVK (Mali)
+        val linkRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        linkRow.addView(PdaButton(
+            this,
+            label = "Turnip",
+            icon = PdaIcon.EXTERNAL,
+            style = PdaButton.Style.GHOST,
+            textSp = 10.5f,
+            minHeightDp = 32f,
+        ).apply {
+            setOnClickListener { openUrl(TURNIP_RELEASES_URL) }
+        }, LinearLayout.LayoutParams(0, dp(32), 1f).apply { rightMargin = dp(6) })
+
+        linkRow.addView(PdaButton(
+            this,
+            label = "PanVK",
+            icon = PdaIcon.EXTERNAL,
+            style = PdaButton.Style.GHOST,
+            textSp = 10.5f,
+            minHeightDp = 32f,
+        ).apply {
+            setOnClickListener { openUrl(PANVK_RELEASES_URL) }
+        }, LinearLayout.LayoutParams(0, dp(32), 1f).apply { rightMargin = dp(6) })
+
+        linkRow.addView(PdaButton(
+            this,
+            label = if (ruText) "ЗАКРЫТЬ" else "CLOSE",
+            style = PdaButton.Style.GHOST,
+            textSp = 10.5f,
+            minHeightDp = 32f,
+        ).apply {
+            setOnClickListener { dlg.dismiss() }
+        }, LinearLayout.LayoutParams(0, dp(32), 0.85f))
+
+        body.addView(linkRow)
+        dlg.show()
+    }
+
+    private fun activatePoolDriver(file: File) {
+        if (driverBusy) return
+        driverBusy = true
+        refreshDriverStatus()
+        Thread({
+            val res = DriverPool.activatePoolFile(applicationContext, file)
+            runOnUiThread {
+                driverBusy = false
+                if (isFinishing) return@runOnUiThread
+                refreshDriverStatus()
+                if (res.ok) {
+                    val name = res.active?.name ?: file.name
+                    Toast.makeText(this, name, Toast.LENGTH_SHORT).show()
+                } else {
+                    showPdaMessageDialog(
+                        title = if (ru()) "ДРАЙВЕР НЕ УСТАНОВЛЕН" else "DRIVER ERROR",
+                        message = driverErrorText(res),
+                        accentColor = PdaPalette.RED,
+                    )
+                }
+            }
+        }, "driver-pool-select").start()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun pickDriver() {
+        if (driverBusy || installing) return
+        LauncherLog.write("нажата «Загрузить драйвер»")
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        try {
+            startActivityForResult(intent, REQUEST_DRIVER)
+        } catch (e: Exception) {
+            LauncherLog.write("выбор драйвера не открылся: $e")
+            Toast.makeText(
+                this,
+                if (ru()) "Не удалось открыть выбор файла" else "Could not open file picker",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    private fun importDriver(uri: Uri) {
+        if (driverBusy) return
+        driverBusy = true
+        refreshDriverStatus()
+        LauncherLog.write("импорт драйвера: $uri")
+        Thread({
+            val res = DriverPool.importFromUri(applicationContext, uri)
+            runOnUiThread {
+                driverBusy = false
+                if (isFinishing) return@runOnUiThread
+                if (res.ok) {
+                    val name = res.active?.name ?: "driver"
+                    LauncherLog.write("драйвер установлен: $name (${res.code})")
+                    refreshDriverStatus()
+                    Toast.makeText(this, name, Toast.LENGTH_SHORT).show()
+                } else {
+                    LauncherLog.write("ошибка импорта драйвера: ${res.code}: ${res.detail}")
+                    refreshDriverStatus()
+                    showPdaMessageDialog(
+                        title = if (ru()) "ДРАЙВЕР НЕ УСТАНОВЛЕН" else "DRIVER NOT INSTALLED",
+                        message = driverErrorText(res),
+                        accentColor = PdaPalette.RED,
+                    )
+                }
+            }
+        }, "driver-import").start()
+    }
+
+    private fun driverErrorText(res: DriverPool.ImportResult): String {
+        val ruText = ru()
+        val base = if (ruText) when (res.code) {
+            "zip_slip" -> "Недопустимые пути в архиве."
+            "bad_zip" -> "Некорректный zip-архив."
+            "no_arm64" -> "Нет arm64 Vulkan .so."
+            "too_big" -> "Архив слишком большой."
+            "open", "io" -> "Ошибка записи в STALKER/drivers."
+            else -> "Ошибка установки драйвера."
+        } else when (res.code) {
+            "zip_slip" -> "Unsafe paths in archive."
+            "bad_zip" -> "Invalid zip archive."
+            "no_arm64" -> "No arm64 Vulkan .so found."
+            "too_big" -> "Archive is too large."
+            "open", "io" -> "Could not write to STALKER/drivers."
+            else -> "Driver install failed."
+        }
+        val d = res.detail.trim()
+        return if (d.isEmpty()) base else "$base\n(${d.take(140)})"
+    }
+
+    private fun resetDriver() {
+        if (driverBusy || installing) return
+        DriverPool.resetToSystem(this)
+        LauncherLog.write("драйвер сброшен: системный Vulkan")
+        refreshDriverStatus()
+        Toast.makeText(this, "System Vulkan", Toast.LENGTH_SHORT).show()
+    }
+
+    // ---------- Подготовка игры и запуск ----------
 
     private fun onGameChosen(game: Game) {
         if (installing || driverBusy) return
@@ -392,13 +1154,9 @@ class LauncherActivity : Activity() {
     }
 
     private fun showPackInstall(game: Game, installer: PackInstaller) {
-        prepareGameScreen()
-        status.text = if (ru()) "Подготовка данных игры\nЭто может занять несколько минут"
-        else "Preparing game data\nThis may take a few minutes"
-        if (installing) {
-            status.text = if (ru()) "Распаковка уже идёт" else "Unpacking is already running"
-            return
-        }
+        prepareGameScreen(if (ru()) "ПОДГОТОВКА" else "PREPARING")
+        status.text = if (ru()) "Подготовка данных игры" else "Preparing game data"
+        if (installing) return
         installing = true
         refreshDriverStatus()
         LauncherLog.write("распаковка ${game.id}: ${installer.bytesToWrite() shr 20} МБ в ${game.root(this)}")
@@ -418,17 +1176,13 @@ class LauncherActivity : Activity() {
                 }
                 LauncherLog.write("распаковка ${game.id} закончена")
                 installing = false
-                runOnUiThread {
-                    if (selectedGame == game) checkGameFiles(game)
-                }
+                runOnUiThread { if (selectedGame == game) checkGameFiles(game) }
             } catch (e: PackInstaller.NoSpaceException) {
                 installing = false
-                LauncherLog.write("${game.id}: нет места: нужно ${e.needBytes shr 20} МБ, свободно ${e.freeBytes shr 20} МБ")
                 val need = (e.needBytes + (1L shl 30) - 1) shr 30
                 runOnUiThread {
                     if (screen != SCREEN_LOADING) return@runOnUiThread
-                    status.text = if (ru()) "Не хватает места: нужно ещё около $need ГБ свободной памяти.\nОсвободите место и запустите игру снова."
-                    else "Not enough storage: about $need GB of free space is needed.\nFree some space and start the game again."
+                    status.text = if (ru()) "Нужно ещё ~$need ГБ свободной памяти" else "~$need GB more free space required"
                     bar.progress = 0f
                 }
             } catch (e: Exception) {
@@ -436,19 +1190,12 @@ class LauncherActivity : Activity() {
                 LauncherLog.write("${game.id}: ошибка распаковки: ${android.util.Log.getStackTraceString(e)}")
                 runOnUiThread {
                     if (screen != SCREEN_LOADING) return@runOnUiThread
-                    status.text = (if (ru()) "Не удалось подготовить данные: " else "Could not prepare game data: ") +
-                        (e.message ?: e.javaClass.simpleName) +
-                        (if (ru()) "\nЗапустите игру снова -- распаковка продолжится." else "\nStart the game again to resume.")
+                    status.text = (if (ru()) "Ошибка: " else "Error: ") + (e.message ?: e.javaClass.simpleName)
                 }
             }
         }, "pack-install").also { it.start() }
     }
 
-    /**
-     * Проверка обновления перед запуском игры (12.11). Показываем её только если данные игры уже распакованы и
-     * архивы на месте: иначе установка патча поверх удалила бы ещё не распакованные данные из полного APK.
-     * Окно -- обычное окно Android; «Позже» откладывает вопрос на сутки.
-     */
     private fun preLaunchUpdate(game: Game, next: () -> Unit) {
         if (installing) return
         installing = true
@@ -456,8 +1203,9 @@ class LauncherActivity : Activity() {
         Thread({
             var show = false
             try {
-                if (selectedGame == game && GameFiles(this, game.root(this), game).state() == GameFiles.State.OK)
+                if (selectedGame == game && GameFiles(this, game.root(this), game).state() == GameFiles.State.OK) {
                     show = SiteLink.checkNow(this, 3000, game)
+                }
             } catch (e: Exception) {
                 LauncherLog.write("${game.id}: проверка обновления: $e")
             }
@@ -465,331 +1213,280 @@ class LauncherActivity : Activity() {
             runOnUiThread {
                 installing = false
                 if (screen == SCREEN_CHOOSER) refreshDriverStatus()
-                if (isFinishing) return@runOnUiThread
-                if (selectedGame != game) return@runOnUiThread
+                if (isFinishing || selectedGame != game) return@runOnUiThread
                 if (show) askUpdate(next) else next()
             }
         }, "prelaunch-update").start()
     }
 
-    /**
-     * Окно обновления: весь текст (версия, список изменений, вопрос) лежит в одном прокручиваемом блоке -- если он
-     * не помещается в окно, его можно листать пальцем (14.11). Кнопки «Обновить» / «Позже» остаются снизу окна.
-     */
-    private fun updateView(ruText: Boolean): View {
-        val density = resources.displayMetrics.density
-        val pad = (24 * density).toInt()
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, pad / 2) }
-        fun tv(s: String, sp: Float) = TextView(this).apply { text = s; textSize = sp }
-        box.addView(tv(if (ruText) "Вышла новая версия: ${SiteLink.updateName} (${SiteLink.updateSizeMb} МБ)." else
-            "A new version is available: ${SiteLink.updateName} (${SiteLink.updateSizeMb} MB).", 16f))
-        val notes = SiteLink.updateNotes.trim()
-        if (notes.isNotEmpty()) {
-            box.addView(tv(if (ruText) "Что изменилось:" else "What's new:", 15f).apply { setPadding(0, pad / 2, 0, pad / 4) })
-            box.addView(tv(notes, 14f))
-        }
-        box.addView(tv(if (ruText) "Патч установится поверх текущей версии, сохранения и данные игры останутся.\n\nОбновить сейчас?" else
-            "The patch installs over the current version; saves and game data stay.\n\nUpdate now?", 15f).apply { setPadding(0, pad / 2, 0, 0) })
-        return ScrollView(this).apply {
-            isScrollbarFadingEnabled = false
-            isVerticalScrollBarEnabled = true
-            isFocusable = true
-            addView(box)
-        }
-    }
-
     private fun askUpdate(next: () -> Unit) {
         val ruText = ru()
-        AlertDialog.Builder(this)
-            .setTitle(if (ruText) "Доступно обновление" else "Update available")
-            .setView(updateView(ruText))
-            .setCancelable(false)
-            .setPositiveButton(if (ruText) "Обновить" else "Update") { _, _ -> downloadUpdate(next) }
-            .setNegativeButton(if (ruText) "Позже" else "Later") { _, _ ->
-                SiteLink.command(this, "later")
+        val (dlg, body) = createPdaDialog(
+            title = if (ruText) "ДОСТУПНО ОБНОВЛЕНИЕ" else "UPDATE AVAILABLE",
+            accentColor = PdaPalette.GREEN,
+            maxWidthDp = 480f,
+        )
+        dlg.setCancelable(false)
+
+        body.addView(TextView(this).apply {
+            text = "${SiteLink.updateName}  (${SiteLink.updateSizeMb} MB)"
+            textSize = 13f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(PdaPalette.ACCENT)
+            setPadding(0, 0, 0, dp(6))
+        })
+
+        val notes = cleanMarkdown(SiteLink.updateNotes.trim())
+        if (notes.isNotEmpty()) {
+            val scroll = ScrollView(this).apply {
+                isScrollbarFadingEnabled = false
+                background = PdaPanelDrawable(this@LauncherActivity, borderColor = PdaPalette.BORDER_DIM)
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+            }
+            scroll.addView(TextView(this).apply {
+                text = notes
+                textSize = 11f
+                typeface = Typeface.MONOSPACE
+                setTextColor(PdaPalette.CLOCK_TEXT)
+            })
+            val maxNotesH = (resources.displayMetrics.heightPixels * 0.36f).toInt()
+            body.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, minOf(dp(140), maxNotesH)).apply {
+                bottomMargin = dp(10)
+            })
+        }
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+        }
+        btnRow.addView(PdaButton(
+            this,
+            label = if (ruText) "ПОЗЖЕ" else "LATER",
+            style = PdaButton.Style.SECONDARY,
+            textSp = 11.5f,
+            minHeightDp = 34f,
+        ).apply {
+            setOnClickListener {
+                dlg.dismiss()
+                SiteLink.command(this@LauncherActivity, "later")
                 next()
             }
-            .show()
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)).apply { rightMargin = dp(8) })
+
+        btnRow.addView(PdaButton(
+            this,
+            label = if (ruText) "ОБНОВИТЬ" else "UPDATE",
+            icon = PdaIcon.DOWNLOAD,
+            style = PdaButton.Style.PRIMARY,
+            textSp = 11.5f,
+            minHeightDp = 34f,
+        ).apply {
+            shimmer = true
+            setOnClickListener {
+                dlg.dismiss()
+                downloadUpdate(next)
+            }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)))
+
+        body.addView(btnRow)
+        dlg.show()
     }
 
     private fun downloadUpdate(next: () -> Unit) {
         val ruText = ru()
-        val density = resources.displayMetrics.density
-        val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000 }
-        val text = TextView(this).apply { textSize = 15f; setPadding(0, (8 * density).toInt(), 0, 0) }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val p = (24 * density).toInt()
-            setPadding(p, p / 2, p, 0)
-            addView(bar)
-            addView(text)
+        val (dlg, body) = createPdaDialog(
+            title = if (ruText) "ОБНОВЛЕНИЕ" else "UPDATE",
+            accentColor = PdaPalette.CYAN,
+            maxWidthDp = 460f,
+        )
+        dlg.setCancelable(false)
+
+        val pbar = PdaProgressBar(this).apply { accentColor = PdaPalette.CYAN }
+        val text = TextView(this).apply {
+            textSize = 12f
+            typeface = Typeface.MONOSPACE
+            setTextColor(PdaPalette.TEXT_BRIGHT)
+            setPadding(0, dp(8), 0, dp(10))
         }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(if (ruText) "Обновление" else "Update")
-            .setView(box)
-            .setCancelable(false)
-            .setNegativeButton(if (ruText) "Отмена" else "Cancel", null)
-            .setPositiveButton(if (ruText) "Повторить" else "Retry", null)
-            .create()
+        body.addView(pbar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(12)))
+        body.addView(text)
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+        }
+        val negBtn = PdaButton(this, if (ruText) "ОТМЕНА" else "CANCEL", style = PdaButton.Style.SECONDARY, textSp = 11f, minHeightDp = 34f)
+        val posBtn = PdaButton(this, if (ruText) "ПОВТОРИТЬ" else "RETRY", style = PdaButton.Style.PRIMARY, textSp = 11f, minHeightDp = 34f).apply {
+            visibility = View.GONE
+        }
+        btnRow.addView(negBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)).apply { rightMargin = dp(8) })
+        btnRow.addView(posBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)))
+        body.addView(btnRow)
+
         var finished = false
         var speedT = 0L
         var speedDone = 0L
         var speed = 0.0
-        val handler = Handler(Looper.getMainLooper())
+        val tickHandler = Handler(Looper.getMainLooper())
         lateinit var tick: Runnable
         fun leave() {
             if (finished) return
             finished = true
-            handler.removeCallbacks(tick)
-            try { dialog.dismiss() } catch (_: Exception) {}
+            tickHandler.removeCallbacks(tick)
+            try { dlg.dismiss() } catch (_: Exception) {}
             next()
         }
         tick = Runnable {
             if (finished) return@Runnable
             when (SiteLink.updatePhase) {
                 "down" -> {
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.visibility = View.GONE
-                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.text = if (ruText) "Отмена" else "Cancel"
+                    posBtn.visibility = View.GONE
+                    negBtn.label = if (ruText) "ОТМЕНА" else "CANCEL"
                     val t = SiteLink.updateTotal
                     val done = SiteLink.updateDone
-                    bar.progress = if (t > 0) (done * 1000 / t).toInt() else 0
-                    // Скорость (сглаженная, по отсчётам не чаще раза в секунду) и оставшееся время (14.11).
-                    val now = android.os.SystemClock.elapsedRealtime()
-                    if (speedT == 0L) { speedT = now; speedDone = done }
-                    else if (now - speedT >= 1000) {
+                    pbar.accentColor = PdaPalette.CYAN
+                    pbar.progress = if (t > 0) done.toFloat() / t else 0f
+                    val now = SystemClock.elapsedRealtime()
+                    if (speedT == 0L) {
+                        speedT = now; speedDone = done
+                    } else if (now - speedT >= 1000) {
                         val inst = (done - speedDone) * 1000.0 / (now - speedT)
                         speed = if (speed <= 0.0) inst else speed * 0.7 + inst * 0.3
-                        speedT = now
-                        speedDone = done
+                        speedT = now; speedDone = done
                     }
-                    var line = (if (ruText) "Скачивание: " else "Downloading: ") + (done shr 20) + " / " + (t shr 20) + " " + (if (ruText) "МБ" else "MB")
+                    var line = "${done shr 20} / ${t shr 20} MB"
                     if (speed > 1024.0) {
-                        line += "\n" + String.format(Locale.US, "%.1f", speed / 1048576.0) + (if (ruText) " МБ/с" else " MB/s")
+                        line += "  ·  " + String.format(Locale.US, "%.1f", speed / 1048576.0) + " MB/s"
                         if (t > done) {
                             val sec = ((t - done) / speed).toLong().coerceAtLeast(1L)
-                            val h = sec / 3600
-                            val m = (sec % 3600) / 60
+                            val m = sec / 60
                             val s = sec % 60
-                            val left = if (ruText) {
-                                if (h > 0) "$h ч $m мин" else if (m > 0) "$m мин $s с" else "$s с"
-                            } else {
-                                if (h > 0) "${h} h ${m} min" else if (m > 0) "${m} min ${s} s" else "${s} s"
-                            }
-                            line += (if (ruText) ", осталось " else ", left ") + left
+                            line += if (m > 0) "  ·  ${m}m ${s}s" else "  ·  ${s}s"
                         }
                     }
                     text.text = line
                 }
                 "inst" -> {
-                    bar.progress = 1000
-                    text.text = if (ruText) "Патч скачан. Подтвердите установку в окне Android." else "Patch downloaded. Confirm the installation in the Android window."
-                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.text = if (ruText) "Не сейчас" else "Not now"
+                    pbar.accentColor = PdaPalette.GREEN
+                    pbar.progress = 1f
+                    text.text = if (ruText) "Подтвердите установку в Android" else "Confirm installation"
+                    negBtn.label = if (ruText) "ПОЗЖЕ" else "LATER"
                 }
                 "pause", "net" -> {
-                    // Загрузка не закрывается: встаёт на паузу и ждёт игрока, потом идёт с того же места (15.11).
                     val t = SiteLink.updateTotal
                     val done = SiteLink.updateDone
-                    bar.progress = if (t > 0) (done * 1000 / t).toInt() else 0
+                    pbar.accentColor = PdaPalette.ACCENT
+                    pbar.progress = if (t > 0) done.toFloat() / t else 0f
                     val net = SiteLink.updatePhase == "net"
-                    text.text = (if (ruText) {
-                        if (net) "Пропало подключение к интернету. Проверьте сеть и нажмите «Повторить», загрузка продолжится с того же места."
-                        else "Загрузка приостановлена. Нажмите кнопку «Продолжить», чтобы продолжить загрузку с того же места."
-                    } else {
-                        if (net) "The internet connection was lost. Check your network and press Retry; the download will continue from the same place."
-                        else "The download has stopped. Press Resume to continue from the same place."
-                    }) + "\n" + (done shr 20) + " / " + (t shr 20) + " " + (if (ruText) "МБ" else "MB")
-                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.text = if (ruText) "Отмена" else "Cancel"
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
-                        this.text = if (net) (if (ruText) "Повторить" else "Retry") else (if (ruText) "Продолжить" else "Resume")
-                        this.visibility = View.VISIBLE
-                    }
+                    text.text = (if (net) (if (ruText) "Нет сети" else "Network lost")
+                    else (if (ruText) "Пауза" else "Paused")) + "  ·  ${done shr 20} / ${t shr 20} MB"
+                    negBtn.label = if (ruText) "ОТМЕНА" else "CANCEL"
+                    posBtn.label = if (net) (if (ruText) "ПОВТОРИТЬ" else "RETRY") else (if (ruText) "ПРОДОЛЖИТЬ" else "RESUME")
+                    posBtn.visibility = View.VISIBLE
                 }
                 "err" -> {
-                    // Ошибку не гасим сразу: понятный текст и выбор -- открыть релизы на GitHub или отмена (15.11).
-                    text.text = (if (ruText) "Не удалось обновить.\n" else "Update failed.\n") + SiteLink.errText(ruText) + "\n\n" +
-                        (if (ruText) "Скачайте обновление вручную на странице релизов GitHub."
-                         else "Download the update manually from the GitHub releases page.")
-                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.text = if (ruText) "Отмена" else "Cancel"
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
-                        this.text = if (ruText) "Открыть GitHub" else "Open GitHub"
-                        this.visibility = View.VISIBLE
-                    }
+                    pbar.accentColor = PdaPalette.RED
+                    text.text = SiteLink.errText(ruText)
+                    negBtn.label = if (ruText) "ОТМЕНА" else "CANCEL"
+                    posBtn.label = "GitHub"
+                    posBtn.icon = PdaIcon.EXTERNAL
+                    posBtn.visibility = View.VISIBLE
                 }
-                "none" -> { leave(); return@Runnable }
-            }
-            handler.postDelayed(tick, 300)
-        }
-        dialog.show()
-        fun openUrl(u: String) {
-            try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))) } catch (_: Exception) {}
-        }
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
-            this.visibility = View.GONE
-            setOnClickListener {
-                if (SiteLink.updatePhase == "err") {
-                    openUrl(SiteLink.RELEASES_URL)
-                } else {
-                    this.visibility = View.GONE
-                    speedT = 0L
-                    speed = 0.0
-                    SiteLink.command(this@LauncherActivity, "retry")
+                "none" -> {
+                    leave(); return@Runnable
                 }
             }
+            tickHandler.postDelayed(tick, 300)
         }
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+
+        posBtn.setOnClickListener {
+            if (SiteLink.updatePhase == "err") {
+                openUrl(SiteLink.RELEASES_URL)
+            } else {
+                posBtn.visibility = View.GONE
+                speedT = 0L; speed = 0.0
+                SiteLink.command(this, "retry")
+            }
+        }
+        negBtn.setOnClickListener {
             val ph = SiteLink.updatePhase
             if (ph == "down" || ph == "pause" || ph == "net") SiteLink.command(this, "cancel")
             else if (ph == "err") SiteLink.command(this, "ack")
             else SiteLink.command(this, "later")
             leave()
         }
+
+        dlg.show()
         SiteLink.command(this, "start")
-        handler.post(tick)
+        tickHandler.post(tick)
     }
 
-    // ---------- Драйвер Vulkan ----------
+    // ---------- Экран подготовки / файлов игры (в UI КПК) ----------
 
-    @Suppress("DEPRECATION")
-    private fun pickDriver() {
-        if (driverBusy || installing) return
-        LauncherLog.write("нажата «Загрузить драйвер»")
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-        }
-        try {
-            startActivityForResult(intent, REQUEST_DRIVER)
-        } catch (e: Exception) {
-            LauncherLog.write("выбор драйвера не открылся: $e")
-            Toast.makeText(this, if (ru()) "Не удалось открыть выбор файла" else "Could not open file picker",
-                Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun importDriver(uri: android.net.Uri) {
-        if (driverBusy) return
-        driverBusy = true
-        refreshDriverStatus()
-        LauncherLog.write("импорт драйвера: $uri")
-        Thread({
-            val res = DriverPool.importFromUri(applicationContext, uri)
-            runOnUiThread {
-                driverBusy = false
-                if (isFinishing) return@runOnUiThread
-                if (res.ok) {
-                    val name = res.active?.name ?: "driver"
-                    LauncherLog.write("драйвер установлен: $name (${res.code})")
-                    refreshDriverStatus()
-                    Toast.makeText(this, if (ru()) "Драйвер установлен: $name" else "Driver installed: $name",
-                        Toast.LENGTH_LONG).show()
-                } else {
-                    LauncherLog.write("ошибка импорта драйвера: ${res.code}: ${res.detail}")
-                    refreshDriverStatus()
-                    AlertDialog.Builder(this)
-                        .setTitle(if (ru()) "Драйвер не установлен" else "Driver not installed")
-                        .setMessage(driverErrorText(res))
-                        .setPositiveButton(android.R.string.ok, null)
-                        .show()
-                }
-            }
-        }, "driver-import").start()
-    }
-
-    private fun driverErrorText(res: DriverPool.ImportResult): String {
-        val ruText = ru()
-        val base = if (ruText) when (res.code) {
-            "zip_slip" -> "Архив содержит недопустимые пути файлов."
-            "bad_zip" -> "Файл не является корректным zip-архивом."
-            "no_arm64" -> "В архиве нет драйвера Vulkan для arm64 (libvulkan .so)."
-            "too_big" -> "Архив слишком большой."
-            "open", "io" -> "Не удалось сохранить драйвер в общий пул."
-            else -> "Не удалось установить драйвер."
-        } else when (res.code) {
-            "zip_slip" -> "The archive contains unsafe file paths."
-            "bad_zip" -> "The file is not a valid zip archive."
-            "no_arm64" -> "The archive has no arm64 Vulkan driver (libvulkan .so)."
-            "too_big" -> "The archive is too large."
-            "open", "io" -> "Could not save the driver to the shared pool."
-            else -> "Could not install the driver."
-        }
-        val detail = res.detail.trim()
-        return if (detail.isEmpty()) base else base + "\n(" + detail.take(160) + ")"
-    }
-
-    private fun resetDriver() {
-        if (driverBusy || installing) return
-        DriverPool.resetToSystem(this)
-        LauncherLog.write("драйвер сброшен: системный Vulkan")
-        refreshDriverStatus()
-        Toast.makeText(this, if (ru()) "Выбран системный Vulkan" else "System Vulkan selected", Toast.LENGTH_SHORT).show()
-    }
-
-    // ---------- Экран подготовки / файлов игры ----------
-
-    private fun prepareGameScreen() {
+    private fun prepareGameScreen(headerTitle: String = if (ru()) "ПОДГОТОВКА" else "LOADING") {
         screen = SCREEN_LOADING
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val density = resources.displayMetrics.density
-        val pad = (32 * density).toInt()
         val font = BitmapFont(this)
-        val layout = LinearLayout(this).apply {
+
+        val root = PdaScreenRoot(this)
+        screenRoot = root
+        val shell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        shell.addView(
+            PdaHeaderBar(this).apply {
+                title = headerTitle
+                badgeText = selectedGame?.version ?: ""
+                badgeColor = PdaPalette.ACCENT
+            },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36)),
+        )
+
+        val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.BLACK)
-            setPadding(pad, pad, pad, pad)
+            background = PdaPanelDrawable(this@LauncherActivity)
+            setPadding(dp(20), dp(18), dp(20), dp(18))
         }
-        status = FontText(this, font, Color.rgb(240, 217, 182), 1.1f * density)
+
+        status = FontText(this, font, PdaPalette.TEXT_BRIGHT, 0.95f * density)
         bar = LoadingBar(this)
-        detail = FontText(this, font, Color.rgb(128, 128, 128), 0.75f * density)
-        layout.addView(status, LinearLayout.LayoutParams(-1, -2))
-        val barWidth = maxOf((resources.displayMetrics.widthPixels * 0.4f).toInt(), (280 * density).toInt())
-        layout.addView(bar, LinearLayout.LayoutParams(barWidth, -2).apply {
-            topMargin = (24 * density).toInt()
-        })
-        layout.addView(detail, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (12 * density).toInt() })
+        detail = FontText(this, font, PdaPalette.TEXT_DIM, 0.68f * density)
+
+        panel.addView(status, LinearLayout.LayoutParams(-1, -2))
+        val barWidth = maxOf((resources.displayMetrics.widthPixels * 0.45f).toInt(), dp(260))
+        panel.addView(bar, LinearLayout.LayoutParams(barWidth, -2).apply { topMargin = dp(20) })
+        panel.addView(detail, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+
         buttons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             visibility = View.GONE
         }
-        layout.addView(buttons, LinearLayout.LayoutParams(-2, -2).apply { topMargin = (28 * density).toInt() })
-        // Низкий экран в альбомной ориентации: подробности и кнопки не помещались, и «Обзор» оставалась за краем.
+        panel.addView(buttons, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(22) })
+
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(Color.BLACK)
             isFillViewport = true
-            addView(layout, android.widget.FrameLayout.LayoutParams(-1, -2))
+            addView(panel, FrameLayout.LayoutParams(-1, -2))
         }
-        setContentView(scroll)
+        shell.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(5) })
+
+        root.setScreenContent(shell)
+        setContentView(root)
     }
 
     private fun showLoadingScreen() {
-        prepareGameScreen()
+        prepareGameScreen(if (ru()) "КОПИРОВАНИЕ" else "COPYING")
         buttons.visibility = View.GONE
         bar.visibility = View.VISIBLE
         bar.progress = 0f
         detail.text = ""
     }
 
-    private fun gameButton(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label
-        isAllCaps = false
-        textSize = 18f
-        setTextColor(Color.rgb(240, 217, 182))
-        background = GradientDrawable().apply {
-            setColor(Color.rgb(40, 38, 34))
-            setStroke((2 * resources.displayMetrics.density).toInt(), Color.rgb(120, 110, 90))
-            cornerRadius = 4 * resources.displayMetrics.density
+    private fun pdaActionButton(label: String, icon: PdaIcon, style: PdaButton.Style, onClick: () -> Unit) =
+        PdaButton(this, label, icon, style, textSp = 12f, minWidthDp = 104f, minHeightDp = 38f).apply {
+            setOnClickListener { onClick() }
         }
-        val padH = (28 * resources.displayMetrics.density).toInt()
-        val padV = (10 * resources.displayMetrics.density).toInt()
-        setPadding(padH, padV, padH, padV)
-        setOnClickListener { onClick() }
-    }
 
-    /**
-     * Есть ли лицензионные архивы игры нужной версии. Патч без вшитых архивов раньше запускал движок, и тот падал;
-     * теперь игрок видит, какие файлы нужны, и может выбрать папку с игрой («Обзор») или выйти.
-     */
     private fun checkGameFiles(game: Game) {
         val files = GameFiles(this, game.root(this), game)
         val state = files.state()
@@ -802,61 +1499,58 @@ class LauncherActivity : Activity() {
     }
 
     private fun askForGame(files: GameFiles, state: GameFiles.State, picked: Boolean) {
-        prepareGameScreen()
+        val ruText = ru()
+        prepareGameScreen(files.title(ruText))
         screen = SCREEN_FILES
         selectedGame = files.game
-        val ruText = ru()
-        val title = files.title(ruText)
+
         status.text = when {
-            state == GameFiles.State.OLD_VERSION && ruText ->
-                "Найдены файлы игры $title версии ниже ${files.version}.\nНужна версия ${files.version} -- обновите игру " +
-                    "и выберите папку с новой версией."
-            state == GameFiles.State.OLD_VERSION ->
-                "The $title files found are older than version ${files.version}.\nVersion ${files.version} is required -- " +
-                    "update the game and choose the folder with the new version."
-            picked && ruText -> "В выбранной папке нет файлов игры $title.\nВыберите папку, где установлена игра версии ${files.version}."
-            picked -> "The chosen folder has no $title files.\nChoose the folder where version ${files.version} is installed."
-            ruText -> "Игре требуются лицензионные файлы игры $title версии ${files.version}.\n" +
-                "Нажмите «Обзор» и выберите папку с установленной игрой."
-            else -> "The game needs the licensed files of $title, version ${files.version}.\n" +
-                "Press «Browse» and choose the folder where the game is installed."
+            state == GameFiles.State.OLD_VERSION && ruText -> "Нужна версия ${files.version}"
+            state == GameFiles.State.OLD_VERSION -> "Version ${files.version} required"
+            picked && ruText -> "Файлы не найдены (${files.version})"
+            picked -> "Files not found (${files.version})"
+            ruText -> "Укажите папку с игрой (${files.version})"
+            else -> "Select game folder (${files.version})"
         }
         val missing = if (picked) lastMissing else files.missingInResources()
-        detail.text = files.folderHint(ruText) + when {
-            state == GameFiles.State.OLD_VERSION -> (if (ruText) "\nНе хватает: " else "\nMissing: ") + files.patchHint()
-            missing.isNotEmpty() && missing.size <= 8 -> (if (ruText) "\nНе хватает: " else "\nMissing: ") + missing.joinToString(", ")
-            missing.isNotEmpty() -> (if (ruText) "\nНе хватает файлов: " else "\nMissing files: ") + missing.size
-            else -> ""
+        detail.text = when {
+            state == GameFiles.State.OLD_VERSION -> (if (ruText) "Не хватает: " else "Missing: ") + files.patchHint()
+            missing.isNotEmpty() && missing.size <= 6 -> (if (ruText) "Не хватает: " else "Missing: ") + missing.joinToString(", ")
+            missing.isNotEmpty() -> (if (ruText) "Не хватает файлов: " else "Missing files: ") + missing.size
+            else -> files.folderHint(ruText)
         }
         bar.visibility = View.GONE
         buttons.removeAllViews()
-        val margin = (12 * resources.displayMetrics.density).toInt()
-        foundButton = gameButton("") { foundSource?.let { src -> copyFrom(files.game) { _ -> src } } }
+        val m = dp(6)
+        foundButton = pdaActionButton(
+            if (ruText) "КОПИРОВАТЬ" else "COPY FOUND",
+            PdaIcon.DOWNLOAD,
+            PdaButton.Style.PRIMARY,
+        ) { foundSource?.let { src -> copyFrom(files.game) { _ -> src } } }
         val showFound = foundSource != null
         foundButton.visibility = if (showFound) View.VISIBLE else View.GONE
-        if (showFound) foundButton.text = if (ruText) "Копировать из найденной" else "Copy found game"
-        buttons.addView(foundButton, LinearLayout.LayoutParams(-2, -2).apply { setMargins(margin, 0, margin, 0) })
-        buttons.addView(gameButton(if (ruText) "Обзор" else "Browse") { browseForGame(files.game) },
-            LinearLayout.LayoutParams(-2, -2).apply { setMargins(margin, 0, margin, 0) })
-        buttons.addView(gameButton(if (ruText) "Назад" else "Back") {
-            selectedGame = null
-            showChooser()
-        }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(margin, 0, margin, 0) })
+
+        buttons.addView(foundButton, LinearLayout.LayoutParams(-2, -2).apply { setMargins(m, 0, m, 0) })
+        buttons.addView(
+            pdaActionButton(if (ruText) "ОБЗОР" else "BROWSE", PdaIcon.FOLDER, PdaButton.Style.PRIMARY) { browseForGame(files.game) },
+            LinearLayout.LayoutParams(-2, -2).apply { setMargins(m, 0, m, 0) },
+        )
+        buttons.addView(
+            pdaActionButton(if (ruText) "НАЗАД" else "BACK", PdaIcon.BACK, PdaButton.Style.SECONDARY) {
+                selectedGame = null
+                showChooser()
+            },
+            LinearLayout.LayoutParams(-2, -2).apply { setMargins(m, 0, m, 0) },
+        )
         buttons.visibility = View.VISIBLE
         if (!picked && !autoSearched) searchInstalled(files)
     }
 
-    /**
-     * Автопоиск установленной игры в памяти телефона и на карте: у части телефонов системный выбор папки не открывается
-     * или игроки не знают, где лежит игра, а доступ ко всем файлам лаунчер уже имеет.
-     */
     private fun searchInstalled(files: GameFiles) {
         autoSearched = true
         val game = files.game
         Thread({
-            val found = try {
-                files.findInstalled()
-            } catch (e: Exception) {
+            val found = try { files.findInstalled() } catch (e: Exception) {
                 LauncherLog.write("автопоиск ${game.id}: ошибка $e")
                 null
             }
@@ -869,9 +1563,9 @@ class LauncherActivity : Activity() {
             foundSource = found
             runOnUiThread {
                 if (selectedGame != game || screen != SCREEN_FILES) return@runOnUiThread
-                foundButton.text = if (ru()) "Копировать из найденной" else "Copy found game"
                 foundButton.visibility = View.VISIBLE
-                detail.text = (if (ru()) "Найдена игра: " else "Game found: ") + found.label + "\n" + detail.text
+                foundButton.shimmer = true
+                detail.text = (if (ru()) "Найдено: " else "Found: ") + found.label + "\n" + detail.text
             }
         }, "game-files-search").start()
     }
@@ -882,21 +1576,15 @@ class LauncherActivity : Activity() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
         }
-        // На части телефонов (урезанные прошивки, ТВ-приставки) системного выбора папки нет: раньше нажатие молча
-        // ничего не делало. Тогда -- свой выбор папки по обычным файлам. Заранее resolveActivity не спрашиваем: с Android 11
-        // он возвращает null и там, где выбор есть (приложение не видит чужие окна без <queries>).
         try {
             startActivityForResult(intent, REQUEST_TREE)
-        } catch (e: ActivityNotFoundException) {
-            LauncherLog.write("выбор папки не открылся: $e -- свой")
+        } catch (_: ActivityNotFoundException) {
             browseInApp(Environment.getExternalStorageDirectory(), game)
-        } catch (e: Exception) {
-            LauncherLog.write("выбор папки: $e")
+        } catch (_: Exception) {
             browseInApp(Environment.getExternalStorageDirectory(), game)
         }
     }
 
-    /** Свой выбор папки (запасной): список подпапок с переходом вглубь и «Выбрать эту папку». */
     private fun browseInApp(dir: File, game: Game) {
         val folders = GameFiles.listSafe(dir.absolutePath).filter { it.dir && !it.name.startsWith(".") }
             .sortedBy { it.name.lowercase(Locale.ROOT) }.map { File(it.key) }
@@ -909,7 +1597,7 @@ class LauncherActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle(dir.absolutePath)
             .setItems(names.toTypedArray()) { _, which -> browseInApp(targets[which]!!, game) }
-            .setPositiveButton(if (ruText) "Выбрать эту папку" else "Choose this folder") { _, _ ->
+            .setPositiveButton(if (ruText) "Выбрать" else "Choose") { _, _ ->
                 LauncherLog.write("выбрана папка: ${dir.absolutePath}")
                 copyFrom(game) { files -> files.scanFolder(dir) }
             }
@@ -934,11 +1622,7 @@ class LauncherActivity : Activity() {
         val game = selectedGame ?: return
         val tree = data?.data
         if (resultCode != RESULT_OK || tree == null) {
-            // Раньше при отмене и при пустом ответе экран не менялся -- казалось, что кнопка ничего не делает.
             LauncherLog.write("папка не выбрана (код $resultCode)")
-            if (::detail.isInitialized)
-                detail.text = (if (ru()) "Папка не выбрана. Нажмите «Обзор» и выберите папку с игрой.\n"
-                else "No folder was chosen. Press «Browse» and choose the game folder.\n") + detail.text
             return
         }
         LauncherLog.write("выбрана папка: $tree")
@@ -949,35 +1633,24 @@ class LauncherActivity : Activity() {
         if (installing) return
         installing = true
         showLoadingScreen()
-        status.text = if (ru()) "Поиск файлов игры..." else "Looking for the game files..."
-        LauncherLog.write("${game.id}: поиск файлов игры")
+        status.text = if (ru()) "Поиск файлов..." else "Scanning..."
         worker = Thread({
             val app = applicationContext
             val files = GameFiles(app, game.root(app), game)
             try {
                 val source = find(files)
-                LauncherLog.write("${game.id}: в папке: ${source.state}, архивов ${source.files.size}, ${source.totalBytes shr 20} МБ")
                 if (source.state != GameFiles.State.OK) {
                     lastMissing = source.missing
-                    LauncherLog.write("${game.id}: не хватает: ${source.missing.joinToString(", ")}")
                     installing = false
-                    runOnUiThread {
-                        if (selectedGame == game) askForGame(files, source.state, picked = true)
-                    }
+                    runOnUiThread { if (selectedGame == game) askForGame(files, source.state, picked = true) }
                     return@Thread
                 }
                 runOnUiThread {
                     if (screen == SCREEN_LOADING) {
-                        status.text = if (ru()) "Копирование файлов игры\nЭто может занять несколько минут"
-                        else "Copying the game files\nThis may take a few minutes"
+                        status.text = if (ru()) "Копирование..." else "Copying..."
                     }
                 }
-                var lastName = ""
                 files.copy(source) { p ->
-                    if (p.name != lastName) {
-                        lastName = p.name
-                        LauncherLog.write("  ${p.name} (${p.doneBytes shr 20} / ${p.totalBytes shr 20} МБ)")
-                    }
                     runOnUiThread {
                         if (screen != SCREEN_LOADING) return@runOnUiThread
                         bar.progress = if (p.totalBytes > 0) p.doneBytes.toFloat() / p.totalBytes else 1f
@@ -985,27 +1658,22 @@ class LauncherActivity : Activity() {
                     }
                 }
                 installing = false
-                LauncherLog.write("${game.id}: копирование закончено")
                 runOnUiThread { if (selectedGame == game) checkGameFiles(game) }
             } catch (e: GameFiles.NoSpaceException) {
                 installing = false
-                LauncherLog.write("${game.id}: нет места: нужно ${e.needBytes shr 20} МБ, свободно ${e.freeBytes shr 20} МБ")
                 val need = (e.needBytes + (1L shl 30) - 1) shr 30
                 runOnUiThread {
                     if (selectedGame == game) {
                         askForGame(files, GameFiles.State.MISSING, picked = false)
-                        status.text = if (ru()) "Не хватает места: нужно около $need ГБ свободной памяти.\nОсвободите место и нажмите «Обзор» снова."
-                        else "Not enough storage: about $need GB of free space is needed.\nFree some space and press «Browse» again."
+                        status.text = if (ru()) "Нужно ~$need ГБ" else "~$need GB required"
                     }
                 }
             } catch (e: Exception) {
                 installing = false
-                LauncherLog.write("${game.id}: ошибка копирования: ${android.util.Log.getStackTraceString(e)}")
                 runOnUiThread {
                     if (selectedGame == game) {
                         askForGame(files, GameFiles.State.MISSING, picked = false)
-                        status.text = (if (ru()) "Не удалось скопировать файлы: " else "Could not copy the files: ") +
-                            (e.message ?: e.javaClass.simpleName)
+                        status.text = e.message ?: e.javaClass.simpleName
                     }
                 }
             }
@@ -1014,11 +1682,9 @@ class LauncherActivity : Activity() {
 
     private fun launchGame(game: Game) {
         LauncherLog.write("запуск игры ${game.id}")
-        // xrMPE убран из приложения (3.12): флаг, оставшийся от прежних сборок, стираем, чтобы режим не включился.
         File(game.root(this), "xrmpe_on").delete()
         DriverCrashGuard.beginSession(this, game)
         awaitingGameReturn = true
-        // Лаунчер остаётся в back stack: после выхода из игры игрок снова попадает на этот экран.
         showChooser()
         try {
             startActivity(Intent(this, game.activityClass))
@@ -1027,24 +1693,63 @@ class LauncherActivity : Activity() {
             DriverCrashGuard.clearSession(this)
             LauncherLog.write("не удалось запустить ${game.id}: $e")
             showChooser()
-            AlertDialog.Builder(this)
-                .setTitle(if (ru()) "Не удалось запустить игру" else "Could not start the game")
-                .setMessage(e.message ?: e.javaClass.simpleName)
-                .setPositiveButton(android.R.string.ok, null)
-                .show()
+            showPdaMessageDialog(
+                title = if (ru()) "ОШИБКА ЗАПУСКА" else "LAUNCH FAILED",
+                message = e.message ?: e.javaClass.simpleName,
+                accentColor = PdaPalette.RED,
+            )
         }
     }
 
-    // Пока идёт распаковка/копирование, «Назад» не закрывает окно; с экрана файлов или ошибки возвращает к выбору.
+    // Поддержка геймпада / клавиатуры в лаунчере
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (screen == SCREEN_CHOOSER && !installing) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    if (activeTab == TAB_GAME) {
+                        selectedGameIndex = (selectedGameIndex - 1 + Game.entries.size) % Game.entries.size
+                        syncCardSelection()
+                    } else {
+                        switchTab(TAB_GAME, animate = true)
+                    }
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (activeTab == TAB_GAME) {
+                        selectedGameIndex = (selectedGameIndex + 1) % Game.entries.size
+                        syncCardSelection()
+                    }
+                    return true
+                }
+                KeyEvent.KEYCODE_BUTTON_L1 -> {
+                    switchTab(TAB_GAME, animate = true)
+                    return true
+                }
+                KeyEvent.KEYCODE_BUTTON_R1 -> {
+                    switchTab(TAB_UPDATES, animate = true)
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                    if (activeTab == TAB_GAME) onGameChosen(Game.entries[selectedGameIndex])
+                    else onUpdateActionClick()
+                    return true
+                }
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     @Deprecated("Deprecated in Java")
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         if (installing) return
-        if (screen == SCREEN_CHOOSER) {
-            super.onBackPressed()
-        } else {
-            selectedGame = null
-            showChooser()
+        when {
+            screen != SCREEN_CHOOSER -> {
+                selectedGame = null
+                showChooser()
+            }
+            activeTab != TAB_GAME -> switchTab(TAB_GAME, animate = true)
+            else -> super.onBackPressed()
         }
     }
 
@@ -1053,8 +1758,20 @@ class LauncherActivity : Activity() {
         private const val SCREEN_CHOOSER = 1
         private const val SCREEN_LOADING = 2
         private const val SCREEN_FILES = 3
+        private const val TAB_GAME = 0
+        private const val TAB_UPDATES = 1
+        private const val TAB_ABOUT = 2
+
+        /** Участники закрытого теста -- тот же список, что в титрах игр (android/tools/gen_credits.py). */
+        private val TESTERS = listOf(
+            "Crusher Crafts", "Cyberfan228", "DistraickTheEnd", "elf_elder", "ezio", "Fatik", "LOSTEREST",
+            "Mamkinsunok99", "Man-Gosling", "Morphusss", "seven", "Unknownpaa", "Vadislav17", "VeLeS",
+            "Бисквит official", "Жека бдбд", "Максим Мефаев", "Нафаня", "Никита.А", "Элин",
+        )
         private const val REQUEST_TREE = 4107
         private const val REQUEST_DRIVER = 4108
+        private const val TURNIP_RELEASES_URL = "https://github.com/The412Banner/Banners-Turnip/releases"
+        private const val PANVK_RELEASES_URL = "https://github.com/zenithblue-oss/panvk-kbase-android/releases"
     }
 }
 
@@ -1088,7 +1805,6 @@ private class BitmapFont(context: Context) {
 
     private fun code(ch: Char): Int = String(charArrayOf(ch)).toByteArray(cp1251)[0].toInt() and 0xFF
 
-    /** Ширина кисти буквы с поправкой; 0 -- буквы в шрифте нет. */
     fun advance(ch: Char): Float {
         val g = glyphs[code(ch)] ?: return 0f
         return if (g[2] > g[0]) g[2] - g[0] + correction else 0f
@@ -1111,7 +1827,7 @@ private class BitmapFont(context: Context) {
     }
 }
 
-/** Текст шрифтом игры: по центру, с переносом по словам; не вошедшее в строку начало длинного слова срезается. */
+/** Текст шрифтом игры: по центру, с переносом по словам. */
 private class FontText(context: Context, private val font: BitmapFont, color: Int, private val scale: Float) :
     View(context) {
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
@@ -1143,7 +1859,7 @@ private class FontText(context: Context, private val font: BitmapFont, color: In
                     line = candidate
                 }
             }
-            while (line.length > 1 && font.width(line, scale) > width) line = line.substring(1) // путь файла: оставляем конец
+            while (line.length > 1 && font.width(line, scale) > width) line = line.substring(1)
             out.add(line)
         }
         return out
@@ -1173,7 +1889,7 @@ private class FontText(context: Context, private val font: BitmapFont, color: In
 private class LoadingBar(context: Context) : View(context) {
     private val track: Bitmap = context.assets.open("loading/bar_track.png").use { BitmapFactory.decodeStream(it) }
     private val fill: Bitmap = context.assets.open("loading/bar_fill.png").use { BitmapFactory.decodeStream(it) }
-    private val paint = Paint() // без сглаживания: чёрточки остаются чёткими
+    private val paint = Paint()
 
     var progress: Float = 0f
         set(value) {

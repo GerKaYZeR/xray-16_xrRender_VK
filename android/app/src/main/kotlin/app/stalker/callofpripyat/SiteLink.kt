@@ -190,6 +190,86 @@ object SiteLink {
 
     private class ReleaseAsset(val notes: String, val size: Long, val url: String)
 
+    data class ReleaseEntry(
+        val tag: String,
+        val name: String,
+        val date: String,
+        val body: String,
+        val url: String,
+        val isPrerelease: Boolean,
+        val assetSizeBytes: Long,
+        val assetUrl: String?,
+    )
+
+    enum class CheckStatus { UP_TO_DATE, UPDATE_AVAILABLE, NO_NETWORK, ERROR }
+
+    data class UpdateCheckResult(
+        val status: CheckStatus,
+        val releases: List<ReleaseEntry>,
+        val updateName: String = "",
+        val updateSizeMb: Long = 0L,
+        val updateNotes: String = "",
+        val branchCode: Long = 0L,
+        val branchName: String = "",
+    )
+
+    private const val KEY_CACHED_RELEASES = "cached_releases_json"
+
+    private fun parseReleasesJson(body: String): List<ReleaseEntry> {
+        val out = ArrayList<ReleaseEntry>()
+        val arr = org.json.JSONArray(body)
+        for (i in 0 until arr.length()) {
+            val r = arr.optJSONObject(i) ?: continue
+            if (r.optBoolean("draft")) continue
+            val tag = r.optString("tag_name").trim()
+            val title = r.optString("name").trim().ifEmpty { tag }
+            val published = r.optString("published_at").take(10)
+            val bodyText = r.optString("body").trim()
+            val htmlUrl = r.optString("html_url").ifEmpty { RELEASES_URL }
+            val prerelease = r.optBoolean("prerelease")
+            var assetSize = 0L
+            var assetUrl: String? = null
+            val assets = r.optJSONArray("assets")
+            if (assets != null) {
+                for (k in 0 until assets.length()) {
+                    val a = assets.optJSONObject(k) ?: continue
+                    val an = a.optString("name").lowercase(Locale.ROOT)
+                    if (!an.endsWith(".apk")) continue
+                    if (!an.contains("arm64") && !an.contains("aarch64")) continue
+                    val dl = a.optString("browser_download_url")
+                    if (dl.startsWith("https://github.com/")) {
+                        assetSize = a.optLong("size", 0L)
+                        assetUrl = dl
+                        break
+                    }
+                }
+            }
+            out.add(
+                ReleaseEntry(
+                    tag = tag,
+                    name = title,
+                    date = published,
+                    body = bodyText,
+                    url = htmlUrl,
+                    isPrerelease = prerelease,
+                    assetSizeBytes = assetSize,
+                    assetUrl = assetUrl,
+                )
+            )
+        }
+        return out
+    }
+
+    /** Кэшированный список релизов (показываем сразу, пока обновляется с GitHub). */
+    fun getCachedReleases(c: Context): List<ReleaseEntry> {
+        return try {
+            val raw = prefs(c).getString(KEY_CACHED_RELEASES, null) ?: return emptyList()
+            parseReleasesJson(raw)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     /** Версия из ветки: appVersionCode / appVersionName в android/app/build.gradle.kts. */
     private fun fetchBranchVersion(connectMs: Int, readMs: Int): BranchVersion? {
         val src = getAbsolute(RAW_GRADLE, connectMs, readMs, "text/plain") ?: return null
@@ -200,8 +280,7 @@ object SiteLink {
     }
 
     /** Нечерновой релиз ветки [BRANCH] с arm64 APK, в имени которого есть версия и код сборки. */
-    private fun fetchRelease(connectMs: Int, readMs: Int, code: Long, versionName: String): ReleaseAsset? {
-        val body = getAbsolute(API_RELEASES, connectMs, readMs, "application/vnd.github+json") ?: return null
+    private fun findMatchingAsset(body: String, code: Long, versionName: String): ReleaseAsset? {
         return try {
             val arr = org.json.JSONArray(body)
             for (i in 0 until arr.length()) {
@@ -225,6 +304,94 @@ object SiteLink {
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun fetchRelease(connectMs: Int, readMs: Int, code: Long, versionName: String): ReleaseAsset? {
+        val body = getAbsolute(API_RELEASES, connectMs, readMs, "application/vnd.github+json") ?: return null
+        return findMatchingAsset(body, code, versionName)
+    }
+
+    /**
+     * Ручная проверка обновлений и загрузка полного списка релизов (changelog) из вкладки «Обновления».
+     * Игнорирует кэш once-per-process и отложение «Позже». Вызывать из фонового потока.
+     */
+    fun checkUpdatesAndChangelog(c: Context, timeoutMs: Int = 8000): UpdateCheckResult {
+        val app = c.applicationContext
+        cleanupPart(app)
+        val cached = getCachedReleases(app)
+        if (!hasNetwork(app)) return UpdateCheckResult(CheckStatus.NO_NETWORK, cached)
+        val connMs = (timeoutMs / 2).coerceIn(2500, 7000)
+        val readMs = timeoutMs.coerceIn(4000, 12000)
+        val relBody = getAbsolute(API_RELEASES, connMs, readMs, "application/vnd.github+json")
+        val releases = if (relBody != null) {
+            try {
+                val parsed = parseReleasesJson(relBody)
+                prefs(app).edit().putString(KEY_CACHED_RELEASES, relBody).apply()
+                parsed
+            } catch (_: Exception) {
+                cached
+            }
+        } else {
+            cached
+        }
+        val ver = fetchBranchVersion(connMs, readMs)
+        if (relBody == null && ver == null) {
+            return UpdateCheckResult(CheckStatus.ERROR, releases)
+        }
+        val forced = try { File(app.getExternalFilesDir(null), "update_test").exists() } catch (_: Exception) { false }
+        val instCode = installedCode(app)
+        val instName = installedName(app).trim()
+        if (ver != null) {
+            val sameName = ver.name.equals(instName, ignoreCase = true)
+            val newer = forced || (ver.code > instCode && !sameName)
+            if (newer && relBody != null) {
+                val rel = findMatchingAsset(relBody, ver.code, ver.name)
+                if (rel != null) {
+                    latest = ver.code
+                    name = ver.name.replace('|', ' ')
+                    size = rel.size
+                    path = rel.url
+                    notes = rel.notes
+                    phase = "avail"
+                    synchronized(this) { checked = true }
+                    return UpdateCheckResult(
+                        status = CheckStatus.UPDATE_AVAILABLE,
+                        releases = releases,
+                        updateName = name,
+                        updateSizeMb = size shr 20,
+                        updateNotes = notes,
+                        branchCode = ver.code,
+                        branchName = ver.name,
+                    )
+                }
+            }
+            return UpdateCheckResult(
+                status = CheckStatus.UP_TO_DATE,
+                releases = releases,
+                branchCode = ver.code,
+                branchName = ver.name,
+            )
+        }
+        // Fallback: build.gradle.kts недоступен, но список релизов получен.
+        if (forced) {
+            val firstWithApk = releases.firstOrNull { it.assetUrl != null }
+            if (firstWithApk != null) {
+                latest = instCode + 1
+                name = firstWithApk.name.ifEmpty { firstWithApk.tag }
+                size = firstWithApk.assetSizeBytes
+                path = firstWithApk.assetUrl!!
+                notes = firstWithApk.body
+                phase = "avail"
+                return UpdateCheckResult(
+                    status = CheckStatus.UPDATE_AVAILABLE,
+                    releases = releases,
+                    updateName = name,
+                    updateSizeMb = size shr 20,
+                    updateNotes = notes,
+                )
+            }
+        }
+        return UpdateCheckResult(CheckStatus.UP_TO_DATE, releases)
     }
 
     // Узнать новую версию (только лаунчер) и окна один раз за запуск процесса. Блокирующая: из фонового потока.

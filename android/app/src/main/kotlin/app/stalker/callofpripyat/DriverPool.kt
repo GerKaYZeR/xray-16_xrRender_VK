@@ -25,7 +25,7 @@ import java.util.zip.ZipFile
  *                         если активный драйвер ещё ни разу не выбирали).
  * Пул один на все игры. Импорт из SAF проверяет содержимое, архитектуру `.so` (arm64 ELF),
  * защищён от zip-slip, дедуплицирует по SHA-256, пишет через `.part` + атомарное переименование
- * и не затирает чужой файл с тем же именем. Удалённый crash-guard'ом плохой архив попадает в
+ * и не затирает чужой файл с тем же именем. Отключённый crash-guard'ом плохой архив попадает в
  * чёрный список по SHA-256; ручной выбор того же архива снимает его из чёрного списка.
  */
 object DriverPool {
@@ -166,6 +166,23 @@ object DriverPool {
     /** Статус для лаунчера: имя активного архива или null (системный Vulkan). */
     fun activeName(context: Context): String? = resolveActive(context)?.name
 
+    /** Выбрать существующий архив из общего пула без повторного копирования. */
+    fun activatePoolFile(context: Context, file: File): ImportResult {
+        return try {
+            if (!file.isFile) return ImportResult(false, "io", "file missing")
+            val (err, detail) = validateZip(file)
+            if (err != null) return ImportResult(false, err, detail)
+            val sha = hashFile(file)
+            removeBlacklist(context, sha)
+            setActive(context, file, sha)
+            clearExtractionCache(context)
+            ImportResult(true, "existing", active = Active(file, sha))
+        } catch (t: Throwable) {
+            Log.w(TAG, "activatePoolFile failed", t)
+            ImportResult(false, "io", t.message ?: t.javaClass.simpleName)
+        }
+    }
+
     /** Почистить только распакованный кэш драйвера, не трогая выбор и чёрный список. */
     fun clearExtractionCache(context: Context) {
         File(context.filesDir, "vk_driver").deleteRecursively()
@@ -184,20 +201,8 @@ object DriverPool {
         File(context.filesDir, "vk_driver").deleteRecursively()
     }
 
-    /** Crash-guard: удалить именно плохой архив (если он в пуле), вернуть систему и внести SHA в чёрный список. */
-    fun discardBad(context: Context, active: Active): Boolean {
-        val sha = active.sha256.lowercase(Locale.ROOT)
-        var deleted = false
-        val pool = runCatching { poolDir().canonicalFile }.getOrNull()
-        val file = runCatching { active.file.canonicalFile }.getOrNull()
-        val allowed = HashSet<String>()
-        // Удаляем только из своего пула; архив из старой папки (fallback) не трогаем --
-        // его SHA-256 попадёт в чёрный список, и автозагрузчик больше его не подхватит.
-        pool?.let { allowed.add(it.absolutePath) }
-        val inAllowed = file != null && file.parentFile != null && file.parentFile!!.absolutePath in allowed
-        if (inAllowed && file!!.isFile && runCatching { hashFile(file) }.getOrNull() == sha) {
-            deleted = file.delete()
-        }
+    /** Отключить битый драйвер: чёрный список по SHA-256 и системный Vulkan. Архив остаётся на месте. */
+    fun disableBad(context: Context, sha: String) {
         prefs(context).edit()
             .putString(KEY_ACTIVE, ACTIVE_SYSTEM)
             .remove(KEY_ACTIVE_SHA)
@@ -205,9 +210,8 @@ object DriverPool {
             .remove(KEY_STAMP)
             .remove(KEY_SO_REL)
             .apply()
-        File(context.filesDir, "vk_driver").deleteRecursively()
+        clearExtractionCache(context)
         addBlacklist(context, sha)
-        return deleted
     }
 
     private fun cleanName(raw: String?): String {
