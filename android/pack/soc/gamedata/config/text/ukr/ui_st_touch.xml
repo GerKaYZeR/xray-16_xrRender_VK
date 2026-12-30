@@ -1127,4 +1127,19 @@
 	<string id="ui_mm_zone_master_start">
 		<text>стартовая точка</text>
 	</string>
+	<string id="ui_mm_upscale_sharp">
+		<text>Різкість</text>
+	</string>
+	<string id="ui_mm_scale_ultra">
+		<text>Ультраякість</text>
+	</string>
+	<string id="ui_mm_scale_quality">
+		<text>Якість</text>
+	</string>
+	<string id="ui_mm_scale_balanced">
+		<text>Баланс</text>
+	</string>
+	<string id="ui_mm_scale_perf">
+		<text>Продуктивність</text>
+	</string>
 </string_table>

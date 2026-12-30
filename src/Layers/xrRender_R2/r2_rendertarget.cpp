@@ -280,7 +280,7 @@ CRenderTarget::CRenderTarget()
         const float scale = float(android_render_scale()) / 100.f;
 #else
         static float latched = -1.f;
-        if (latched < 0.f)
+        if (latched < 0.f || HW.Caps.canRebuildTargets)
             latched = ps_r__render_scale;
         const float scale = _max(0.4f, _min(1.0f, latched));
 #endif

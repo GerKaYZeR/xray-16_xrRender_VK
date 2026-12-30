@@ -622,6 +622,19 @@
 				<d r="70" g="70" b="70"/>
 			</text_color>
 		</list_upscale>
+		<text_render_scale x="175" y="0" width="175" height="16">
+			<text r="170" g="170" b="170" font="letterica16" align="c" vert_align="c"/>
+		</text_render_scale>
+		<cap_upscale_sharp x="15" y="0" width="122" height="24">
+			<text r="170" g="170" b="170" font="letterica16" align="r" vert_align="c" complex_mode="1">ui_mm_upscale_sharp</text>
+		</cap_upscale_sharp>
+		<track_upscale_sharp x="175" y="0" width="175" height="16" step="1" is_integer="1">
+			<options_item entry="r__upscale_sharp" group="mm_opt_video"/>
+		</track_upscale_sharp>
+		<edit_upscale_sharp x="358" y="0" width="52" height="22">
+			<texture>ui_inGame2_edit_box_1</texture>
+			<text x="3" r="170" g="170" b="170" font="letterica16" vert_align="c"/>
+		</edit_upscale_sharp>
 		<cap_fps_cap x="15" y="0" width="135" height="24">
 			<text r="170" g="170" b="170" font="letterica16" align="r" vert_align="c" complex_mode="1">ui_mm_fps_cap</text>
 		</cap_fps_cap>

@@ -102,6 +102,51 @@ function opt_video_adv:InitR1P(handler)
 	row("parallax", xml.InitComboBox, "combo")
 end
 
+-- Как эту долю экрана называют в FSR; пусто -- растяжки нет.
+function scale_name(percent)
+	local id = percent >= 100 and "" or percent >= 72 and "ui_mm_scale_ultra" or percent >= 63 and "ui_mm_scale_quality"
+		or percent >= 55 and "ui_mm_scale_balanced" or "ui_mm_scale_perf"
+	return id ~= "" and game.translate_string(id) or ""
+end
+
+-- Разрешение рендеринга, способ растяжки и резкость (Vulkan). На телефоне свои строки: ui_mm_opt_mobile.
+-- Разметка в своём файле: ui_mm_opt.xml моды часто заменяют целиком.
+function opt_video_adv:InitUpscale(handler)
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_mm_opt_upscale.xml")
+	local function on_vulkan(id)
+		return pc_only(id) and string.find(get_console():get_string("renderer") or "", "renderer_vk", 1, true) ~= nil
+	end
+	local function row(templ)
+		local st = xml:InitStatic("video_upscale:" .. templ, nil)
+		table.insert(handler.m_preconditions, {func=on_vulkan, control=st})
+		return st
+	end
+
+	local st = row("templ_scale")
+	xml:InitStatic("video_upscale:cap_scale", st)
+	local track = xml:InitTrackBar("video_upscale:track_scale", st)
+	local text = xml:InitStatic("video_upscale:text_scale", st)
+	local shown
+	-- Каждый кадр: подпись следит за ползунком.
+	handler.sync_scale_text = function()
+		local percent = math.floor(track:GetFValue() * 100 + 0.5)
+		if percent ~= shown then
+			shown = percent
+			local name = scale_name(percent)
+			text:TextControl():SetText(percent .. "%" .. (name ~= "" and " - " .. name or ""))
+		end
+	end
+
+	st = row("templ_item")
+	xml:InitStatic("video_upscale:cap_upscale", st)
+	xml:InitComboBox("video_upscale:combo_upscale", st)
+
+	st = row("templ_item")
+	xml:InitStatic("video_upscale:cap_sharp", st)
+	xml:InitTrackBar("video_upscale:track_sharp", st)
+end
+
 function opt_video_adv:InitControls(x, y, xml, handler)
 	local ctl
     local _st
@@ -112,6 +157,8 @@ function opt_video_adv:InitControls(x, y, xml, handler)
 
 	self.scroll_v = xml:InitScrollView("video_adv:scroll_v", self)
     handler.scroll_v = self.scroll_v
+
+	self:InitUpscale(handler)
 
 	_st = xml:InitStatic("video_adv:templ_item", nil)
 	xml:InitStatic("video_adv:cap_vis_dist", _st)

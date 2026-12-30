@@ -60,6 +60,7 @@
 
 uniform sampler2D 	s_base0;
 uniform highp vec4 	upscale_src;	// xy -- размер текселя источника, zw -- правый верхний край занятой кадром части
+uniform float 		upscale_sharp;	// резкость (r__upscale_sharp): у RCAS множитель 0-1, у SGSR 1 сила края от 1
 
 // Соседи -- только из занятой части цели: за ней лежит старое содержимое.
 highp vec2 ups_clamp(highp vec2 uv)
@@ -127,7 +128,7 @@ vec3 ups_sgsr(highp vec2 uv)
 
 	float hi = max(max(left.y, left.z), max(right.x, right.w));
 	float lo = min(min(left.y, left.z), min(right.x, right.w));
-	float y = clamp(2.0 * a.y / a.x, lo, hi);
+	float y = clamp(upscale_sharp * a.y / a.x, lo, hi);
 	float delta = clamp(y - center, -23.0 / 255.0, 23.0 / 255.0);
 	return clamp(color + vec3(delta), 0.0, 1.0);
 }
@@ -223,7 +224,6 @@ vec3 ups_easu(highp vec2 uv)
 
 // ---------------------------------------------------------------- FSR 1: RCAS (источник -- уже в размер экрана)
 #define UPS_RCAS_LIMIT	0.1875
-#define UPS_RCAS_SHARP	0.87		// 2^-0.2: резкость по умолчанию у AMD
 
 vec3 ups_rcas(highp vec2 uv)
 {
@@ -240,7 +240,7 @@ vec3 ups_rcas(highp vec2 uv)
 	vec3 hitMin = min(lo, e) / max(4.0 * hi, vec3(1e-4));
 	vec3 hitMax = (1.0 - max(hi, e)) / min(4.0 * lo - 4.0, vec3(-1e-4));
 	vec3 lobes = max(-hitMin, hitMax);
-	float lobe = max(-UPS_RCAS_LIMIT, min(max(lobes.r, max(lobes.g, lobes.b)), 0.0)) * UPS_RCAS_SHARP;
+	float lobe = max(-UPS_RCAS_LIMIT, min(max(lobes.r, max(lobes.g, lobes.b)), 0.0)) * upscale_sharp;
 	return clamp((lobe * (b + d + f + h) + e) / (4.0 * lobe + 1.0), 0.0, 1.0);
 }
 

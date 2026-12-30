@@ -192,4 +192,34 @@
 	<string id="ui_mm_r1p_parallax">
 		<text>Об'ємний рельєф</text>
 	</string>
+	<string id="ui_mm_render_scale">
+		<text>Роздільність рендерингу</text>
+	</string>
+	<string id="ui_mm_upscale">
+		<text>Масштабування</text>
+	</string>
+	<string id="ui_upscale_linear">
+		<text>Звичайне</text>
+	</string>
+	<string id="ui_upscale_sgsr">
+		<text>Snapdragon GSR 1</text>
+	</string>
+	<string id="ui_upscale_fsr">
+		<text>AMD FSR 1</text>
+	</string>
+	<string id="ui_mm_upscale_sharp">
+		<text>Різкість</text>
+	</string>
+	<string id="ui_mm_scale_ultra">
+		<text>Ультраякість</text>
+	</string>
+	<string id="ui_mm_scale_quality">
+		<text>Якість</text>
+	</string>
+	<string id="ui_mm_scale_balanced">
+		<text>Баланс</text>
+	</string>
+	<string id="ui_mm_scale_perf">
+		<text>Продуктивність</text>
+	</string>
 </string_table>

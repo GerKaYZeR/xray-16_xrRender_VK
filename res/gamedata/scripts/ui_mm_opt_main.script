@@ -369,6 +369,10 @@ end
 function options_dialog:Update()
 	CUIScriptWnd.Update(self)
 
+	if self.sync_scale_text ~= nil then
+		self.sync_scale_text()
+	end
+
 	local mm = main_menu.get_main_menu()
 	local sss = mm:GetPatchProgress()
 

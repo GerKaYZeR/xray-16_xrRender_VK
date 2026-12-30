@@ -413,9 +413,10 @@ void CRenderTarget::upscale_quad(ref_shader& shader, u32 color, float u0, float 
     pv[3].set(w, h, color, color, u1, v1, u1, v1, 0, 0);
     RImplementation.Vertex.Unlock(4, g_postprocess[0].stride());
 
-    static shared_str s_src = "upscale_src", s_brightness = "c_brightness";
+    static shared_str s_src = "upscale_src", s_sharp = "upscale_sharp", s_brightness = "c_brightness";
     RCache.set_Shader(shader);
     RCache.set_c(s_src, src);
+    RCache.set_c(s_sharp, upscale_sharpness(&shader == &s_upscale_rcas));
     RCache.set_c(s_brightness, brightness);
     RCache.set_Geometry(g_postprocess[0]);
     RCache.Render(D3DPT_TRIANGLELIST, offset, 0, 4, 0, 2);

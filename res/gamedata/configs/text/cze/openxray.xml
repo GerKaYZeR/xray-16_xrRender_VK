@@ -186,4 +186,34 @@
 	<string id="ui_mm_r1p_parallax">
 		<text>Hloubka reliéfu</text>
 	</string>
+	<string id="ui_mm_render_scale">
+		<text>Rozlišení vykreslování</text>
+	</string>
+	<string id="ui_mm_upscale">
+		<text>Škálování</text>
+	</string>
+	<string id="ui_upscale_linear">
+		<text>Bìžné</text>
+	</string>
+	<string id="ui_upscale_sgsr">
+		<text>Snapdragon GSR 1</text>
+	</string>
+	<string id="ui_upscale_fsr">
+		<text>AMD FSR 1</text>
+	</string>
+	<string id="ui_mm_upscale_sharp">
+		<text>Ostrost</text>
+	</string>
+	<string id="ui_mm_scale_ultra">
+		<text>Ultra kvalita</text>
+	</string>
+	<string id="ui_mm_scale_quality">
+		<text>Kvalita</text>
+	</string>
+	<string id="ui_mm_scale_balanced">
+		<text>Vyvážené</text>
+	</string>
+	<string id="ui_mm_scale_perf">
+		<text>Výkon</text>
+	</string>
 </string_table>

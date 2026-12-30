@@ -212,6 +212,7 @@ void CHW::CreateDevice(SDL_Window* window)
 
     Caps.fTarget = D3DFMT_A8R8G8B8;
     Caps.fDepth = D3DFMT_D24S8;
+    Caps.canRebuildTargets = true;
 
     // --- Экземпляр и поверхность ---
     unsigned extensionCount = 0;

@@ -73,6 +73,7 @@ public:
 
     bool hasFixedPipeline{};     // device has support for fixed pipeline
     bool useCombinedSamplers{};  // texture and sampler settings represented as single object
+    bool canRebuildTargets{};    // render targets may change size while the game runs (vid_restart)
 
 public:
     void Update(void);

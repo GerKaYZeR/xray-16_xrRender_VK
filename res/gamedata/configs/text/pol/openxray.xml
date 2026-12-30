@@ -141,4 +141,34 @@
 	<string id="ui_mm_r1p_parallax">
 		<text>G³êbia reliefu</text>
 	</string>
+	<string id="ui_mm_render_scale">
+		<text>Rozdzielczoœæ renderowania</text>
+	</string>
+	<string id="ui_mm_upscale">
+		<text>Skalowanie</text>
+	</string>
+	<string id="ui_upscale_linear">
+		<text>Zwyk³e</text>
+	</string>
+	<string id="ui_upscale_sgsr">
+		<text>Snapdragon GSR 1</text>
+	</string>
+	<string id="ui_upscale_fsr">
+		<text>AMD FSR 1</text>
+	</string>
+	<string id="ui_mm_upscale_sharp">
+		<text>Ostroœæ</text>
+	</string>
+	<string id="ui_mm_scale_ultra">
+		<text>Ultra jakoœæ</text>
+	</string>
+	<string id="ui_mm_scale_quality">
+		<text>Jakoœæ</text>
+	</string>
+	<string id="ui_mm_scale_balanced">
+		<text>Zrównowa¿ony</text>
+	</string>
+	<string id="ui_mm_scale_perf">
+		<text>Wydajnoœæ</text>
+	</string>
 </string_table>

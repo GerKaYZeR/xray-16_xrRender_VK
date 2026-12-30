@@ -1190,4 +1190,19 @@
 	<string id="ui_touch_editor_low_latch">
 		<text>Удержание нажатия</text>
 	</string>
+	<string id="ui_mm_upscale_sharp">
+		<text>Резкость</text>
+	</string>
+	<string id="ui_mm_scale_ultra">
+		<text>Ультра-качество</text>
+	</string>
+	<string id="ui_mm_scale_quality">
+		<text>Качество</text>
+	</string>
+	<string id="ui_mm_scale_balanced">
+		<text>Баланс</text>
+	</string>
+	<string id="ui_mm_scale_perf">
+		<text>Производительность</text>
+	</string>
 </string_table>

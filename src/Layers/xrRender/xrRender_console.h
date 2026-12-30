@@ -151,6 +151,12 @@ extern ECORE_API int ps_r1p_torch_shadow;
 extern ECORE_API u32 ps_r1p_lamp_shadows;
 extern ECORE_API u32 ps_r1p_parallax;
 extern ECORE_API u32 ps_r_upscale; // растяжка кадра меньше экрана: 0 -- обычная, 1 -- SGSR 1, 2 -- FSR 1
+extern ECORE_API int ps_r_upscale_sharp; // резкость растяжки, 0-100
+// Для шейдеров (upscale_sharp): RCAS -- множитель 0-1, SGSR 1 -- сила края от 1. На 87 -- значения авторов: 2^-0.2 и 2.
+inline float upscale_sharpness(bool rcas)
+{
+    return float(ps_r_upscale_sharp) / (rcas ? 100.f : 87.f) + (rcas ? 0.f : 1.f);
+}
 extern ECORE_API int ps_r1p_wet;
 extern ECORE_API int ps_r2_front_to_back;
 extern ECORE_API int ps_r1_vbsplit;

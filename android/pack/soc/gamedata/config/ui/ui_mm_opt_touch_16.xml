@@ -573,6 +573,19 @@
 			<list_font_s r="240" g="217" b="182"/>
 			<list_font r="216" g="186" b="140" font="letterica16"/>
 		</list_upscale>
+		<text_render_scale x="175" y="0" width="175" height="16">
+			<text r="216" g="186" b="140" font="letterica16" align="c" vert_align="c"/>
+		</text_render_scale>
+		<cap_upscale_sharp x="20" y="0" width="170" height="24">
+			<text r="216" g="186" b="140" font="letterica16" align="l" vert_align="c">ui_mm_upscale_sharp</text>
+		</cap_upscale_sharp>
+		<track_upscale_sharp x="194" y="0" width="200" height="16" step="1" is_integer="1">
+			<options_item entry="r__upscale_sharp" group="mm_opt_video"/>
+		</track_upscale_sharp>
+		<edit_upscale_sharp x="400" y="0" width="56" height="23">
+			<texture>ui_linetext_e</texture>
+			<text x="3" font="letterica16" r="240" g="217" b="182"/>
+		</edit_upscale_sharp>
 		<cap_fps_cap x="20" y="0" width="170" height="24">
 			<text r="216" g="186" b="140" font="letterica16" align="l" vert_align="c">ui_mm_fps_cap</text>
 		</cap_fps_cap>

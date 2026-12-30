@@ -1130,4 +1130,19 @@
 	<string id="ui_mm_zone_master_start">
 		<text>start point</text>
 	</string>
+	<string id="ui_mm_upscale_sharp">
+		<text>Nitidez</text>
+	</string>
+	<string id="ui_mm_scale_ultra">
+		<text>Ultra calidad</text>
+	</string>
+	<string id="ui_mm_scale_quality">
+		<text>Calidad</text>
+	</string>
+	<string id="ui_mm_scale_balanced">
+		<text>Equilibrado</text>
+	</string>
+	<string id="ui_mm_scale_perf">
+		<text>Rendimiento</text>
+	</string>
 </string_table>

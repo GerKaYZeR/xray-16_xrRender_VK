@@ -348,6 +348,13 @@ function add_fov(wnd, xml, handler)
 	gameplay_numboxes = { box }
 end
 
+-- Как эту долю экрана называют в FSR; пусто -- растяжки нет.
+function scale_name(percent)
+	local id = percent >= 100 and "" or percent >= 72 and "ui_mm_scale_ultra" or percent >= 63 and "ui_mm_scale_quality"
+		or percent >= 55 and "ui_mm_scale_balanced" or "ui_mm_scale_perf"
+	return id ~= "" and game.translate_string(id) or ""
+end
+
 -- Игрок ушёл давать доступ: когда вернётся с разрешением, моды включаются
 -- сами (проверка раз в полсекунды, пока ждём).
 -- Опции > Видео, под всеми ползунками (решение пользователя 21.10):
@@ -385,15 +392,35 @@ function add_video_rows(self, xml, handler)
 	local box = ui_touch_numbox.add(self, txml, "video_mobile:edit_render_scale", track, "vid_render_scale", 1, 100, 0)
 	at(box.edit, tx + tw - 56, y1 + 1)
 	ui_touch_numbox.hook(handler, box, "edit_render_scale")
-	self.mobile_numboxes = { box }
+	-- Под ползунком -- как эту долю экрана называют в FSR.
+	local quality = at(txml:InitStatic("video_mobile:text_render_scale", self), tx, y1 + 18, tw - 62)
+	quality:TextControl():SetTextColor(cap_color)
+	local shown
+	local function sync_quality()
+		local percent = track:GetIValue()
+		if percent ~= shown then
+			shown = percent
+			quality:TextControl():SetText(scale_name(percent))
+		end
+	end
+	self.mobile_numboxes = { box, { sync = sync_quality } }
 	video_tab = self
 
 	-- Чем растягивать мир, если рендеринг мельче экрана: обычно, SGSR 1 или FSR 1 (r__upscale); действует сразу.
-	local yu = y1 + 30
+	local yu = y1 + 36
 	at(txml:InitStatic("video_mobile:cap_upscale", self), cx, yu):TextControl():SetTextColor(cap_color)
 	at(txml:InitComboBox("video_mobile:list_upscale", self), tx, yu + 2)
 
-	local y2 = yu + 30
+	-- Резкость растяжки (r__upscale_sharp), общая для SGSR 1 и FSR 1.
+	local ys = yu + 26
+	at(txml:InitStatic("video_mobile:cap_upscale_sharp", self), cx, ys):TextControl():SetTextColor(cap_color)
+	local sharp = at(txml:InitTrackBar("video_mobile:track_upscale_sharp", self), tx, ys + 4, tw - 62)
+	local sharp_box = ui_touch_numbox.add(self, txml, "video_mobile:edit_upscale_sharp", sharp, "r__upscale_sharp", 0, 100, 0)
+	at(sharp_box.edit, tx + tw - 56, ys + 1)
+	ui_touch_numbox.hook(handler, sharp_box, "edit_upscale_sharp")
+	table.insert(self.mobile_numboxes, sharp_box)
+
+	local y2 = ys + 26
 	at(txml:InitStatic("video_mobile:cap_fps_cap", self), cx, y2):TextControl():SetTextColor(cap_color)
 	local check = at(txml:InitCheck("video_mobile:check_fps_cap", self), tx, y2 + 1)
 	local edit = at(txml:InitEditBox("video_mobile:edit_fps_cap", self), tx + check:GetWidth() + 10, y2 + 1)
@@ -426,7 +453,7 @@ function add_video_rows(self, xml, handler)
 
 	-- Поля своего разрешения -- отдельной строкой в самом низу, под остальными: раньше они вставлялись под списком разрешений и
 	-- сдвигали вниз все ползунки (гамма, контраст, разрешение рендеринга и др.), стоило выбрать или снять пункт (14.11).
-	add_custom_resolution(self, xml, txml, handler, at, cap_color, cx, tx, tw, y2 + 30)
+	add_custom_resolution(self, xml, txml, handler, at, cap_color, cx, tx, tw, y2 + 26)
 end
 
 -- «Своё разрешение» (9.11): последний пункт списка разрешений (ключ ui_mm_vid_custom) открывает под списком два поля --
