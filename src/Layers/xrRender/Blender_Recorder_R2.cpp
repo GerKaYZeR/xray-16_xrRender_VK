@@ -16,10 +16,6 @@ void CBlender_Compile::r_Pass(LPCSTR _vs, LPCSTR _ps, bool bFog, BOOL bZtest, BO
 #if defined(USE_VK) && RENDER == R_R1
     r1_aref = u32(-1);
     r1_fog = false;
-    r1_zfill_ok = !bABlend && !aTest && bZtest && bZwrite && _vs &&
-        (0 == strcmp(_vs, "lmap") || 0 == strcmp(_vs, "vert"));
-    if (r1_zfill_ok)
-        xr_strcpy(r1_vs_name, _vs);
 #endif
     ctable.clear();
     passTextures.clear();
@@ -254,6 +250,8 @@ void CBlender_Compile::r1_bind_ffp()
         r_Sampler_cmp("s_lsmap", r1p_RT_lsmap); // фонарь и лампы: только в проходах света
         r_Sampler_clf("s_wsky0", r2_T_sky0); // небо в лужах
         r_Sampler_clf("s_wsky1", r2_T_sky1);
+        r_Sampler_clf("s_wrefl", r1p_RT_refl); // мир и прошлый кадр в лужах и воде
+        r_Sampler_clf("s_wssr", r1p_RT_ssr);
     }
 }
 
@@ -271,24 +269,6 @@ void CBlender_Compile::r1p_smap_pass(pcstr vs, const shared_str& base, int aref)
 }
 #endif
 
-#if defined(USE_VK) && RENDER == R_R1 && defined(XR_PLATFORM_ANDROID)
-// Проход глубины: тот же вершинный шейдер (положение считается так же, глубина совпадает бит в бит),
-// пустой пиксельный, цвет не пишется, текстур нет. RS ещё хранит состояние основного прохода.
-void CBlender_Compile::r1_make_zfill(ref_pass& main_pass)
-{
-    if (main_pass->zfill)
-        return;
-    r_ColorWriteEnable(false, false, false, false);
-    ctable.clear();
-    passTextures.clear();
-    PassSET_Shaders(r1_vs_name, "null"); // программа (vs + пустой ps) и константы вершинного шейдера
-    SetMapping();
-    dest.constants = RImplementation.Resources->_CreateConstantTable(ctable);
-    dest.state = RImplementation.Resources->_CreateState(RS.GetContainer());
-    dest.T = RImplementation.Resources->_CreateTextureList(passTextures);
-    main_pass->zfill = RImplementation.Resources->_CreatePass(dest);
-}
-#endif
 
 void CBlender_Compile::r_End()
 {
@@ -302,10 +282,6 @@ void CBlender_Compile::r_End()
     dest.C = nullptr;
     dest.M = nullptr;
     ref_pass main_pass = RImplementation.Resources->_CreatePass(dest);
-#if defined(USE_VK) && RENDER == R_R1 && defined(XR_PLATFORM_ANDROID)
-    if (r1_zfill_ok)
-        r1_make_zfill(main_pass);
-#endif
     SH->passes.push_back(main_pass);
 }
 } // namespace xray::render::RENDER_NAMESPACE

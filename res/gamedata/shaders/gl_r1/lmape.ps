@@ -1,5 +1,6 @@
 #define R1P_PARALLAX
 #include "common.h"
+#include "mip_dither.h"
 
 struct 	v2p
 {
@@ -29,7 +30,7 @@ half4 	_main	( v2p I )
 #ifdef R1P
 	half4	t_base 	= r1p_tex(s_base, I.tc0, float2(1.0));
 #else
-	half4	t_base 	= tex2D		(s_base,I.tc0);
+	half4	t_base 	= tex2Dm(s_base, I.tc0.xy);
 #endif
 	half4	t_lmap 	= tex2D		(s_lmap,I.tc1);
 	half4	t_env 	= texCUBE	(s_env,	I.tc3);
@@ -47,8 +48,8 @@ half4 	_main	( v2p I )
 	half2	wet	= r1p_wetness_at(p_hemi(I.tc2).r, I.norm_w.xyz, I.pos_w.xyz);
 	N	= r1p_wet_normal(N, I.norm_w.xyz, wet, I.pos_w.xyz);
 	relief	= mix(relief, 1.0, wet.y);
-	half	sh	= r1p_sun_shadow(I.pos_w.xyz, I.norm_w.xyz);	// тень солнца
-	half	sun_mask = t_lmap.a * sh;
+	half	sh	= r1p_sun_mask(I.pos_w.xyz, I.norm_w.xyz, t_lmap.a);	// тень солнца; вдали -- из карты света
+	half	sun_mask = sh;
 	l_sun		= L_sun_color * max(dot(N, -L_sun_dir_w), 0.0) * sun_mask;
 #endif
 	half3	light	= L_ambient.rgb + l_base + l_sun + l_hemi	;
@@ -56,16 +57,17 @@ half4 	_main	( v2p I )
 	light		= L_ambient.rgb * relief + l_base * mix(1.0, relief, 0.7) + l_hemi * relief + l_sun;
 	half3	view_dir  = normalize(eye_position - I.pos_w.xyz);
 	half3	light_dir = normalize(-L_sun_dir_w);
-	half	spec	  = calc_specular(N, view_dir, light_dir, mix(32.0, 96.0, wet.x), mix(0.6, 1.4, wet.x));
+	half	spec	  = calc_specular(N, view_dir, light_dir, r1p_spec_power(wet.x), r1p_spec_int(wet.x));
 	light		  += L_sun_color * (spec * sun_mask);
 #endif
 
 	// final-color
 	half3 	base 	= lerp		(t_env.rgb,t_base.rgb,t_base.a);
-	half3	final 	= light*base*2.0;
+	half3	final 	= (light*2.0)*base;
 	
 #ifdef R1P
-	final	= final * r1p_wet_dark(wet) + r1p_wet_reflect(N, view_dir, wet);
+	final	= final * r1p_wet_dark(wet) + r1p_wet_reflect(N, view_dir, wet, I.pos_w.xyz)
+		+ L_sun_color * (spec * sun_mask * 0.4 * wet.x);	// блик плёнки не красится материалом
 #endif
 	// out
 	return  half4	(final.r,final.g,final.b,t_base.a);

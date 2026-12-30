@@ -598,6 +598,155 @@ static void vk_astc_repack_start()
 }
 #endif
 
+// ---- PLAN 16.2 (22.12): два кубмапа окружения погоды смешиваются заранее в один ----
+// combine_1 читал в каждом пикселе четыре выборки: оба кубмапа для рассеянного света и оба для блеска, и смешивал их с
+// одним весом на весь кадр. Фильтрация линейна, поэтому смешать сами кубмапы и читать один -- то же самое. Кубмапы
+// маленькие (64x64), смешивание на процессоре -- доли миллисекунды и только когда вес сдвинулся на 1/512; 10 бит на
+// канал, чтобы не добавить ступенек.
+namespace
+{
+struct env_cube
+{
+    shared_str name;
+    u32 size = 0; // 0 -- разобрать не удалось (или ASTC): работает прежний путь с двумя кубмапами
+    xr_vector<u8> rgba; // 6 граней подряд
+    u32 used = 0;
+};
+xr_vector<env_cube> g_env_cubes;
+GLuint g_env_blend_id = 0;
+shared_str g_env_blend_a, g_env_blend_b;
+float g_env_blend_w = -1.f;
+
+bool env_cube_decode(env_cube& C)
+{
+    string_path fname, fn;
+    xr_strcpy(fname, C.name.c_str());
+    fix_texture_name(fname);
+    bool exist = false;
+    for (cpcstr folder : { "$level$", "$game_saves$", "$game_textures$" })
+        if ((exist = FS.exist(fn, folder, fname, ".dds")))
+            break;
+    if (!exist)
+        return false;
+    IReader* S = FS.r_open(fn);
+    if (!S)
+        return false;
+    const gli::texture texture = vk_load_dds_safe((char*)S->pointer(), S->length());
+    FS.r_close(S);
+    if (texture.empty() || texture.target() != gli::TARGET_CUBE || texture.faces() != 6)
+        return false;
+    const u32 w = u32(texture.extent(0).x), h = u32(texture.extent(0).y);
+    vk_texture_format format;
+    if (w != h || !w || w > 256 || !vk_format_from_gli(int(texture.format()), format, true))
+        return false;
+    const bool bc = format.bcDecode == 1 || format.bcDecode == 2 || format.bcDecode == 3 || format.bcDecode == 6;
+    if (format.unpack16 || format.expandRGB || (bc && format.format != VK_FORMAT_R8G8B8A8_UNORM) ||
+        !(bc || format.format == VK_FORMAT_R8G8B8A8_UNORM || format.format == VK_FORMAT_B8G8R8A8_UNORM))
+        return false;
+    const size_t face = size_t(w) * h * 4;
+    C.rgba.resize(face * 6);
+    for (u32 f = 0; f < 6; ++f)
+    {
+        const void* src = texture.data(0, f, 0);
+        const size_t size = texture.size(0);
+        u8* dst = C.rgba.data() + face * f;
+        if (bc)
+            vk_bc_decode_level(format.bcDecode, w, h, src, size, dst);
+        else
+        {
+            if (size < face)
+                return false;
+            std::memcpy(dst, src, face);
+            if (format.format == VK_FORMAT_B8G8R8A8_UNORM)
+                for (size_t i = 0; i < face; i += 4)
+                    std::swap(dst[i], dst[i + 2]);
+        }
+    }
+    C.size = w;
+    return true;
+}
+
+// Номер в списке, не указатель: список может переехать.
+size_t env_cube_get(const shared_str& name)
+{
+    static u32 stamp = 0;
+    ++stamp;
+    for (size_t i = 0; i < g_env_cubes.size(); ++i)
+        if (g_env_cubes[i].name == name)
+        {
+            g_env_cubes[i].used = stamp;
+            return i;
+        }
+    size_t at = g_env_cubes.size();
+    if (at < 8)
+        g_env_cubes.emplace_back();
+    else
+        at = size_t(std::min_element(g_env_cubes.begin(), g_env_cubes.end(),
+            [](const env_cube& l, const env_cube& r) { return l.used < r.used; }) - g_env_cubes.begin());
+    env_cube& C = g_env_cubes[at];
+    C = {};
+    C.name = name;
+    C.used = stamp;
+    if (!env_cube_decode(C))
+    {
+        C.size = 0;
+        C.rgba.clear();
+    }
+    Msg("* Окружение: кубмап %s -- %s (%u)", name.c_str(), C.size ? "смешивается заранее" : "прежний путь", C.size);
+    return at;
+}
+} // namespace
+
+GLuint vk_env_blend(const shared_str& a, const shared_str& b, float w)
+{
+    const size_t ia = env_cube_get(a), ib = env_cube_get(b);
+    if (ia == ib)
+        return 0;
+    const env_cube &A = g_env_cubes[ia], &B = g_env_cubes[ib];
+    if (!A.size || A.size != B.size)
+        return 0;
+    if (g_env_blend_id && g_env_blend_a == a && g_env_blend_b == b && _abs(g_env_blend_w - w) < 1.f / 512.f)
+        return g_env_blend_id;
+    const size_t pixels = size_t(A.size) * A.size;
+    xr_vector<u32> out(pixels);
+    const GLuint id = vk_texture_create(GL_TEXTURE_CUBE_MAP, A.size, A.size, 1, 1, VK_FORMAT_A2B10G10R10_UNORM_PACK32);
+    if (!id)
+        return 0;
+    const float k = 1023.f / 255.f, ka = (1.f - w) * k, kb = w * k;
+    for (u32 f = 0; f < 6; ++f)
+    {
+        const u8* pa = A.rgba.data() + pixels * 4 * f;
+        const u8* pb = B.rgba.data() + pixels * 4 * f;
+        for (size_t i = 0; i < pixels; ++i, pa += 4, pb += 4)
+        {
+            const u32 r = u32(float(pa[0]) * ka + float(pb[0]) * kb + 0.5f);
+            const u32 g = u32(float(pa[1]) * ka + float(pb[1]) * kb + 0.5f);
+            const u32 l = u32(float(pa[2]) * ka + float(pb[2]) * kb + 0.5f);
+            out[i] = std::min(r, 1023u) | (std::min(g, 1023u) << 10) | (std::min(l, 1023u) << 20) | 0xC0000000u;
+        }
+        vk_texture_write(id, f, 0, out.data(), pixels * 4);
+    }
+    vk_texture_set_name(id, "$env_blend");
+    vk_texture_seal(id);
+    if (g_env_blend_id)
+        vk_texture_destroy(g_env_blend_id); // кадры в работе дочитают: удаление отложенное
+    g_env_blend_id = id;
+    g_env_blend_a = a;
+    g_env_blend_b = b;
+    g_env_blend_w = w;
+    return id;
+}
+
+void vk_env_blend_reset()
+{
+    if (g_env_blend_id)
+        vk_texture_destroy(g_env_blend_id);
+    g_env_blend_id = 0;
+    g_env_blend_w = -1.f;
+    g_env_blend_a = g_env_blend_b = nullptr;
+    g_env_cubes.clear();
+}
+
 GLuint CRender::texture_load(LPCSTR fRName, u32& ret_msize, GLenum& ret_desc)
 {
     ret_msize = 0;

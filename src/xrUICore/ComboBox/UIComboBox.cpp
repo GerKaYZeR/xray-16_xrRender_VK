@@ -101,10 +101,6 @@ void CUIComboBox::InitComboBox(Fvector2 pos, float width)
 }
 
 #if defined(XR_PLATFORM_ANDROID)
-// «Своё разрешение» (vid_mode, пункт 1000): окно настроек показывает под списком поля ширины и высоты, пока выбран он.
-extern ENGINE_API int g_vid_custom_ui;
-extern ENGINE_API int g_vid_custom_dirty;
-static constexpr int VID_CUSTOM_ID = 1000;
 // У списка, созданного скриптом, привязки к настройке нет (m_entry пуст): сравнивать строку с nullptr нельзя.
 static bool is_vid_mode(const shared_str& entry) { return entry.size() && 0 == xr_strcmp(entry.c_str(), "vid_mode"); }
 #endif
@@ -125,10 +121,6 @@ void CUIComboBox::OnListItemSelect()
     const int bk_itoken_id = m_itoken_id;
 
     m_itoken_id = (int)(__int64)itm->GetData();
-#if defined(XR_PLATFORM_ANDROID)
-    if (is_vid_mode(m_entry))
-        g_vid_custom_ui = m_itoken_id == VID_CUSTOM_ID ? 1 : 0;
-#endif
     ShowList(false);
 
     if (bk_itoken_id != m_itoken_id)
@@ -180,12 +172,6 @@ void CUIComboBox::SetCurrentOptValue()
     {
         if (m_disabled.end() == std::find(m_disabled.begin(), m_disabled.end(), tok->id))
         {
-#if defined(XR_PLATFORM_ANDROID)
-            // Имя пункта «Своё разрешение» -- ключ строки: показываем перевод.
-            if (tok->id == VID_CUSTOM_ID && is_vid_mode(m_entry))
-                AddItem_(StringTable().translate(tok->name).c_str(), tok->id);
-            else
-#endif
             AddItem_(tok->name, tok->id);
         }
         tok++;
@@ -219,23 +205,6 @@ void CUIComboBox::SetCurrentOptValue()
     }
 #endif
 
-#if defined(XR_PLATFORM_ANDROID)
-    // Текущего размера нет среди обычных пунктов -- значит, это своё разрешение: выбираем его пункт, поля покажут размер.
-    if (!m_list_box.GetSelectedItem() && is_vid_mode(m_entry))
-    {
-        for (u32 i = 0; i < m_list_box.GetSize(); ++i)
-        {
-            CUIListBoxItem* item = m_list_box.GetItemByIDX(int(i));
-            if (item && (int)(__int64)item->GetData() == VID_CUSTOM_ID)
-            {
-                m_list_box.SetSelectedIDX(i);
-                m_text.SetText(m_list_box.GetText(i));
-                break;
-            }
-        }
-    }
-#endif
-
     if (CUIListBoxItem* itm = m_list_box.GetSelectedItem())
         m_itoken_id = (int)(__int64)itm->GetData();
 #if defined(XR_PLATFORM_ANDROID)
@@ -250,13 +219,6 @@ void CUIComboBox::SetCurrentOptValue()
 void CUIComboBox::SaveBackUpOptValue()
 {
     m_opt_backup_value = m_itoken_id;
-#if defined(XR_PLATFORM_ANDROID)
-    if (is_vid_mode(m_entry))
-    {
-        g_vid_custom_ui = m_itoken_id == VID_CUSTOM_ID ? 1 : 0;
-        g_vid_custom_dirty = 0;
-    }
-#endif
 }
 
 void CUIComboBox::UndoOptValue()
@@ -280,11 +242,6 @@ void CUIComboBox::SaveOptValue()
 
 bool CUIComboBox::IsChangedOptValue() const
 {
-#if defined(XR_PLATFORM_ANDROID)
-    // Размер своего разрешения правят в полях, а пункт остаётся тем же: это тоже изменение.
-    if (m_itoken_id == VID_CUSTOM_ID && g_vid_custom_dirty && is_vid_mode(m_entry))
-        return true;
-#endif
     return m_opt_backup_value != m_itoken_id;
 }
 LPCSTR CUIComboBox::GetText() const { return m_text.GetText(); }
@@ -304,10 +261,6 @@ void CUIComboBox::SetItemIDX(int idx)
     if (!itm) // отмена к значению, которого в списке не было (-1, см. SetCurrentOptValue)
         return;
     m_itoken_id = (int)(__int64)itm->GetData();
-#if defined(XR_PLATFORM_ANDROID)
-    if (is_vid_mode(m_entry))
-        g_vid_custom_ui = m_itoken_id == VID_CUSTOM_ID ? 1 : 0;
-#endif
 
     m_text.SetText(m_list_box.GetSelectedText());
 

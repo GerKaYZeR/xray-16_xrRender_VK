@@ -1121,12 +1121,6 @@
 	<string id="dead_character_use_or_drag_touch">
 		<text>Search the body\nDrag the body (Hold)</text>
 	</string>
-	<string id="ui_mm_vid_custom">
-		<text>Custom resolution</text>
-	</string>
-	<string id="ui_mm_vid_custom_wh">
-		<text>Size</text>
-	</string>
 	<string id="ui_mm_zone_master">
 		<text>Mod “Zone Master”</text>
 	</string>

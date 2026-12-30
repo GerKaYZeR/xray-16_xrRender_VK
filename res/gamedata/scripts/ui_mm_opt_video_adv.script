@@ -99,6 +99,9 @@ function opt_video_adv:InitR1P(handler)
 	row("torch_shadow", xml.InitCheck, "check")
 	row("lamp_shadows", xml.InitComboBox, "combo")
 	row("wet", xml.InitCheck, "check")
+	row("wet_dist", xml.InitTrackBar, "track")
+	row("refl_world", xml.InitCheck, "check")
+	row("ssr", xml.InitComboBox, "combo")
 	row("parallax", xml.InitComboBox, "combo")
 end
 

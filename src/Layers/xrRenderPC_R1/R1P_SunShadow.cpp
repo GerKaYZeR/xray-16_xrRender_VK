@@ -3,7 +3,8 @@
 #include "xrEngine/Environment.h"
 #include "xrEngine/IGame_Persistent.h"
 
-// Тени солнца «Улучшенного R1» (renderer_vk_r1p). Одна ортогональная карта глубины вокруг камеры; рисуется до
+// Тени солнца «Улучшенного R1» (renderer_vk_r1p). Две ортогональные карты глубины в одном атласе: дальняя вокруг камеры
+// (левая половина) и ближняя с текселем в сантиметры (правая) -- край тени тот же, что у фонаря и ламп; рисуются до
 // основного обхода сцены, читается пиксельными шейдерами уровня, деревьев и моделей (r1p_sun_shadow в common.h).
 
 namespace xray::render::RENDER_NAMESPACE
@@ -15,6 +16,11 @@ void cl_r1p_shadow_matrix::setup(CBackend& cmd_list, R_constant* C)
 void cl_r1p_shadow_params::setup(CBackend& cmd_list, R_constant* C)
 {
     cmd_list.set_c(C, RImplementation.r1p_shadow_params);
+}
+
+void cl_r1p_shadow_near::setup(CBackend& cmd_list, R_constant* C)
+{
+    cmd_list.set_c(C, RImplementation.r1p_shadow_near);
 }
 
 // Влажность под открытым небом (r1p_wetness_at в common.h): x -- влажность, y -- сила дождя, z -- время для кругов
@@ -99,26 +105,29 @@ void CRender::render_r1p_sun_shadow()
     right.crossproduct(up, dir).normalize();
 
     // Квадрат карты сдвинут вперёд по взгляду, его центр -- по сетке текселей (иначе край теней дрожит при движении).
-    const u32 size = Target->rt_smap_depth->dwWidth;
+    const u32 size = Target->rt_smap_depth->dwHeight; // сторона одной карты
     const float half = ps_r1p_sun_dist;
     const float texel = 2.f * half / float(size);
-    Fvector center, forward;
+    Fvector forward;
     forward.set(Device.vCameraDirection.x, 0.f, Device.vCameraDirection.z);
     if (forward.magnitude() > EPS_L)
         forward.normalize();
-    center.mad(Device.vCameraPosition, forward, half * 0.6f);
-    const auto snap = [texel](float v) { return floorf(v / texel) * texel; };
-    const float cx = snap(center.dotproduct(right)), cy = snap(center.dotproduct(up)), cz = snap(center.dotproduct(dir));
+    // Глубина у обеих карт общая -- ближняя отличается от дальней только сдвигом и масштабом в плоскости.
+    const auto square = [&](float extent, Fvector& center, float& cx, float& cy) {
+        const float step = 2.f * extent / float(size);
+        center.mad(Device.vCameraPosition, forward, extent * 0.6f);
+        cx = floorf(center.dotproduct(right) / step) * step;
+        cy = floorf(center.dotproduct(up) / step) * step;
+    };
+    Fvector center;
+    float cx, cy;
+    square(half, center, cx, cy);
+    const float cz = floorf(center.dotproduct(dir) / texel) * texel;
 
     constexpr float back = 250.f; // запас к солнцу: высокие кастеры за пределами квадрата
     const float z_near = 1.f, z_far = back + 4.f * half;
-    Fvector pos;
-    pos.mul(right, cx).mad(up, cy).mad(dir, cz - back);
-
-    Fmatrix view, project, combine;
-    view.build_camera_dir(pos, dir, up);
-    project.build_projection_ortho(2.f * half, 2.f * half, z_near, z_far);
-    combine.mul(project, view);
+    const bool use_near = ps_r1p_sun_near >= 1.f && ps_r1p_sun_near < half * 0.7f;
+    Fmatrix far_combine;
 
     auto& dsgraph = get_imm_context();
     const auto saved_options = dsgraph.o;
@@ -134,26 +143,51 @@ void CRender::render_r1p_sun_shadow()
     dsgraph.o.spatial_traverse_flags = 0;
     dsgraph.o.spatial_types = STYPE_RENDERABLE;
     dsgraph.o.sector_id = largest_sector_id;
-    dsgraph.o.view_pos.mad(center, dir, -1000.f);
-    dsgraph.o.xform = combine;
-    dsgraph.o.view_frustum.CreateFromMatrix(combine, FRUSTUM_P_LRTB | FRUSTUM_P_FAR);
-    dsgraph.r_pmask(true, true);
-    dsgraph.build_subspace();
-
-#if defined(USE_VK)
-    vk_projection_depth_to_gl(project); // см. LightProjector.cpp: глубина Vulkan-пути -- в [-1, 1]
-    combine.mul(project, view);
-#endif
 
     RCache.set_RT(0);
     RCache.set_ZB(Target->rt_smap_depth->pRT);
     RCache.ClearZB(Target->rt_smap_depth, 1.f, 0);
-    RCache.SetViewport({ 0, 0, float(size), float(size), 0.f, 1.f });
-    RCache.set_Stencil(FALSE);
-    RCache.set_xform_view(view);
-    RCache.set_xform_project(project);
-    dsgraph.render_graph(0);
-    dsgraph.render_graph(1);
+
+    r1p_shadow_near.set(0.f, 0.f, 0.f, 0.f);
+    for (u32 map = 0; map < (use_near ? 2u : 1u); ++map)
+    {
+        const float extent = map ? ps_r1p_sun_near : half;
+        float x = cx, y = cy;
+        if (map)
+        {
+            square(extent, center, x, y);
+            const float k = half / extent;
+            r1p_shadow_near.set(k, 0.5f - 0.5f * k + (cx - x) / (2.f * extent), 0.5f - 0.5f * k + (cy - y) / (2.f * extent), 0.f);
+        }
+        Fvector pos;
+        pos.mul(right, x).mad(up, y).mad(dir, cz - back);
+
+        Fmatrix view, project, combine;
+        view.build_camera_dir(pos, dir, up);
+        project.build_projection_ortho(2.f * extent, 2.f * extent, z_near, z_far);
+        combine.mul(project, view);
+
+        dsgraph.o.view_pos.mad(center, dir, -1000.f);
+        dsgraph.o.xform = combine;
+        dsgraph.o.view_frustum.CreateFromMatrix(combine, FRUSTUM_P_LRTB | FRUSTUM_P_FAR);
+        dsgraph.r_pmask(true, true);
+        dsgraph.build_subspace();
+
+#if defined(USE_VK)
+        vk_projection_depth_to_gl(project); // см. LightProjector.cpp: глубина Vulkan-пути -- в [-1, 1]
+        combine.mul(project, view);
+#endif
+        if (!map)
+            far_combine = combine;
+
+        RCache.SetViewport({ float(map * size), 0.f, float(size), float(size), 0.f, 1.f });
+        RCache.set_Stencil(FALSE);
+        RCache.set_xform_view(view);
+        RCache.set_xform_project(project);
+        RCache.set_Constants((R_constant_table*)nullptr);
+        dsgraph.render_graph(0);
+        dsgraph.render_graph(1);
+    }
 
     // Возврат состояния: дальше -- обычный обход и проектор моделей.
     dsgraph.o = saved_options;
@@ -168,7 +202,7 @@ void CRender::render_r1p_sun_shadow()
     set_Object(nullptr, PHASE_NORMAL);
 
     const Fmatrix bias = { 0.5f, 0.f, 0.f, 0.f, 0.f, 0.5f, 0.f, 0.f, 0.f, 0.f, 0.5f, 0.f, 0.5f, 0.5f, 0.5f, 1.f };
-    r1p_shadow_matrix.mul(bias, combine);
+    r1p_shadow_matrix.mul(bias, far_combine);
     r1p_shadow_params.set(1.f, 1.f / float(size), texel * 1.5f, 0.03f / (z_far - z_near));
 }
 } // namespace xray::render::RENDER_NAMESPACE

@@ -228,6 +228,11 @@ Flags32 ps_r2_ls_flags_ext = {
 
 float ps_r2_df_parallax_h = 0.02f;
 float ps_r2_df_parallax_range = 75.f;
+int ps_r__part_planes = 1; // статика: обычная пыль двумя плоскостями вместо трёх
+int ps_r2_bloom_half = 0; // засветка пересчитывается через кадр
+int ps_r2_distort_local = 1; // карта искажений -- только участок экрана, где они есть
+int ps_r2_lamp_cull = 1; // грани ламп вне кадра, лампы за туманом и погасшие -- без карты теней и света
+int ps_r2_lum_skip = 1; // тонмаппинг выключен: яркость кадра не считается, множитель всегда 1
 int ps_r2_phase_profile = 0; // Android: разбивка кадра по фазам
 // Раз в сколько кадров перерисовываются карты теней солнца.
 //
@@ -294,6 +299,9 @@ int ps_r2_sun_cascade_window = 3;
 #else
 int ps_r2_sun_cascade_window = 1;
 #endif
+int ps_r2_sun_direct = 1; // 6.1: каскады солнца -- сразу в общую карту, без копии и без цветной цели
+int ps_r2_lamp_onepass = 1; // лампы: сначала тени всех, потом весь свет одним проходом
+int ps_r2_sun_smart = 1; // 6.1: дальние каскады -- по очереди и только когда камера сдвинулась
 // Во сколько раз мельче рисуется мир.
 //
 // The frame waits on the GPU and the GPU waits on fill: a quarter of the
@@ -305,25 +313,35 @@ int ps_r2_sun_cascade_window = 1;
 float ps_r__render_scale = 1.0f;
 int ps_r__grass_shadow = 1; // «Тень от травы» (Android, r__grass_shadow): трава в карте теней солнца
 int ps_vk_sun_combine = 1;
-float ps_r1_zfill_ssa = 0.f; // проход глубины только для крупных кусков (порог экранной площади, 0 -- все)
+int ps_r1_fp16 = 1; // половинная точность у локальных half в пиксельных шейдерах r1 (r1_precision.h); действует после vid_restart
+int ps_r2_fp16 = 1; // половинная точность (XR_MP) в шейдерах динамического освещения (shaders/gl); действует после vid_restart
 int ps_r1_meshopt = 0; // порядок треугольников под кэш вершин при загрузке уровня (действует со следующей загрузки)
 int ps_r1_vbsplit = 1; // раздельные потоки вершин для статики уровня (со следующей загрузки уровня)
-int ps_r2_front_to_back = 0; // Android/Vulkan: opaque draws of the main pass near first
+int ps_r__part_fold = 1; // динамика: собранные слои пыли кладёт combine_1, а не отдельный проход
+int ps_r__part_bake = 1; // слои пыли и тумана собираются в малой цели (PLAN 18.1)
+int ps_r1_heat_local = 1; // R1: искажения участком вокруг источника, мир остаётся в картинке экрана (PLAN 4.18)
 int ps_r1_distort = 1; // R1: искажения (вода, огонь, аномалии); 0 -- опыт для замеров
 int ps_r1_proj_debug = 0; // отладка проектора R1: 1 -- ячейка без геометрии (только фон), 2 -- без проектора
 int ps_r1_ros_debug = 0; // отладка: освещение объектов R1 в журнал раз в секунду (не сохраняется)
 // R1/Vulkan: небо и облака после мира с проверкой глубины (-0,4 мс на baza). По умолчанию выключено: примерно в каждом
 // десятом кадре небо закрашивало весь мир («текстуры мерцают», запись экрана 19.10); причина в дальнем диапазоне
 // глубины вьюпорта неба не найдена, барьер между проходами не помог.
-int ps_r1_sky_last = 0;
+int ps_r1_sky_last = 1; // небо после мира: закрытое миром не закрашивается (−0,8 мс, 23.12)
+int ps_r2_lamp_frame = 1; // свет ламп прибавляется сразу к кадру, без буфера света
+int ps_r2_lamp_fast = 1; // лампы одной отрисовкой объёма, без двух отрисовок маски трафарета
+int ps_r__solid_first = 1; // сначала сплошное (статика, модели), потом с проверкой прозрачности (листва)
 // R1/Vulkan: карта искажений двухканальная (R8G8): читается только xy, вдвое меньше трафик. По умолчанию выкл. (21.10):
 // на ней вокруг частиц аномалий (электра, гравитационные) проступали светлые прямоугольники -- квадраты на «Статическом».
 int ps_r1_distort_rg = 0;
 int ps_r1_shadows = 0; // R1: тень актёра (решение пользователя 12.10); проектор освещения моделей от него не зависит
-int ps_r1_zfill = 0; // «Статическое освещение»: проход глубины для непрозрачной статики (0 -- выкл.)
 int ps_r1p_sun_shadow = 1; // «Улучшенный R1»: тени от солнца (карта глубины)
 float ps_r1p_sun_dist = 40.f; // половина стороны карты теней, м: больше -- дальше тени, но грубее край
 int ps_r1p_sun_period = 1; // карта теней перерисовывается раз в столько кадров
+float ps_r1p_sun_near = 10.f; // половина стороны ближней, чёткой карты, м; 0 -- только дальняя
+int ps_r1p_world_lights = 1; // «Улучшенный R1»: лампы из набора R2 и свет костров (после загрузки уровня)
+int ps_r1_spot_models = 1; // R1: то же для НПС, предметов и оружия в руках
+int ps_r1_spot_merge = 1; // R1: фонарик игрока -- в шейдере мира, без второго рисования предмета
+int ps_r1_light_cull = 1; // R1: треугольники вне света лампы не закрашиваются, прямоугольник -- по объёму света
 int ps_r1p_torch_shadow = 1; // «Улучшенный R1»: тени от фонаря игрока
 u32 ps_r1p_lamp_shadows = 3; // «Улучшенный R1»: сколько ближайших ламп дают тени
 const xr_token qr1p_lamp_shadows_token[] = {{"st_opt_off", 0}, {"1", 1}, {"2", 2}, {"3", 3}, {nullptr, 0}};
@@ -332,6 +350,11 @@ u32 ps_r_upscale = 1; // чем растягивать мир при «Разр�
 int ps_r_upscale_sharp = 87;
 const xr_token qr_upscale_token[] = {{"ui_upscale_linear", 0}, {"ui_upscale_sgsr", 1}, {"ui_upscale_fsr", 2}, {nullptr, 0}};
 const xr_token qr1p_parallax_token[] = {{"st_opt_off", 0}, {"st_opt_medium", 1}, {"st_opt_high", 2}, {nullptr, 0}};
+float ps_r1p_wet_dist = 35.f; // «Улучшенный R1»: лужи дальше стольких метров не рисуются (тают с 70 % дистанции)
+int ps_r1p_refl_world = 1; // «Улучшенный R1»: в лужах и воде отражается мир вокруг (карта 6x256), 0 -- только небо
+float ps_r1p_refl_dist = 60.f; // дальность этой карты, м
+u32 ps_r_ssr_mode = 0; // отражения с экрана в лужах и воде (для мощных устройств): 0, 1 -- 8 шагов, 2 -- 12
+const xr_token qr_ssr_mode_token[] = {{"st_opt_off", 0}, {"st_opt_medium", 1}, {"st_opt_high", 2}, {nullptr, 0}};
 int ps_r1p_wet = 1; // «Улучшенный R1»: поверхности мокнут под дождём; 2 -- мокро всегда (настройка вида)
 int ps_vk_sky_skip = 1; // combine_1 только по пикселям с геометрией (трафарет), небо не считается
 int ps_r2_extra_passes = 0;  // Android: сколько пустых проходов добавить к кадру
@@ -951,8 +974,14 @@ void xrRender_initconsole()
     CMD4(CCC_Integer, "vk_prerotate", &g_vk_prerotate, 0, 1);
     // Итоговый проход -- прямо в картинку экрана, без прохода вывода.
     CMD4(CCC_Integer, "vk_direct", &g_vk_direct, 0, 1);
+    // PLAN 4.11: итоговый проход прямо в экран с поворотом в вершинном шейдере, где драйвер не поворачивает сам
+    // (нет VK_QCOM_render_pass_transform); 0 -- прежний отдельный проход поворота.
+    CMD4(CCC_Integer, "vk_rotate_manual", &g_vk_rotate_manual, 0, 1);
     // Отправка и показ кадра в отдельном потоке (разгрузка потока кадра); 1 -- включено.
-    CMD4(CCC_DebugInteger, "vk_present_thread", &g_vk_present_thread, 0, 1);
+    CMD4(CCC_DebugInteger, "vk_material_cache", &g_vk_material_cache, 0, 1); // К115: готовые наборы материалов
+    CMD4(CCC_DebugInteger, "vk_present_thread", &g_vk_present_thread, 0, 2); // 1 -- только когда кадр держит процессор, 2 -- всегда
+    // Гамма, яркость, контраст и пост-обработка прямо в проходе в экран (чтение своего пикселя); 0 -- прежний путь.
+    CMD4(CCC_DebugInteger, "vk_direct_fetch", &g_vk_direct_fetch, 0, 1); // не сохраняется в user.ltx
     CMD4(CCC_DebugInteger, "vk_direct_scene", &g_vk_direct_scene, 0, 1); // не сохраняется в user.ltx
     CMD4(CCC_DebugInteger, "vk_scene_depth_store", &g_vk_scene_depth_store, 0, 1);
     CMD4(CCC_Integer, "vk_bc_decode", &g_vk_bc_decode, 0, 2);
@@ -991,6 +1020,9 @@ void xrRender_initconsole()
     // Вершины SCALED во float (чипы без их поддержки, Adreno 750): 0 -- сами, 1 -- всегда (проверка), 2 -- никогда.
     // Читается при сборке конвейеров: менять до загрузки уровня.
     CMD4(CCC_DebugInteger, "vk_vertex_convert", &g_vk_vertex_convert, 0, 2);
+    // PLAN 16.1: 1 -- SHORT2/4, которые чип не читает, идут как SNORM (без перевода во float), 0 -- прежний перевод.
+    // Менять до загрузки уровня.
+    CMD4(CCC_Integer, "vk_vertex_snorm", &g_vk_vertex_snorm, 0, 1);
     // 0 -- без VK_EXT_depth_clip_control, как на Mali (проверка того пути); со следующего запуска.
     CMD4(CCC_Integer, "vk_depth_clip", &g_vk_depth_clip, 0, 1);
     // Переменная частота закраски по содержимому кадра и её порог.
@@ -1000,15 +1032,22 @@ void xrRender_initconsole()
     CMD4(CCC_DebugInteger, "vk_merge", &g_vk_merge, 0, 1);
     CMD4(CCC_DebugInteger, "vk_clear_nodepth", &g_vk_clear_nodepth, 0, 1);
     CMD4(CCC_DebugInteger, "vk_depth_elide", &g_vk_depth_elide, 0, 1);
+    CMD4(CCC_DebugInteger, "r2_lum_skip", &ps_r2_lum_skip, 0, 1);
+    CMD4(CCC_DebugInteger, "vk_store_none", &g_vk_store_none, 0, 1);
+    CMD4(CCC_DebugInteger, "vk_barrier_exact", &g_vk_barrier_exact, 0, 1);
     CMD4(CCC_DebugInteger, "vk_pso_warm", &g_vk_pso_warm, 0, 1);
-    CMD4(CCC_DebugInteger, "vk_exp2", &g_vk_exp2, 0, 255);
+    CMD4(CCC_DebugInteger, "vk_shader_save", &g_vk_shader_save, 0, 255);
     CMD3(CCC_DebugString, "vk_skip", g_vk_skip, sizeof(g_vk_skip)); // опыт: без отрисовок шейдера
+    CMD4(CCC_Integer, "r__mip_smart", &g_vk_mip_smart, 0, 1); // один уровень текстуры вместо двух
+    CMD4(CCC_Integer, "r__tex_soft", &g_vk_tex_soft, 0, 2); // текстуры мира чуть мягче, 0 -- как было
+    CMD4(CCC_Integer, "r__aniso_smart", &g_vk_aniso_smart, 0, 1); // динамика: рельеф и узор 4x, остальное 8x; статика: 2x и 4x
+    CMD4(CCC_Integer, "r__foliage_aniso", &g_vk_foliage_aniso, 0, 16); // деревья и трава: анизотропия не выше, 0 -- как у мира
+    CMD4(CCC_Integer, "vk_env_blend", &g_vk_env_blend, 0, 1); // 16.2: кубмапы окружения погоды -- в один заранее
     CMD4(CCC_DebugInteger, "vk_smap_cull", &g_vk_smap_cull, 0, 2); // опыт: отсечение в карте теней
     CMD4(CCC_DebugInteger, "vk_proj_cull", &g_vk_proj_cull, 0, 2); // опыт: отсечение в атласе проектора R1
     // Солнце в combine_1 вместо своих проходов (читается при запуске рендера).
     CMD4(CCC_DebugInteger, "vk_sun_combine", &ps_vk_sun_combine, 0, 1);
     CMD4(CCC_DebugInteger, "vk_sky_skip", &ps_vk_sky_skip, 0, 1);
-    CMD4(CCC_DebugInteger, "r1_zfill", &ps_r1_zfill, 0, 1);
     // Список для меню опций; в консоли и в прежних user.ltx годится и число.
     class CCC_TokenOrNumber final : public CCC_Token
     {
@@ -1032,21 +1071,44 @@ void xrRender_initconsole()
     CMD4(CCC_Integer, "r1p_sun_shadow", &ps_r1p_sun_shadow, 0, 1);
     CMD4(CCC_Float, "r1p_sun_dist", &ps_r1p_sun_dist, 15.f, 120.f);
     CMD4(CCC_Integer, "r1p_sun_period", &ps_r1p_sun_period, 1, 4);
+    CMD4(CCC_Float, "r1p_sun_near", &ps_r1p_sun_near, 0.f, 30.f);
+    CMD4(CCC_Integer, "r1p_world_lights", &ps_r1p_world_lights, 0, 1);
+#if defined(USE_VK)
+    CMD4(CCC_DebugInteger, "r1_spot_models", &ps_r1_spot_models, 0, 1);
+    CMD4(CCC_DebugInteger, "r1_spot_merge", &ps_r1_spot_merge, 0, 1);
+    CMD4(CCC_DebugInteger, "r1_light_cull", &ps_r1_light_cull, 0, 1);
+#endif
     CMD4(CCC_Integer, "r1p_torch_shadow", &ps_r1p_torch_shadow, 0, 1);
     CMD3(CCC_TokenOrNumber, "r1p_lamp_shadows", &ps_r1p_lamp_shadows, qr1p_lamp_shadows_token);
     CMD3(CCC_TokenOrNumber, "r1p_parallax", &ps_r1p_parallax, qr1p_parallax_token);
     CMD4(CCC_Integer, "r1p_wet", &ps_r1p_wet, 0, 2);
+    CMD4(CCC_Float, "r1p_wet_dist", &ps_r1p_wet_dist, 10.f, 100.f);
+    CMD4(CCC_Integer, "r1p_refl_world", &ps_r1p_refl_world, 0, 1);
+    CMD4(CCC_Float, "r1p_refl_dist", &ps_r1p_refl_dist, 30.f, 150.f);
+    CMD3(CCC_TokenOrNumber, "r_ssr_mode", &ps_r_ssr_mode, qr_ssr_mode_token);
     CMD4(CCC_Integer, "r1_shadows", &ps_r1_shadows, 0, 1);
     CMD4(CCC_DebugInteger, "r1_distort_rg", &ps_r1_distort_rg, 0, 1); // со следующего vid_restart
     CMD4(CCC_DebugInteger, "r1_sky_last", &ps_r1_sky_last, 0, 1);
+    CMD4(CCC_DebugInteger, "r__solid_first", &ps_r__solid_first, 0, 1);
+    CMD4(CCC_DebugInteger, "r__part_planes", &ps_r__part_planes, 0, 1);
+    CMD4(CCC_DebugInteger, "r2_lamp_cull", &ps_r2_lamp_cull, 0, 1);
+    CMD4(CCC_Integer, "r2_foliage_soft", &g_vk_foliage_soft, 0, 1); // листва и трава без анизотропии
+    CMD4(CCC_DebugInteger, "r2_distort_local", &ps_r2_distort_local, 0, 1);
+    CMD4(CCC_Integer, "r2_bloom_half", &ps_r2_bloom_half, 0, 1);
+    CMD4(CCC_DebugInteger, "r2_lamp_frame", &ps_r2_lamp_frame, 0, 1);
+    CMD4(CCC_DebugInteger, "r2_lamp_fast", &ps_r2_lamp_fast, 0, 1);
+    CMD4(CCC_DebugInteger, "r1_solid", &g_vk_r1_solid, 0, 1);
+    CMD4(CCC_DebugInteger, "r1_fog_known", &g_vk_r1_fog, 0, 1);
     CMD4(CCC_DebugInteger, "r1_ros_debug", &ps_r1_ros_debug, 0, 1);
     CMD4(CCC_DebugInteger, "r1_proj_debug", &ps_r1_proj_debug, 0, 7);
+    CMD4(CCC_DebugInteger, "r__part_bake", &ps_r__part_bake, 0, 1);
+    CMD4(CCC_DebugInteger, "r__part_fold", &ps_r__part_fold, 0, 1);
+    CMD4(CCC_DebugInteger, "r1_heat_local", &ps_r1_heat_local, 0, 1);
     CMD4(CCC_DebugInteger, "r1_distort", &ps_r1_distort, 0, 1);
-    CMD4(CCC_DebugInteger, "r2_front_to_back", &ps_r2_front_to_back, 0, 1);
     CMD4(CCC_Integer, "vb_split", &ps_r1_vbsplit, 0, 1);
     CMD4(CCC_Integer, "r1_meshopt", &ps_r1_meshopt, 0, 1);
-    CMD4(CCC_Float, "r1_zfill_ssa", &ps_r1_zfill_ssa, 0.f, 10.f);
-    CMD4(CCC_DebugInteger, "vk_qscan", &g_vk_qscan, 0, 1);
+    CMD4(CCC_Integer, "r1_fp16", &ps_r1_fp16, 0, 1);
+    CMD4(CCC_Integer, "r2_fp16", &ps_r2_fp16, 0, 1);
     CMD4(CCC_DebugInteger, "r2_mt_lights", &g_vk_mt_lights, 0, R__NUM_PARALLEL_CONTEXTS); // тени пакета источников на рабочих потоках (вторичные буферы)
     CMD4(CCC_Integer, "vk_present_sharpen", &g_vk_present_sharpen, 0, 1); // резкость, когда кадр меньше панели
     CMD4(CCC_DebugInteger, "vk_lite_rate", &g_vk_lite_rate, 0, 2); // «Для слабых»: 0 -- 1x1, 1 -- 2x1, 2 -- 2x2
@@ -1113,6 +1175,8 @@ void xrRender_initconsole()
     CMD3(CCC_Mask, "r1_dlights", &ps_r1_flags, R1FLAG_DLIGHTS);
     CMD4(CCC_Float, "r1_dlights_clip", &ps_r1_dlights_clip, 10.f, 150.f);
 #if defined(XR_PLATFORM_ANDROID)
+#ifdef USE_VK
+#endif
     CMD4(CCC_Integer, "r1_dlight_scissor", &ps_r1_dlight_scissor, 0, 2);
 #endif
     CMD4(CCC_Float, "r1_pps_u", &ps_r1_pps_u, -1.f, +1.f);
@@ -1146,6 +1210,13 @@ void xrRender_initconsole()
     CMD4(CCC_Integer, "r2_sun_cascade_window", &ps_r2_sun_cascade_window, 1, 4);
     CMD3(CCC_Token, "r__upscale", &ps_r_upscale, qr_upscale_token);
     CMD4(CCC_Integer, "r__upscale_sharp", &ps_r_upscale_sharp, 0, 100);
+    // 0 -- дальние зоны разом раз в 3 кадра; 1 -- порознь и по движению
+    CMD4(CCC_Integer, "r2_sun_smart", &ps_r2_sun_smart, 0, 1);
+#if defined(USE_VK)
+    CMD4(CCC_DebugInteger, "r2_lamps_onepass", &ps_r2_lamp_onepass, 0, 1); // не сохраняется
+    CMD4(CCC_DebugInteger, "r2_sky_far", &g_vk_sky_far, 0, 1); // не сохраняется
+#endif
+    CMD4(CCC_Integer, "r2_sun_direct", &ps_r2_sun_direct, 0, 1);
     CMD4(CCC_Float, "r__render_scale", &ps_r__render_scale, 0.4f, 1.0f);
     CMD4(CCC_Integer, "r2_extra_passes", &ps_r2_extra_passes, 0, 400);
     CMD4(CCC_Integer, "r2_extra_progs", &ps_r2_extra_progs, 0, 2000);

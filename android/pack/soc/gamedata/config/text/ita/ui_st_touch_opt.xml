@@ -16,6 +16,15 @@
 	<string id="ui_mm_r1p_wet">
 		<text>Superfici bagnate</text>
 	</string>
+	<string id="ui_mm_r1p_wet_dist">
+		<text>Distanza pozzanghere</text>
+	</string>
+	<string id="ui_mm_r1p_refl_world">
+		<text>Mondo nei riflessi</text>
+	</string>
+	<string id="ui_mm_r1p_ssr">
+		<text>Riflessi dello schermo</text>
+	</string>
 	<string id="ui_mm_r1p_parallax">
 		<text>Profondità del rilievo</text>
 	</string>

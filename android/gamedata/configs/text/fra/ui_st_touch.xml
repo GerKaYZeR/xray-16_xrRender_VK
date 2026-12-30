@@ -1121,12 +1121,6 @@
 	<string id="dead_character_use_or_drag_touch">
 		<text>Fouiller le corps\nTraîner le corps (Maintenir)</text>
 	</string>
-	<string id="ui_mm_vid_custom">
-		<text>Résolution personnalisée</text>
-	</string>
-	<string id="ui_mm_vid_custom_wh">
-		<text>Taille</text>
-	</string>
 	<string id="ui_mm_zone_master">
 		<text>Mod “Zone Master”</text>
 	</string>
@@ -1216,6 +1210,15 @@
 	</string>
 	<string id="ui_mm_r1p_wet">
 		<text>Surfaces mouillées</text>
+	</string>
+	<string id="ui_mm_r1p_wet_dist">
+		<text>Portée des flaques</text>
+	</string>
+	<string id="ui_mm_r1p_refl_world">
+		<text>Monde dans les reflets</text>
+	</string>
+	<string id="ui_mm_r1p_ssr">
+		<text>Reflets de l'écran</text>
 	</string>
 	<string id="ui_mm_r1p_parallax">
 		<text>Relief en profondeur</text>

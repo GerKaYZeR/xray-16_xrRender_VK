@@ -183,6 +183,15 @@
 	<string id="ui_mm_r1p_wet">
 		<text>Mokré povrchy</text>
 	</string>
+	<string id="ui_mm_r1p_wet_dist">
+		<text>Dosah kaluží</text>
+	</string>
+	<string id="ui_mm_r1p_refl_world">
+		<text>Svìt v odrazech</text>
+	</string>
+	<string id="ui_mm_r1p_ssr">
+		<text>Odrazy z obrazovky</text>
+	</string>
 	<string id="ui_mm_r1p_parallax">
 		<text>Hloubka reliéfu</text>
 	</string>

@@ -16,6 +16,15 @@
 	<string id="ui_mm_r1p_wet">
 		<text>Wet surfaces</text>
 	</string>
+	<string id="ui_mm_r1p_wet_dist">
+		<text>Puddle distance</text>
+	</string>
+	<string id="ui_mm_r1p_refl_world">
+		<text>World in reflections</text>
+	</string>
+	<string id="ui_mm_r1p_ssr">
+		<text>Screen reflections</text>
+	</string>
 	<string id="ui_mm_r1p_parallax">
 		<text>Relief depth</text>
 	</string>

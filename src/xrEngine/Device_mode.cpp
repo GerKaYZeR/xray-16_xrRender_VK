@@ -50,41 +50,11 @@ void FillResolutionsForMonitor(const int monitorID)
             }
         }
 
-        // Тридцать разрешений от родного вниз (решение пользователя 9.11; было двадцать, 21.10, и десять, 13.10):
-        // диагональ уменьшается равными шагами до 0,2 родной, пропорции панели сохраняются. Родное -- первое среди
-        // обычных, оно же по умолчанию; меньшие растягиваются на экран при выводе (CHW::Present). Самым верхним
-        // пунктом стоит «Своё разрешение» (vid_custom_w / vid_custom_h, не меньше 200 на 200).
-        constexpr int count = 30;
-        constexpr float smallest = 0.2f;
-
-        // Сам пункт показывает окно настроек: имя -- ключ строки, значение -- VID_CUSTOM_TOKEN (xr_ioc_cmd.cpp).
-        vid_mode_token[monitorID].emplace_back(xr_strdup("ui_mm_vid_custom"), 1000);
-
-        int index = 0;
-        int lastW = 0;
-        for (int i = 0; i < count; ++i)
-        {
-            const float share = 1.f - (1.f - smallest) * float(i) / float(count - 1);
-            // Кратно четырём: половинные цели рендера делятся на два дважды. Родное -- как есть.
-            const int w = i == 0 ? wide : (int(float(wide) * share) + 3) & ~3;
-            const int h = i == 0 ? tall : (int(float(tall) * share) + 3) & ~3;
-            // Слишком мелкие не предлагаем, но родное -- всегда, каким бы маленьким ни был экран.
-            if (w == lastW || (i > 0 && (w < 200 || h < 200)))
-                continue;
-            lastW = w;
-
-            string256 buf;
-            xr_sprintf(buf, sizeof(buf), "%dx%d (%dHz)", w, h, panel.refresh_rate);
-            vid_mode_token[monitorID].emplace_back(xr_strdup(buf), index++);
-        }
-
-        string1024 list{};
-        for (const xr_token& t : vid_mode_token[monitorID])
-        {
-            xr_strcat(list, " | ");
-            xr_strcat(list, t.name);
-        }
-        Msg("* Android: разрешения (поверхность %dx%d):%s", wide, tall, list);
+        // Только родное разрешение (решение пользователя 30.12): в меньшем кадре портились текст и меню. Вместо него --
+        // «Разрешение рендеринга» (vid_render_scale): мельче рисуется один мир, растягивает его SGSR или FSR.
+        string256 mode;
+        xr_sprintf(mode, sizeof(mode), "%dx%d (%dHz)", wide, tall, panel.refresh_rate);
+        vid_mode_token[monitorID].emplace_back(xr_strdup(mode), 0);
 
         vid_mode_token[monitorID].emplace_back(nullptr, -1);
         return;
@@ -312,33 +282,6 @@ void CRenderDevice::UpdateWindowRects()
     m_rcWindowBounds.h += bottom;
 }
 
-#if defined(XR_PLATFORM_ANDROID)
-// «Своё разрешение» (9.11): размер из полей настроек; задаётся в xr_ioc_cmd.cpp (vid_custom_w, vid_custom_h).
-extern ENGINE_API int g_vid_custom_w;
-extern ENGINE_API int g_vid_custom_h;
-
-// Есть ли такой размер в списке разрешений (частота не сравнивается: панель может сменить её на ходу).
-static bool ResolutionOffered(u32 monitor, u32 width, u32 height)
-{
-    if (!width || !height)
-        return false;
-    // Размер, который игрок сам ввёл в полях «Своё разрешение», -- допустимый, а не «мусор из user.ltx».
-    if (g_vid_custom_w > 0 && g_vid_custom_h > 0 && width == u32(g_vid_custom_w) && height == u32(g_vid_custom_h) &&
-        width >= 200 && height >= 200)
-        return true;
-    const auto it = vid_mode_token.find(monitor);
-    if (it == vid_mode_token.end())
-        return false;
-    for (const xr_token& token : it->second)
-    {
-        u32 w = 0, h = 0;
-        if (token.name && sscanf(token.name, "%ux%u", &w, &h) == 2 && w == width && h == height)
-            return true;
-    }
-    return false;
-}
-#endif
-
 void CRenderDevice::SelectResolution(const bool windowed)
 {
 #if defined(XR_PLATFORM_ANDROID)
@@ -374,10 +317,9 @@ void CRenderDevice::SelectResolution(const bool windowed)
             fclose(f);
         }
 
-        // Разрешение -- родное (размер поверхности, которую выдала система) или одно из списка в
-        // опциях (FillResolutionsForMonitor). Всё остальное -- выбор с другого устройства, старое
-        // значение из user.ltx, мусор -- заменяется родным. render.txt -- только для замеров через adb.
-        if (!renderTxtUsed && !ResolutionOffered(psDeviceMode.Monitor, psDeviceMode.Width, psDeviceMode.Height))
+        // Кадр -- всегда в родном разрешении (размер поверхности, которую выдала система). render.txt -- только для
+        // замеров через adb. Пока окна нет, размер поверхности не известен: заданное не трогаем.
+        if (!renderTxtUsed && (Device.m_sdlWnd || !psDeviceMode.Width || !psDeviceMode.Height))
         {
             int sw = 0, sh = 0;
             if (Device.m_sdlWnd)
@@ -393,8 +335,18 @@ void CRenderDevice::SelectResolution(const bool windowed)
             }
             if (sw > 0 && sh > 0)
             {
-                psDeviceMode.Width = u32(_max(sw, sh));
-                psDeviceMode.Height = u32(_min(sw, sh));
+                const u32 w = u32(_max(sw, sh)), h = u32(_min(sw, sh));
+                // Меньшее разрешение из прежних настроек (vid_mode) переносим в «Разрешение рендеринга»: число
+                // пикселей мира остаётся прежним.
+                const float share = _sqrt(float(psDeviceMode.Width) * float(psDeviceMode.Height) / (float(w) * float(h)));
+                if (share > 0.f && share < 0.99f)
+                {
+                    ps_vid_render_scale = std::clamp(iFloor(share * float(android_render_scale()) + 0.5f), 10, 100);
+                    Msg("* Android: разрешение %ux%u заменено родным %ux%u, рендеринг мира -- %d %%", psDeviceMode.Width,
+                        psDeviceMode.Height, w, h, ps_vid_render_scale);
+                }
+                psDeviceMode.Width = w;
+                psDeviceMode.Height = h;
             }
         }
     }

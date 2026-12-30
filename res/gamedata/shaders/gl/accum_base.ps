@@ -13,6 +13,7 @@
 // USE_SHADOW
 //////////////////////////////////////////////////////////////////////////////////////////
 uniform highp float4              m_lmap        [2]        ;
+uniform highp float4              lamp_shape    [4]        ;
 //float4 _main( float4 tc, float4 tcJ )
 #ifdef MSAA_OPTIMIZATION
 #ifdef GBUFFER_OPTIMIZATION
@@ -34,6 +35,34 @@ float4 _main( p_volume I )
 	float2	tcProj			= I.tc.xy / I.tc.w;
 
 	gbuffer_data gbd = gbuffer_load_data( GLD_P(tcProj, pos2d, ISAMPLE) );
+	LAMP_POINT( gbd.P );
+
+	// Projector texture first: its mip needs whole 2x2 quads, and past an early return some of their pixels are gone
+	// (dashed arcs along the edge of the light)
+	XR_MP float4	lightmap	= float4(1.0);
+#ifdef	USE_LMAP
+	{
+		float4	Pw	= float4( gbd.P, 1.0 );
+#ifdef	GBUFFER_OPTIMIZATION
+		Pw.xyz		+= gbd.N*0.015;
+#endif
+		float4	PL	= mul( m_shadow, Pw );
+#ifdef	USE_LMAPXFORM
+		PL.x		= dot( Pw, m_lmap[0] );
+		PL.y		= dot( Pw, m_lmap[1] );
+#endif
+		lightmap	= tex2Dproj( s_lmap, PL );
+	}
+#endif
+
+	// Outside the light volume mesh: folded into one sector, tested against its side planes
+	{
+		highp float4 vp	= float4( gbd.P, 1.0 );
+		highp float2 q	= abs( float2( dot( vp, lamp_shape[0] ), dot( vp, lamp_shape[1] ) ) );
+		q				= float2( max( q.x, q.y ), min( q.x, q.y ) );
+		if ( max( dot( q, lamp_shape[3].xy ), dot( q, lamp_shape[3].zw ) ) > dot( vp, lamp_shape[2] ) )
+			return float4(0.0);
+	}
 
 #ifdef	GBUFFER_OPTIMIZATION
 	//	Emulate virtual offset
@@ -49,28 +78,20 @@ float4 _main( p_volume I )
 # endif
         // ----- light-model
       	float        		rsqr;
-        float4        		light   = plight_local( m, _P.xyz, _N.xyz, Ldynamic_pos.xyz, Ldynamic_pos.w, rsqr );
+        XR_MP float4        		light   = plight_local( m, _P.xyz, _N.xyz, Ldynamic_pos.xyz, Ldynamic_pos.w, rsqr );
+		if ( LAMP_DARK( light ) )
+			return float4( 0.0 );
 
         // ----- shadow
 		float4          		P4      = float4( _P.x, _P.y, _P.z, 1);
         float4         		PS      = mul( m_shadow, P4 );
-        float         		s		= 1.0;
+        XR_MP float         		s		= 1.0;
         #ifdef  USE_SHADOW
                 #ifdef         USE_SJITTER
 							s		= shadowtest( PS, I.tcJ );
                 #else
 							s		= shadow( PS );
                 #endif
-        #endif
-
-        // ----- lightmap
-        float4         lightmap= float4(1.0);
-        #ifdef        USE_LMAP
-                #ifdef         USE_LMAPXFORM
-							PS.x	= dot( P4, m_lmap[0] );
-							PS.y	= dot( P4, m_lmap[1] );
-                #endif
-                lightmap= tex2Dproj         (s_lmap,        PS);        //
         #endif
 
         return blendp ( Ldynamic_color * light * s * lightmap, I.tc );

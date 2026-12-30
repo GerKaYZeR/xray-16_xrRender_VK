@@ -1103,12 +1103,6 @@
 	<string id="ui_touch_editor_aim_nolook">
 		<text>Не двигать камеру при нажатии</text>
 	</string>
-	<string id="ui_mm_vid_custom">
-		<text>Своё разрешение</text>
-	</string>
-	<string id="ui_mm_vid_custom_wh">
-		<text>Размер</text>
-	</string>
 	<string id="ui_mm_zone_master">
 		<text>Мод «Повелитель Зоны»</text>
 	</string>

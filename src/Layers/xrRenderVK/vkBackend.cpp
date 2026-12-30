@@ -3,8 +3,15 @@
 
 #include "vkBackend.h"
 #include "xrCore/Threading/TaskManager.hpp"
+#if defined(XR_PLATFORM_ANDROID)
+#include <pthread.h>
+#include <sys/resource.h>
+#include <unistd.h>
+extern XRCORE_API void xr_apply_thread_affinity();
+#endif
 #include "vkState.h"
 #include "vkTextureUtils.h"
+#include "Layers/xrRender/vertex_s16.h"
 #if defined(XR_PLATFORM_ANDROID)
 #include "xrEngine/AndroidOverride.h"
 #include "xrEngine/PerfReport.h"
@@ -26,6 +33,9 @@ int g_vk_profile_req = 0;
 int g_vk_prerotate = 1;
 int g_vk_direct = 1;
 int g_vk_scene_depth_store = 0; // опыт: 1 -- глубина мира выгружается в память (нужна, только если проход мира разорвётся)
+// 23.12: проход в экран читает свой же пиксель (input attachment) -- гамма, яркость, контраст и пост-обработка без выборок
+// соседей накладываются прямо в нём. 0 -- прежний путь: отдельная цель и отдельный проход вывода.
+int g_vk_direct_fetch = 1;
 int g_vk_direct_scene = 1; // R1: мир кадра без пост-обработки -- прямо в картинку экрана
 // Мобильные текстуры: BC1 (и BC2/BC3 с ровной альфой в блоке) на чипах без BC -- в ASTC 4x4 тем же блоком, без
 // перекодирования (8 бит на пиксель вместо 32 у распаковки в RGBA8). 0 -- выключено (распаковка, как раньше).
@@ -54,6 +64,7 @@ static void vk_diag_present(VkResult r)
     else if (r == VK_SUCCESS)
         ++g_diag_presented;
 }
+int g_vk_material_cache = 1;
 int g_vk_bc_decode = 0; // 1 -- BC на процессоре для всех текстур, 2 -- для небольших (проверка пути для чипов без BC)
 // Текстуры без предзагрузки (CResourceManager::DeferredUpload): 0 -- грузить все сразу, 1 -- только при первом
 // использовании, 2 -- так на чипах без BC (Mali) и при vk_bc_decode 1.
@@ -74,6 +85,11 @@ int g_vk_evict_mb = 600; // свободно меньше -- давно не н�
 // Вершины в форматах SCALED (UBYTE4, SHORT2, SHORT4 -- координаты текстур уровня и моделей, индексы костей): 0 -- переводить
 // во float, только если чип их не читает, 1 -- всегда (проверка пути на любом чипе), 2 -- никогда.
 int g_vk_vertex_convert = 0;
+// 21.12, PLAN 16.1: SHORT2/SHORT4, которые чип не читает как SSCALED, отдаются как SNORM (вершинный шейдер умножает на 32767,
+// vertex_s16.h) -- без перевода во float. 0 -- прежний перевод во float. Менять до загрузки уровня.
+int g_vk_vertex_snorm = 1;
+// PLAN 4.11: итоговый проход прямо в экран с поворотом в вершинном шейдере (см. direct_manual_rotation).
+int g_vk_rotate_manual = 1;
 int g_vk_depth_clip = 1; // 0 -- не включать VK_EXT_depth_clip_control (проверка пути Mali), читается при создании устройства
 bool g_vk_capture_pending = false;
 // Гамма, яркость, контраст и баланс из настроек (CGammaControl::Update):
@@ -89,7 +105,6 @@ int g_vk_lite_on = 0;
 // Значение -- сколько источников пишется разом (не больше параллельных контекстов); 0 -- прежний путь: всё пишет
 // поток кадра.
 int g_vk_mt_lights = R__NUM_PARALLEL_CONTEXTS;
-int g_vk_qscan = 0; // опыт: 1 -- старый обход всей таблицы запросов при сбросе половины пула
 int g_vk_vrs = 0; // по умолчанию выключено: крупные блоки закраски видны как «пиксели»
 // Порог разницы яркости соседних пикселей готового кадра (0..1), ниже которого
 // блок 2x2 закрашивается одним запуском шейдера.
@@ -100,6 +115,7 @@ float g_vk_vrs_threshold = 0.06f;
 // 64 -- считать запуски фрагментного шейдера, 128 -- считать фрагменты.
 // Слияние проходов по подмножеству целей (0 -- выкл., для сравнения). С 10.11 включено: на Mali каждая лишняя
 // загрузка и выгрузка глубины полноэкранного прохода стоит ~0,5 мс (ТЧ R2, Poco X4 GT: видеочип 14,x -> 12,6 мс).
+int g_vk_sky_far = 1;
 int g_vk_merge = 1;
 // Отложенная очистка одного цвета, вытесненная другой очисткой, исполняется проходом без глубины: глубину в нём
 // никто не читает и не пишет, а её загрузка и выгрузка на плиточном чипе -- полный проход по памяти.
@@ -111,15 +127,33 @@ int g_vk_clear_nodepth = 1;
 // если её долго никто не трогал, проход открывается без неё. Отрисовка, которой глубина всё же понадобилась,
 // переоткрывает проход уже с глубиной (цвет при этом загружается из памяти) -- картинка не меняется никогда.
 int g_vk_depth_elide = 1;
+// Проход, который глубину и трафарет только проверяет (свет, сведение, прозрачное, искажения), не выгружает их обратно:
+// в памяти они и так те же. Учёт тот же, что у g_vk_depth_elide; отрисовка с записью переоткрывает проход.
+int g_vk_store_none = 1;
+// Барьер цели ждёт только те ступени, которым она нужна (0 -- все сразу, как было).
+int g_vk_barrier_exact = 1;
 // Предсборка конвейеров (0 -- выкл.). Конвейер, собранный посреди игры, -- рывок кадра на 3-40 мс. Бэкенд ведёт
 // список собранных конвейеров (имя программы, раскладка вершин, состояние) и хранит его рядом с кэшем конвейеров.
 // Как только пара «программа + раскладка вершин» встретилась в кадре первый раз, остальные её конвейеры из списка
 // (другие проходы, смешивание, глубина) собираются на рабочем потоке заранее.
 int g_vk_pso_warm = 1;
 int g_vk_exp = 0;
-int g_vk_exp2 = 0; // опыт 4.10 (тайловый G-буфер): 1 -- к проходу G-буфера добавляется третье вложение (накопитель), чтобы увидеть, как растут плитки
-static GLuint g_exp2_accum = 0;
 string64 g_vk_skip = "-";
+int g_vk_r1_fog = 1; // R1: туман прохода -- константой шейдера, без ветвления на пиксель
+int g_vk_r1_solid = 1; // R1: сплошное -- шейдером без discard
+// 23.12, PLAN 16.5 [≈], решение пользователя: анизотропия растительности (деревья со стволами, трава) не выше этого значения;
+// 0 -- как у остального мира (r__tf_aniso). Почти каждый пиксель листвы прозрачный и выбрасывается, а выборка 16x оплачена.
+// SD685, динамика: 2 вместо 16 -- −2,7 мс (два замера).
+int g_vk_foliage_soft = 1;
+int g_vk_foliage_aniso = 0;
+int g_vk_aniso_smart = 1;
+int g_vk_mip_smart = 1;
+int g_vk_tex_soft = 0;
+int g_vk_shader_save = 63;
+bool g_vk_lum_one = false;
+bool g_vk_sky_one = false, g_vk_clouds_one = false;
+int g_vk_env_blend = 1; // 16.2, 22.12: два кубмапа окружения смешиваются заранее -- вдвое меньше выборок в combine_1
+bool g_vk_env_single = false;
 // Опыт: отсечение граней в проходах карты теней (0 -- как задано, 1 -- наоборот, 2 -- без отсечения).
 int g_vk_smap_cull = 0;
 int g_vk_proj_cull = 0; // опыт: отсечение в атласе проектора R1 ($user$projector): 1 -- обратное, 2 -- без отсечения
@@ -130,6 +164,8 @@ std::atomic<u32> g_vk_hitch_pipelines{};
 std::atomic<u32> g_vk_uploads{};
 std::atomic<u64> g_vk_upload_bytes{}, g_vk_upload_ticks{};
 
+static bool finish_prepare(); // чтение своего пикселя в проходе (ниже)
+
 namespace
 {
 constexpr u32 COLOR_SLOTS = 3;
@@ -139,7 +175,7 @@ constexpr u32 POOL_SETS = 512;
 // мест, иначе сброс затёр бы ответы, которые движок ещё не прочитал.
 constexpr u32 QUERY_SLOTS = 2048;
 // Ключ набора: программа, буфер констант, представления и сэмплеры.
-constexpr size_t VK_SET_KEY_MAX = sizeof(GLuint) + sizeof(VkBuffer) +
+constexpr size_t VK_SET_KEY_MAX = sizeof(u64) + sizeof(VkBuffer) +
     VK_MAX_TEXTURE_STAGES * (sizeof(VkImageView) + sizeof(VkSampler));
 
 // Кусок памяти под константы кадра. Набор дескрипторов ссылается на буфер
@@ -184,6 +220,11 @@ struct vk_pipeline_key
     u32 offSlots;   // цели открытого прохода, в которые отрисовка не пишет (слияние проходов): маска записи 0
     u32 legacyState; // запасной путь (Vulkan 1.2): cull, обход, топология, глубина, трафарет; в пути 1.3 всегда 0
     u32 vertexFix; // целые форматы SCALED вершин переведены во float (чип их не читает, см. vertex_fix_of)
+    u32 fsConst; // константа 202 пиксельного шейдера: combine_1 -- один кубмап окружения, трава в тенях -- только прозрачность
+    u32 directRotate; // 22.12, PLAN 4.11: поворот в вершинном шейдере итогового прохода в экран (0 / 1 -- 90° / 2 -- 270°); бит 4 -- проход, читающий свой пиксель (direct_screen::fetch)
+    u32 solid;        // R1: шейдер без discard (vk_program_runtime::fragmentSolid)
+    u32 r1Fog;        // R1: туман известен заранее (константа 204): 1 -- есть, 2 -- нет
+    u32 mipOne;       // константа 205: читается один уровень текстуры, граница уровней размывается (mip_dither.h)
 };
 
 struct vk_pipeline_hash
@@ -339,6 +380,33 @@ int vertex_location(u32 usage, u32 index)
     return base[usage] + int(index);
 }
 
+bool vertex_format_readable(VkFormat format)
+{
+    VkFormatProperties properties{};
+    vkGetPhysicalDeviceFormatProperties(HW.gpu, format, &properties);
+    return (properties.bufferFeatures & VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT) != 0;
+}
+
+// PLAN 16.1: SHORT2/SHORT4 -- SNORM вместо SSCALED (чип не читает SSCALED, SNORM читает; шейдер умножает на 32767).
+bool vertex_short_snorm(u32 type)
+{
+    if (!g_vk_vertex_snorm || g_vk_vertex_convert != 0 || (type != D3DDECLTYPE_SHORT2 && type != D3DDECLTYPE_SHORT4))
+        return false;
+    static std::atomic<int> state[2] = { -1, -1 };
+    const int slot = type == D3DDECLTYPE_SHORT2 ? 0 : 1;
+    int known = state[slot].load(std::memory_order_relaxed);
+    if (known < 0)
+    {
+        const VkFormat scaled = slot ? VK_FORMAT_R16G16B16A16_SSCALED : VK_FORMAT_R16G16_SSCALED;
+        const VkFormat snorm = slot ? VK_FORMAT_R16G16B16A16_SNORM : VK_FORMAT_R16G16_SNORM;
+        known = !vertex_format_readable(scaled) && vertex_format_readable(snorm) ? 1 : 0;
+        if (state[slot].exchange(known) < 0 && known)
+            Msg("* Vulkan: формат вершин %d не читается чипом -- вершины идут как %d (SNORM), без перевода во float",
+                int(scaled), int(snorm));
+    }
+    return known == 1;
+}
+
 // Формат атрибута. Ненормализованные целые GL превращал в float при чтении, в
 // Vulkan то же делают форматы SCALED.
 VkFormat vertex_format(u32 type)
@@ -357,8 +425,8 @@ VkFormat vertex_format(u32 type)
     case D3DDECLTYPE_D3DCOLOR: return VK_FORMAT_R8G8B8A8_UNORM;
 #endif
     case D3DDECLTYPE_UBYTE4: return VK_FORMAT_R8G8B8A8_USCALED;
-    case D3DDECLTYPE_SHORT2: return VK_FORMAT_R16G16_SSCALED;
-    case D3DDECLTYPE_SHORT4: return VK_FORMAT_R16G16B16A16_SSCALED;
+    case D3DDECLTYPE_SHORT2: return vertex_short_snorm(type) ? VK_FORMAT_R16G16_SNORM : VK_FORMAT_R16G16_SSCALED;
+    case D3DDECLTYPE_SHORT4: return vertex_short_snorm(type) ? VK_FORMAT_R16G16B16A16_SNORM : VK_FORMAT_R16G16B16A16_SSCALED;
     case D3DDECLTYPE_UBYTE4N: return VK_FORMAT_R8G8B8A8_UNORM;
     case D3DDECLTYPE_SHORT2N: return VK_FORMAT_R16G16_SNORM;
     case D3DDECLTYPE_SHORT4N: return VK_FORMAT_R16G16B16A16_SNORM;
@@ -416,6 +484,8 @@ bool vertex_type_converted(u32 type)
         return false;
     if (g_vk_vertex_convert == 1)
         return true;
+    if (vertex_short_snorm(type))
+        return false;
     static std::atomic<int> supported[3] = { -1, -1, -1 };
     int known = supported[slot].load(std::memory_order_relaxed);
     if (known < 0)
@@ -645,6 +715,7 @@ struct vk_retired
     VkDescriptorSetLayout setLayout{};
     VkShaderModule vertex{};
     VkShaderModule fragment{};
+    VkShaderModule fragmentSolid{};
 };
 
 // Состояние одного контекста записи.
@@ -692,11 +763,14 @@ struct vk_context
     // Запись идёт во вторичный буфер внутри прохода потока кадра (vk_backend_secondary_begin): проход «открыт» с
     // начала записи, ни открыть другой, ни закрыть его, ни поставить барьер этот буфер не может.
     bool secondary{};
+    u32 secondarySet{};
     VkCommandBuffer secondaryCmd{}; // дописанный вторичный буфер, ждёт vk_backend_secondary_execute
     // Проход потока кадра открыт для вторичных буферов: своих отрисовок в него писать нельзя.
     bool passSecondary{};
     bool passDirect{}; // итоговый проход рисуется прямо в картинку экрана
     bool passScene{};  // ...вместе с глубиной: в проходе мир кадра (vk_backend_scene_direct)
+    bool passHeat{};   // карта искажений участка (vk_backend_heat_begin): лежит повёрнутой, как картинка экрана
+    VkRect2D heatRect{}; // её участок, отсчёт снизу, до поворота
     bool passVrs{}; // к проходу подключена карта частоты закраски
     u32 passSamples{ 1 }; // MSAA: сэмплов у вложений прохода
     bool passSmap{}; // проход рисует карту теней (опыт vk_smap_cull)
@@ -714,6 +788,8 @@ struct vk_context
         u32 ordinal{}; // который по счёту проход с этими целями в кадре
         u32 quiet{};   // сколько проходов подряд глубина не понадобилась
         u32 misses{};  // сколько раз прогноз не сбылся
+        u32 writeQuiet{};  // сколько проходов подряд глубину и трафарет не писали
+        u32 writeMisses{};
     };
     static constexpr u32 ELIDE_MAX = 96;
     static constexpr u32 ELIDE_QUIET = 90; // проходов подряд без глубины, после которых она не привязывается
@@ -732,6 +808,10 @@ struct vk_context
     s32 passElideSlot{ -1 };
     s32 forceSlot{ -1 };
     bool forceDepth{};      // проход переоткрывается с глубиной
+    struct aniso_entry { pcstr name; bool fine; };
+    aniso_entry anisoNames[512]{};
+    bool passDepthKept{};    // глубина прохода не выгружается (g_vk_store_none)
+    bool passDepthWritten{}; // проход писал глубину или трафарет
     bool passDepthElided{}; // глубина прохода не привязана
     bool passDepthUsed{};   // хоть одна отрисовка (или очистка) прохода тронула глубину или трафарет
 
@@ -750,6 +830,12 @@ struct vk_context
     bool touchedOverflow{};
     GLuint clearColorTarget[COLOR_SLOTS]{};
     GLuint clearDepthTarget{};
+    GLuint areaTarget{}; // vk_backend_set_depth_area: участок area этой цели глубины
+    VkRect2D area{};
+    GLuint colorAreaTarget{}; // vk_backend_set_color_area: участок colorArea этой цели цвета
+    VkRect2D colorArea{};
+    VkRect2D passArea{}; // область открытого прохода
+    bool passPart{}; // она меньше цели: очистка и отсечение ограничены ею
     bool clearHasColor{};
     bool clearHasDepth{};
     bool clearHasStencil{};
@@ -776,7 +862,7 @@ struct vk_context
         u64 version{};
         VkBuffer buffer{};
     };
-    buffer_memo memoVertex, memoVertex2, memoIndex;
+    buffer_memo memoBuffers[64]; // ячейка -- младшие биты имени
     VkBuffer boundVertexBuffer{};
     VkBuffer boundVertexBuffer2{};
     u32 boundVertexStride{};
@@ -841,6 +927,26 @@ struct vk_context
         VkDescriptorSet set{};
     };
     std::unordered_map<u64, set_entry> setCache;
+
+    // К115. Материал (программа, состояние, текстуры) -> готовый набор. Только для загруженных текстур: у целей рендера
+    // раскладка меняется по ходу кадра. Буфер констант у каждого кадра в полёте свой, поэтому наборов несколько.
+    struct material_entry
+    {
+        static constexpr u32 SLOTS = 12, SETS = 4;
+        GLuint program{};
+        u32 count{};
+        const vkState* state{};
+        const CTexture* textures[SLOTS]{};
+        GLuint surfaces[SLOTS]{};
+        VkBuffer buffers[SETS]{};
+        VkDescriptorSet sets[SETS]{};
+        u32 next{};
+    };
+    static constexpr u32 MATERIALS = 1024;
+    xr_vector<material_entry> materials;
+    u64 materialOptions{};
+    u32 materialFrame{ u32(-1) };
+    u32 materialGeneration{};
     xr_vector<VkDescriptorPool> keptPools;
     size_t keptPool{};
     u64 setsGeneration{};
@@ -852,6 +958,27 @@ struct vk_context
     vk_pipeline_key lastPipelineKey{};
     VkPipeline lastPipeline{};
 
+    // Несколько последних программ и конвейеров (21.12, PLAN 14.1). Отрисовки чередуют шейдеры (земля -> дерево ->
+    // земля), и память на один элемент промахивалась: каждая смена шла под общий замок b.tables и в хеш-таблицу,
+    // дважды. Кэш свой у контекста -- без замка; сбрасывается по g_vk_programs_generation (программа забыта,
+    // рендер остановлен), то есть тогда же, когда пустеют общие таблицы. Промах -- как раньше, через таблицы.
+    static constexpr u32 RECENT = 16;
+    struct recent_program
+    {
+        GLuint id{};
+        vk_program_runtime* runtime{};
+    };
+    struct recent_pipeline
+    {
+        vk_pipeline_key key{};
+        VkPipeline pipeline{};
+    };
+    recent_program recentPrograms[RECENT]{};
+    recent_pipeline recentPipelines[RECENT]{};
+    u32 recentProgramNext{};
+    u32 recentPipelineNext{};
+    u32 recentGeneration{ u32(-1) };
+
     u32 draws{};
     u32 passes{};
     u32 skipped{};
@@ -861,6 +988,8 @@ struct vk_context
     // командного буфера, и найти её потом почти нечем.
     std::atomic<u64> owner{};
 };
+
+constexpr u32 HEAT_RECTS = 6; // участков искажений за кадр (как в CRenderTarget)
 
 struct vk_backend_data
 {
@@ -900,7 +1029,7 @@ struct vk_backend_data
         bool smap{}, projector{};
         // Запасной путь (классические проходы): буферы наследуют совместимый проход -- те же форматы.
         VkRenderPass legacyPass{};
-    } secondaryPass;
+    } secondaryPasses[2];
     // Буферы параллельных контекстов, дописанные и ждущие своего места в
     // очереди. Ставит их туда поток кадра: разрезать свою запись он должен сам,
     // рабочий поток не знает, в каком она состоянии.
@@ -971,16 +1100,23 @@ struct vk_backend_data
         u32 imageIndex{};
         GLuint target{}; // цель вывода прошлого кадра
         VkFormat format{ VK_FORMAT_UNDEFINED };
-        VkRenderPass passClear{};
-        VkRenderPass passLoad{};
+        // Проходы и кадровые буферы -- парами: [0] обычные, [1] с картинкой экрана ещё и как input attachment. Набор
+        // выбирается на весь кадр (fetch) при получении картинки; конвейеры наборов разные.
+        bool fetch{};
+        bool fetchFailed{};
+        bool postArmed{}; // движок: после мира будет vk_backend_post
+        VkRenderPass passClear[2]{};
+        VkRenderPass passLoad[2]{};
         VkRenderPass passPresent{}; // запасной путь: проход вывода (содержимое не нужно)
         // Мир прямо в экран: цвет картинки экрана + собственная глубина (размер картинки цепочки, т. е. повёрнутый).
         bool sceneArmed{};  // движок: первый проход в (sceneRt, sceneZb) -- мир кадра
         bool sceneActive{}; // мир этого кадра рисуется в картинку экрана
         GLuint sceneRt{};
         GLuint sceneZb{};
-        VkRenderPass sceneClear{};
-        VkRenderPass sceneLoad{};
+        VkRenderPass sceneClear[2]{};
+        VkRenderPass sceneLoad[2]{};
+        VkRenderPass sceneClearKeep[2]{}; // глубина выгружается: её читает карта искажений участка
+        bool sceneKeep{};
         VkImage sceneDepth{};
         VkImageView sceneDepthView{};
         vk_allocation sceneDepthMemory;
@@ -989,10 +1125,45 @@ struct vk_backend_data
         VkSwapchainKHR sceneSwapchain{};
         u32 sceneSerial{};
         int sceneDepthStored{ -1 }; // g_vk_scene_depth_store, с которым собраны проходы
-        xr_vector<VkFramebuffer> sceneFramebuffers;
+        xr_vector<VkFramebuffer> sceneFramebuffers[2];
+        // PLAN 4.18: искажения (жар костра, аномалии) участком -- мир остаётся в картинке экрана, карта искажений и копия
+        // картинки делаются только вокруг источника. Всё лежит в координатах картинки экрана (с поворотом).
+        struct heat_pass
+        {
+            VkImage map{}, copy{};
+            VkImageView mapView{}, copyView{};
+            vk_allocation mapMemory, copyMemory;
+            VkRenderPass pass{};     // первый участок кадра
+            VkRenderPass passNext{}; // следующие: карта уже в раскладке чтения, соседние участки сохраняются
+            VkFramebuffer framebuffer{};
+            VkExtent2D granularity{ 1, 1 };
+            VkDescriptorSetLayout setLayout{};
+            VkPipelineLayout layout{};
+            VkDescriptorPool pool{};
+            VkDescriptorSet sets[CHW::FRAMES_IN_FLIGHT]{};
+            VkSampler sampler{};
+            VkPipeline pipeline[2]{};
+            VkRect2D rects[HEAT_RECTS]{}; // участки в координатах картинки экрана
+            u32 count{};
+            bool ready{}, failed{};
+        } heat;
+        // Отрисовки на весь экран, читающие свой пиксель: [0] пост-обработка, [1] гамма, яркость, контраст.
+        struct finish_pass
+        {
+            VkDescriptorSetLayout setLayout{};
+            VkPipelineLayout layout{};
+            VkDescriptorPool pool{};
+            VkDescriptorSet sets[CHW::FRAMES_IN_FLIGHT]{};
+            VkSampler sampler{};
+            VkPipeline pipeline[2][2]{}; // [вид][проход с глубиной]
+            VkFormat format{ VK_FORMAT_UNDEFINED };
+            VkFormat depthFormat{ VK_FORMAT_UNDEFINED };
+            bool written{}; // набор этого кадра заполнен
+            bool ready{};
+        } finish;
         VkSwapchainKHR swapchain{};
         u32 serial{}; // HW.swapchainSerial, при котором собраны кадровые буферы
-        xr_vector<VkFramebuffer> framebuffers;
+        xr_vector<VkFramebuffer> framebuffers[2];
         bool failed{};
     } direct;
 
@@ -1073,6 +1244,8 @@ struct vk_backend_data
         u64 frame{ u64(-1) };
         bool written{};
         bool empty{};       // между началом и концом не было ни одной отрисовки
+        bool known{};       // ответ забран (через два кадра после выдачи)
+        u64 value{};
     };
     std::unordered_map<GLuint, query_record> queries;
     // Запросы с ответом на видеочипе: сброс половины пула идёт по этому списку, а не по всей таблице
@@ -1149,6 +1322,8 @@ void collect(bool all)
             vkDestroyShaderModule(HW.device, item.vertex, nullptr);
         if (item.fragment)
             vkDestroyShaderModule(HW.device, item.fragment, nullptr);
+        if (item.fragmentSolid)
+            vkDestroyShaderModule(HW.device, item.fragmentSolid, nullptr);
         b.retired[i] = std::move(b.retired.back());
         b.retired.pop_back();
     }
@@ -1316,6 +1491,7 @@ void descriptor_cache_drop(vk_context& c)
     c.keptPools.clear();
     c.keptPool = 0;
     c.setCache.clear();
+    c.materials.clear();
     c.setCached = VK_NULL_HANDLE;
     c.lastInputs = vk_context::draw_inputs{};
     c.setsGeneration = b.setsGeneration.load();
@@ -1362,7 +1538,15 @@ VkBuffer buffer{};
 vk_allocation memory{};
 bool failed{};
 u32 frame{}, index{};
-char labels[2][PASSES][112]{};
+// Подписи собираются только при отчёте: здесь -- из чего их собрать.
+struct label
+{
+    GLuint target{};
+    u8 colors{};
+    bool depth{}, direct{};
+    pcstr why{};
+};
+label labels[2][PASSES]{};
 u32 labelFrame[2]{};
 } // namespace crumbs
 
@@ -1401,11 +1585,8 @@ void crumbs_mark(vk_context& c, pcstr why)
     if (crumbs::index >= crumbs::PASSES)
         return;
     const u32 i = crumbs::index++;
-    vk_texture info;
-    pcstr target = c.passColor[0] && vk_texture_info(c.passColor[0], info) && info.name.c_str() ? info.name.c_str() :
-        c.passDirect ? "экран" : c.passDepth ? "только глубина" : "?";
-    xr_sprintf(crumbs::labels[frame & 1][i], "%s, целей %u%s, конец: %s", target,
-        u32(!!c.passColor[0]) + u32(!!c.passColor[1]) + u32(!!c.passColor[2]), c.passDepth ? " + глубина" : "", why);
+    crumbs::labels[frame & 1][i] = { c.passColor[0], u8(!!c.passColor[0] + !!c.passColor[1] + !!c.passColor[2]),
+        c.passDepth != 0, c.passDirect, why };
     vkCmdFillBuffer(c.cmd, crumbs::buffer, 0, 4, (frame << 8) | (i + 1));
 }
 
@@ -1422,10 +1603,16 @@ void pass_end(vk_context& c, pcstr why = "?")
             e.quiet = 0;
         else if (e.quiet < 1000000)
             ++e.quiet;
+        if (c.passDepthWritten)
+            e.writeQuiet = 0;
+        else if (e.writeQuiet < 1000000)
+            ++e.writeQuiet;
     }
     c.passElideSlot = -1;
     c.passDepthElided = false;
     c.passDepthUsed = false;
+    c.passDepthKept = false;
+    c.passDepthWritten = false;
     if (c.passScene)
         xr_strcpy(g_scene_end_why, why);
     if (g_vk_profile)
@@ -1444,6 +1631,7 @@ void pass_end(vk_context& c, pcstr why = "?")
         vkCmdEndRenderPass(c.cmd);
         c.passDirect = false;
         c.passScene = false;
+        c.passHeat = false;
     }
     else if (HW.legacyRendering)
         vkCmdEndRenderPass(c.cmd);
@@ -1627,6 +1815,18 @@ void frame_wait(u64& profileTicks, u64 started)
 #endif
 }
 
+// Поток показа разгружает поток кадра на ~1,7 мс, но когда кадр держит видеочип, это ничего не даёт, а тяжёлые кадры
+// становятся длиннее на ~1 мс (замеры 25.12). Поэтому он работает, только пока поток кадра видеочипа не ждёт.
+bool g_presentThreaded = false;
+
+void present_thread_choose(double waitedMs)
+{
+    static double usual = 0;
+    usual += (std::min(waitedMs, 50.0) - usual) * 0.05;
+    g_presentThreaded = g_vk_present_thread > 1 ||
+        (g_vk_present_thread == 1 && usual < (g_presentThreaded ? 1.5 : 0.5));
+}
+
 // Начало кадра: общее на все контексты делается один раз.
 void frame_start()
 {
@@ -1634,6 +1834,7 @@ void frame_start()
     CHW::FrameContext& frame = HW.frames[HW.frameSlot];
     const u64 fenceStarted = CPU::QPC();
     vk_wait_fence(frame.fence, "ожидание кадра");
+    present_thread_choose(double(CPU::QPC() - fenceStarted) * 1000.0 / double(CPU::qpc_freq));
     frame_wait(b.fenceTicks, fenceStarted);
     vkResetFences(HW.device, 1, &frame.fence);
 
@@ -1659,6 +1860,10 @@ void frame_start()
     b.queryHidden = 0;
 }
 
+// Запасной набор буферов потока кадра. Готов -- принадлежит потоку кадра, не готов -- ждёт очистки в потоке показа.
+vk_context::frame_commands g_spareCommands;
+std::atomic<bool> g_spareReady{ true };
+
 // Запись контекста: свой буфер команд и свои кэши на этот кадр.
 VkCommandBuffer context_begin(vk_context& c)
 {
@@ -1673,6 +1878,15 @@ VkCommandBuffer context_begin(vk_context& c)
         frame_start();
 
     vk_context::frame_commands& commands = c.commands[HW.frameSlot];
+    // Сброс пула кадра стоит ~0,75 мс (Adreno 610): берём пул, который поток показа уже очистил, а этот отдаём ему.
+    bool cleanPool = false;
+    if (g_presentThreaded && c.id == CHW::IMM_CTX_ID && c.frame != b.frame &&
+        g_spareReady.load(std::memory_order_acquire))
+    {
+        std::swap(commands, g_spareCommands);
+        g_spareReady.store(false, std::memory_order_relaxed);
+        cleanPool = true;
+    }
     if (!commands.pool)
     {
         VkCommandPoolCreateInfo poolInfo{ VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
@@ -1685,7 +1899,8 @@ VkCommandBuffer context_begin(vk_context& c)
     if (c.frame != b.frame)
     {
         c.frame = b.frame;
-        vkResetCommandPool(HW.device, commands.pool, 0);
+        if (!cleanPool)
+            vkResetCommandPool(HW.device, commands.pool, 0);
         commands.used = 0;
         commands.secondaryUsed = 0;
 
@@ -1710,7 +1925,7 @@ VkCommandBuffer context_begin(vk_context& c)
     if (c.secondary)
     {
         // Вторичный буфер: проход уже открыт потоком кадра, буфер его продолжает.
-        const vk_backend_data::secondary_pass& sp = b.secondaryPass;
+        const vk_backend_data::secondary_pass& sp = b.secondaryPasses[c.secondarySet];
         if (commands.secondaryUsed >= commands.secondaries.size())
         {
             VkCommandBufferAllocateInfo allocInfo{ VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
@@ -1757,6 +1972,8 @@ VkCommandBuffer context_begin(vk_context& c)
         c.occOpen = -1;
         std::memcpy(c.passColor, sp.color, sizeof(c.passColor));
         c.passDepth = sp.depth;
+        c.passPart = c.passDepth && c.passDepth == c.areaTarget && !c.passColor[0];
+        c.passArea = c.passPart ? c.area : VkRect2D{ { 0, 0 }, { sp.width, sp.height } };
         std::memcpy(c.passColorFormat, sp.colorFormat, sizeof(c.passColorFormat));
         c.passDepthFormat = sp.depthFormat;
         c.passSamples = sp.samples;
@@ -1818,13 +2035,6 @@ VkCommandBuffer context_begin(vk_context& c)
     {
         const u32 half = HW.frameSlot % 2;
         vkCmdResetQueryPool(c.cmd, b.queryPool, half * QUERY_SLOTS, QUERY_SLOTS);
-        if (g_vk_qscan)
-        {
-            for (auto& query : b.queries)
-                if (query.second.written && query.second.slot / QUERY_SLOTS == half)
-                    query.second.written = false;
-            b.queriesWritten.clear();
-        }
         size_t keep = 0;
         for (const auto& entry : b.queriesWritten)
         {
@@ -1833,7 +2043,16 @@ VkCommandBuffer context_begin(vk_context& c)
             if (it == b.queries.end() || !it->second.written || it->second.slot != entry.second)
                 continue;
             if (it->second.slot / QUERY_SLOTS == half)
+            {
+                // Кадр, выдавший эти запросы, видеочип закончил (его ограждение дождались): ответ забирается здесь, до
+                // сброса мест. Раньше место спрашивали сразу после выдачи и получали ответ позапрошлого кадра, то есть
+                // запроса, который занимал то же место, -- возможно, чужого.
+                u64 value = 0;
                 it->second.written = false;
+                it->second.known = VK_SUCCESS == vkGetQueryPoolResults(HW.device, b.queryPool, it->second.slot, 1,
+                    sizeof(value), &value, sizeof(value), VK_QUERY_RESULT_64_BIT);
+                it->second.value = value;
+            }
             else
                 b.queriesWritten[keep++] = entry;
         }
@@ -1866,7 +2085,7 @@ VkCommandBuffer context_begin(vk_context& c)
 //
 // Вызывающий держит orderLock: закрывать запись из двух потоков разом нельзя --
 // командный буфер этого не терпит, и драйвер падает.
-void context_finish_locked(vk_context& c)
+void context_finish_locked(vk_context& c, bool endLater = false)
 {
     vk_backend_data& b = B();
     // Отложенные очистки исполнены раньше, вне замка (imm_sync, конец
@@ -1879,7 +2098,8 @@ void context_finish_locked(vk_context& c)
     pass_end(c, "конец буфера");
     ts_write(c, c.tsOpen);
     xr_strcpy(c.tsOpen, "после конца буфера");
-    vkEndCommandBuffer(c.cmd);
+    if (!endLater) // иначе буфер закрывает поток показа
+        vkEndCommandBuffer(c.cmd);
     c.recording = false;
     b.order.push_back(c.cmd);
 }
@@ -1947,6 +2167,27 @@ struct vk_pass_clear
     const u8* stencil{};
 };
 
+// Умеет ли цепочка показа проход, читающий свой пиксель.
+static bool fetch_supported()
+{
+    return !B().direct.fetchFailed && (HW.swapchainUsage & VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT);
+}
+
+static bool fetch_possible() { return g_vk_direct_fetch && fetch_supported(); }
+
+// Набор с чтением своего пикселя: картинка экрана -- цвет и input attachment сразу (раскладка GENERAL только внутри прохода,
+// снаружи всё как у обычного), плюс зависимость прохода от самого себя -- для барьера между записью цвета и чтением.
+static const VkAttachmentReference FETCH_REF{ 0, VK_IMAGE_LAYOUT_GENERAL };
+static const VkSubpassDependency FETCH_DEPENDENCY{ 0, 0, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_INPUT_ATTACHMENT_READ_BIT,
+    VK_DEPENDENCY_BY_REGION_BIT };
+
+static void fetch_failed(pcstr what)
+{
+    Msg("! Vulkan: проход с чтением своего пикселя не собран (%s) -- гамма и пост-обработка прежним путём", what);
+    B().direct.fetchFailed = true;
+}
+
 // Проходы и кадровые буферы для итогового прохода прямо в экран: пересоздаются
 // вместе с цепочкой показа (Reset её пересоздаёт после простоя видеочипа).
 bool direct_prepare()
@@ -1955,31 +2196,41 @@ bool direct_prepare()
     vk_backend_data::direct_screen& d = b.direct;
     if (d.failed)
         return false;
-    if (d.passLoad && d.swapchain == HW.swapchain && d.serial == HW.swapchainSerial && d.format == HW.swapchainFormat &&
-        d.framebuffers.size() == HW.swapchainViews.size())
+    if (d.passLoad[0] && d.swapchain == HW.swapchain && d.serial == HW.swapchainSerial && d.format == HW.swapchainFormat &&
+        d.framebuffers[0].size() == HW.swapchainViews.size())
         return true;
 
     // Цепочка другая -- картинка, полученная из прежней, недействительна.
     d.active = false;
     d.started = false;
 
-    for (VkFramebuffer framebuffer : d.framebuffers)
-        vkDestroyFramebuffer(HW.device, framebuffer, nullptr);
-    d.framebuffers.clear();
+    for (auto& framebuffers : d.framebuffers)
+    {
+        for (VkFramebuffer framebuffer : framebuffers)
+            if (framebuffer)
+                vkDestroyFramebuffer(HW.device, framebuffer, nullptr);
+        framebuffers.clear();
+    }
     if (d.format != HW.swapchainFormat)
     {
-        if (d.passClear)
-            vkDestroyRenderPass(HW.device, d.passClear, nullptr);
-        if (d.passLoad)
-            vkDestroyRenderPass(HW.device, d.passLoad, nullptr);
+        for (u32 set = 0; set < 2; ++set)
+        {
+            if (d.passClear[set])
+                vkDestroyRenderPass(HW.device, d.passClear[set], nullptr);
+            if (d.passLoad[set])
+                vkDestroyRenderPass(HW.device, d.passLoad[set], nullptr);
+            d.passClear[set] = d.passLoad[set] = VK_NULL_HANDLE;
+        }
         if (d.passPresent)
             vkDestroyRenderPass(HW.device, d.passPresent, nullptr);
-        d.passClear = d.passLoad = d.passPresent = VK_NULL_HANDLE;
+        d.passPresent = VK_NULL_HANDLE;
     }
 
-    if (!d.passLoad)
+    for (u32 set = 0; set < 2; ++set)
     {
-        for (int i = 0; i < (HW.legacyRendering ? 3 : 2); ++i)
+        if (d.passLoad[set] || (set && !fetch_supported()))
+            continue;
+        for (int i = 0; i < (HW.legacyRendering && !set ? 3 : 2); ++i)
         {
             const bool first = i == 0;
             const bool present = i == 2; // запасной путь: вывод кадра, прежнее содержимое не нужно
@@ -2002,7 +2253,9 @@ bool direct_prepare()
             VkSubpassDescription subpass{};
             subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
             subpass.colorAttachmentCount = 1;
-            subpass.pColorAttachments = refs;
+            subpass.pColorAttachments = set ? &FETCH_REF : refs;
+            subpass.inputAttachmentCount = set;
+            subpass.pInputAttachments = set ? &FETCH_REF : nullptr;
 
             // Картинку экрана ждут на выводе цвета -- там же, где кадр ждёт
             // её получения (семафор в vkQueueSubmit).
@@ -2024,33 +2277,49 @@ bool direct_prepare()
             info.pAttachments = &attachment;
             info.subpassCount = 1;
             info.pSubpasses = &subpass;
-            info.dependencyCount = 1;
-            info.pDependencies = &dependency;
+            const VkSubpassDependency dependencies[2] = { dependency, FETCH_DEPENDENCY };
+            info.dependencyCount = 1 + set;
+            info.pDependencies = dependencies;
             if (!vk_ok(vkCreateRenderPass(HW.device, &info, nullptr,
-                           first ? &d.passClear : present ? &d.passPresent : &d.passLoad),
+                           first ? &d.passClear[set] : present ? &d.passPresent : &d.passLoad[set]),
                     "vkCreateRenderPass (итоговый проход)"))
             {
+                if (set)
+                {
+                    fetch_failed("render pass");
+                    break;
+                }
                 d.failed = true;
                 return false;
             }
         }
     }
 
-    d.framebuffers.resize(HW.swapchainViews.size(), VK_NULL_HANDLE);
-    for (size_t i = 0; i < HW.swapchainViews.size(); ++i)
+    for (u32 set = 0; set < 2; ++set)
     {
-        VkFramebufferCreateInfo info{ VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO };
-        info.renderPass = d.passLoad;
-        info.attachmentCount = 1;
-        info.pAttachments = &HW.swapchainViews[i];
-        info.width = HW.swapchainExtent.width;
-        info.height = HW.swapchainExtent.height;
-        info.layers = 1;
-        if (!vk_ok(vkCreateFramebuffer(HW.device, &info, nullptr, &d.framebuffers[i]),
-                "vkCreateFramebuffer (итоговый проход)"))
+        if (!d.passLoad[set] || (set && !fetch_supported()))
+            continue;
+        d.framebuffers[set].resize(HW.swapchainViews.size(), VK_NULL_HANDLE);
+        for (size_t i = 0; i < HW.swapchainViews.size(); ++i)
         {
-            d.failed = true;
-            return false;
+            VkFramebufferCreateInfo info{ VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO };
+            info.renderPass = d.passLoad[set];
+            info.attachmentCount = 1;
+            info.pAttachments = &HW.swapchainViews[i];
+            info.width = HW.swapchainExtent.width;
+            info.height = HW.swapchainExtent.height;
+            info.layers = 1;
+            if (!vk_ok(vkCreateFramebuffer(HW.device, &info, nullptr, &d.framebuffers[set][i]),
+                    "vkCreateFramebuffer (итоговый проход)"))
+            {
+                if (set)
+                {
+                    fetch_failed("кадровый буфер");
+                    break;
+                }
+                d.failed = true;
+                return false;
+            }
         }
     }
     d.swapchain = HW.swapchain;
@@ -2059,26 +2328,70 @@ bool direct_prepare()
     return true;
 }
 
+// Размерозависимая часть прохода искажений (и конвейер: он собран под passLoad). Зовётся после простоя видеочипа.
+void heat_destroy()
+{
+    vk_backend_data::direct_screen::heat_pass& h = B().direct.heat;
+    if (h.framebuffer)
+        vkDestroyFramebuffer(HW.device, h.framebuffer, nullptr);
+    if (h.pass)
+        vkDestroyRenderPass(HW.device, h.pass, nullptr);
+    if (h.passNext)
+        vkDestroyRenderPass(HW.device, h.passNext, nullptr);
+    for (VkPipeline& pipeline : h.pipeline)
+    {
+        if (pipeline)
+            vkDestroyPipeline(HW.device, pipeline, nullptr);
+        pipeline = VK_NULL_HANDLE;
+    }
+    if (h.mapView)
+        vkDestroyImageView(HW.device, h.mapView, nullptr);
+    if (h.copyView)
+        vkDestroyImageView(HW.device, h.copyView, nullptr);
+    if (h.map)
+    {
+        vkDestroyImage(HW.device, h.map, nullptr);
+        vk_memory_free(h.mapMemory);
+    }
+    if (h.copy)
+    {
+        vkDestroyImage(HW.device, h.copy, nullptr);
+        vk_memory_free(h.copyMemory);
+    }
+    h.framebuffer = VK_NULL_HANDLE;
+    h.pass = h.passNext = VK_NULL_HANDLE;
+    h.mapView = h.copyView = VK_NULL_HANDLE;
+    h.map = h.copy = VK_NULL_HANDLE;
+    h.ready = false;
+    h.count = 0;
+}
+
 // Проходы, глубина и кадровые буферы мира прямо в экран. Пересоздаются при смене цепочки, формата глубины или
 // размера (глубина -- размера картинки цепочки: с поворотом драйвером это повёрнутый размер).
 bool scene_prepare(VkFormat depthFormat)
 {
     vk_backend_data::direct_screen& d = B().direct;
-    if (d.sceneClear && d.sceneSwapchain == HW.swapchain && d.sceneSerial == d.serial &&
-        d.sceneDepthFormat == depthFormat && d.sceneDepthStored == g_vk_scene_depth_store && d.sceneFramebuffers.size() == HW.swapchainViews.size() &&
+    if (d.sceneClear[0] && d.sceneSwapchain == HW.swapchain && d.sceneSerial == d.serial &&
+        d.sceneDepthFormat == depthFormat && d.sceneDepthStored == g_vk_scene_depth_store && d.sceneFramebuffers[0].size() == HW.swapchainViews.size() &&
         d.sceneDepthExtent.width == HW.swapchainExtent.width && d.sceneDepthExtent.height == HW.swapchainExtent.height)
         return true;
 
-    if (d.sceneClear || d.sceneDepth)
+    if (d.sceneClear[0] || d.sceneDepth)
         vk_device_wait_idle();
-    for (VkFramebuffer framebuffer : d.sceneFramebuffers)
-        vkDestroyFramebuffer(HW.device, framebuffer, nullptr);
-    d.sceneFramebuffers.clear();
-    if (d.sceneClear)
-        vkDestroyRenderPass(HW.device, d.sceneClear, nullptr);
-    if (d.sceneLoad)
-        vkDestroyRenderPass(HW.device, d.sceneLoad, nullptr);
-    d.sceneClear = d.sceneLoad = VK_NULL_HANDLE;
+    heat_destroy();
+    for (u32 set = 0; set < 2; ++set)
+    {
+        for (VkFramebuffer framebuffer : d.sceneFramebuffers[set])
+            if (framebuffer)
+                vkDestroyFramebuffer(HW.device, framebuffer, nullptr);
+        d.sceneFramebuffers[set].clear();
+        for (VkRenderPass* pass : { &d.sceneClear[set], &d.sceneLoad[set], &d.sceneClearKeep[set] })
+        {
+            if (*pass)
+                vkDestroyRenderPass(HW.device, *pass, nullptr);
+            *pass = VK_NULL_HANDLE;
+        }
+    }
     if (d.sceneDepthView)
         vkDestroyImageView(HW.device, d.sceneDepthView, nullptr);
     if (d.sceneDepth)
@@ -2129,9 +2442,12 @@ bool scene_prepare(VkFormat depthFormat)
     if (!vk_ok(vkCreateImageView(HW.device, &viewInfo, nullptr, &d.sceneDepthView), "vkCreateImageView (глубина мира)"))
         return fail("представление глубины");
 
-    for (int i = 0; i < 2; ++i)
+    for (int n = 0; n < (fetch_supported() ? 6 : 3); ++n)
     {
-        const bool first = i == 0;
+        const int i = n % 3;
+        const u32 set = u32(n / 3);
+        const bool first = i != 1;
+        const bool store = i == 2 || g_vk_scene_depth_store;
         VkAttachmentDescription attachments[2]{};
         attachments[0].format = HW.swapchainFormat;
         attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
@@ -2145,7 +2461,7 @@ bool scene_prepare(VkFormat depthFormat)
         attachments[1].samples = VK_SAMPLE_COUNT_1_BIT;
         attachments[1].loadOp = first ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
         // Глубина нужна только внутри прохода мира: после него её никто не читает -- в память не выгружается.
-        attachments[1].storeOp = g_vk_scene_depth_store ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        attachments[1].storeOp = store ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
         attachments[1].stencilLoadOp = first ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
         attachments[1].stencilStoreOp = g_vk_scene_depth_store ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
         attachments[1].initialLayout = first ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
@@ -2157,7 +2473,9 @@ bool scene_prepare(VkFormat depthFormat)
         VkSubpassDescription subpass{};
         subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
         subpass.colorAttachmentCount = 1;
-        subpass.pColorAttachments = refs;
+        subpass.pColorAttachments = set ? &FETCH_REF : refs;
+        subpass.inputAttachmentCount = set;
+        subpass.pInputAttachments = set ? &FETCH_REF : nullptr;
         subpass.pDepthStencilAttachment = &depthRef;
 
         VkSubpassDependency dependency{};
@@ -2178,27 +2496,41 @@ bool scene_prepare(VkFormat depthFormat)
         info.pAttachments = attachments;
         info.subpassCount = 1;
         info.pSubpasses = &subpass;
-        info.dependencyCount = 1;
-        info.pDependencies = &dependency;
-        if (!vk_ok(vkCreateRenderPass(HW.device, &info, nullptr, first ? &d.sceneClear : &d.sceneLoad),
+        const VkSubpassDependency dependencies[2] = { dependency, FETCH_DEPENDENCY };
+        info.dependencyCount = 1 + set;
+        info.pDependencies = dependencies;
+        if (!vk_ok(vkCreateRenderPass(HW.device, &info, nullptr, i == 0 ? &d.sceneClear[set] : i == 1 ? &d.sceneLoad[set] : &d.sceneClearKeep[set]),
                 "vkCreateRenderPass (мир в экран)"))
-            return fail("render pass");
+        {
+            if (!set)
+                return fail("render pass");
+            fetch_failed("render pass мира");
+            break;
+        }
     }
 
-    d.sceneFramebuffers.resize(HW.swapchainViews.size(), VK_NULL_HANDLE);
-    for (size_t i = 0; i < HW.swapchainViews.size(); ++i)
+    for (u32 set = 0; set < (fetch_supported() ? 2u : 1u); ++set)
     {
-        const VkImageView views[2] = { HW.swapchainViews[i], d.sceneDepthView };
-        VkFramebufferCreateInfo info{ VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO };
-        info.renderPass = d.sceneLoad;
-        info.attachmentCount = 2;
-        info.pAttachments = views;
-        info.width = HW.swapchainExtent.width;
-        info.height = HW.swapchainExtent.height;
-        info.layers = 1;
-        if (!vk_ok(vkCreateFramebuffer(HW.device, &info, nullptr, &d.sceneFramebuffers[i]),
-                "vkCreateFramebuffer (мир в экран)"))
-            return fail("кадровый буфер");
+        d.sceneFramebuffers[set].resize(HW.swapchainViews.size(), VK_NULL_HANDLE);
+        for (size_t i = 0; i < HW.swapchainViews.size(); ++i)
+        {
+            const VkImageView views[2] = { HW.swapchainViews[i], d.sceneDepthView };
+            VkFramebufferCreateInfo info{ VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO };
+            info.renderPass = d.sceneLoad[set];
+            info.attachmentCount = 2;
+            info.pAttachments = views;
+            info.width = HW.swapchainExtent.width;
+            info.height = HW.swapchainExtent.height;
+            info.layers = 1;
+            if (!vk_ok(vkCreateFramebuffer(HW.device, &info, nullptr, &d.sceneFramebuffers[set][i]),
+                    "vkCreateFramebuffer (мир в экран)"))
+            {
+                if (!set)
+                    return fail("кадровый буфер");
+                fetch_failed("кадровый буфер мира");
+                break;
+            }
+        }
     }
     d.sceneSwapchain = HW.swapchain;
     d.sceneSerial = d.serial;
@@ -2223,11 +2555,36 @@ static bool gamma_active()
     return false;
 }
 
-bool direct_eligible(const vk_texture& target)
+// 22.12, PLAN 4.11: итоговый проход прямо в экран с поворотом в вершинном шейдере -- там, где драйвер сам поворачивать
+// не умеет (нет VK_QCOM_render_pass_transform: Adreno 610 на драйвере 1.1, запасной путь). Без этого кадр поворачивал
+// отдельный проход вывода -- 3 мс на SD685. 0 -- нет, 1 -- поворот на 90°, 2 -- на 270° (как у цепочки показа).
+// Поворот: вершинный шейдер меняет местами x и y (vertex_s16.h, константа 201), область вывода, ножницы и очистка --
+// здесь, в координатах картинки экрана; переворот строк (цели лежат как в GL) входит в ту же замену.
+u32 direct_manual_rotation()
+{
+    if (!g_vk_rotate_manual || HW.hasRenderPassTransform)
+        return 0;
+    switch (HW.swapchainTransform)
+    {
+    case VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR: return 1;
+    case VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR: return 2;
+    default: return 0;
+    }
+}
+
+// Прямоугольник цели (отсчёт снизу, как в GL; W x H -- размер до поворота) -> прямоугольник картинки экрана.
+VkRect2D direct_rotate_rect(u32 rotation, s32 x, s32 y, s32 w, s32 h, s32 W, s32 H)
+{
+    if (rotation == 1)
+        return { { y, x }, { u32(std::max(h, 0)), u32(std::max(w, 0)) } };
+    return { { H - y - h, W - x - w }, { u32(std::max(h, 0)), u32(std::max(w, 0)) } };
+}
+
+bool direct_eligible(const vk_texture& target, bool allowManual = true)
 {
     if (!g_vk_direct || g_vk_vrs || g_vk_capture_pending || !HW.SwapchainUsable() || target.samples > 1)
         return false;
-    if (gamma_active())
+    if (gamma_active() && !fetch_possible())
         return false;
     const VkSurfaceTransformFlagBitsKHR transform = HW.swapchainTransform;
     const bool quarter = transform == VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR ||
@@ -2235,7 +2592,8 @@ bool direct_eligible(const vk_texture& target)
     if (transform != VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR && transform != VK_SURFACE_TRANSFORM_ROTATE_180_BIT_KHR &&
         !quarter)
         return false;
-    if (transform != VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR && !HW.hasRenderPassTransform)
+    if (transform != VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR && !HW.hasRenderPassTransform &&
+        !(allowManual && direct_manual_rotation()))
         return false;
     const u32 width = quarter ? HW.swapchainExtent.height : HW.swapchainExtent.width;
     const u32 height = quarter ? HW.swapchainExtent.width : HW.swapchainExtent.height;
@@ -2249,6 +2607,7 @@ bool direct_acquire()
     CHW::FrameContext& frame = HW.frames[HW.frameSlot];
     u32 index = 0;
     const u64 started = CPU::QPC();
+    vk_present_drain(); // цепочкой показа два потока разом пользоваться не могут
     const VkResult result =
         vkAcquireNextImageKHR(HW.device, HW.swapchain, UINT64_MAX, frame.imageAcquired, VK_NULL_HANDLE, &index);
     frame_wait(b.acquireTicks, started);
@@ -2264,9 +2623,13 @@ bool direct_acquire()
         vk_ok(result, "vkAcquireNextImageKHR (итоговый проход)");
         return false;
     }
-    if (index >= b.direct.framebuffers.size())
+    if (index >= b.direct.framebuffers[0].size())
         return false;
     b.direct.imageIndex = index;
+    // Набор проходов -- на весь кадр: ползунок настроек посреди кадра его не меняет.
+    b.direct.fetch = (gamma_active() || b.direct.postArmed) && fetch_possible() && b.direct.passLoad[1] &&
+        index < b.direct.framebuffers[1].size() && b.direct.framebuffers[1][index] && finish_prepare();
+    b.direct.finish.written = false;
     b.direct.active = true;
     b.direct.started = false;
     return true;
@@ -2298,6 +2661,8 @@ struct vk_legacy_fb_key
     vk_legacy_compat compat;
     u32 width;
     u32 height;
+    u32 depthUsage; // назначение картинки глубины: у мира и карт теней оно разное (К93)
+    u32 pad;
     VkImageView views[COLOR_SLOTS + 1]; // только без imageless framebuffer (HW.imagelessFramebuffer == false)
 };
 
@@ -2379,6 +2744,10 @@ void legacy_cache_destroy()
     cache.passes.clear();
 }
 
+// STORE_OP_NONE в байт ключа не помещается -- хранится как 2.
+u32 pass_store_key(VkAttachmentStoreOp op) { return op == VK_ATTACHMENT_STORE_OP_NONE ? 2u : u32(op); }
+VkAttachmentStoreOp pass_store_op(u32 key) { return key == 2u ? VK_ATTACHMENT_STORE_OP_NONE : VkAttachmentStoreOp(key); }
+
 VkRenderPass legacy_pass_get(const vk_legacy_pass_key& key)
 {
     vk_legacy_cache& cache = legacy_cache();
@@ -2417,9 +2786,9 @@ VkRenderPass legacy_pass_get(const vk_legacy_pass_key& key)
         a.format = key.compat.depth;
         a.samples = samples;
         a.loadOp = VkAttachmentLoadOp(key.depthOps & 0xFF);
-        a.storeOp = VkAttachmentStoreOp((key.depthOps >> 8) & 0xFF);
+        a.storeOp = pass_store_op((key.depthOps >> 8) & 0xFF);
         a.stencilLoadOp = VkAttachmentLoadOp((key.depthOps >> 16) & 0xFF);
-        a.stencilStoreOp = VkAttachmentStoreOp((key.depthOps >> 24) & 0xFF);
+        a.stencilStoreOp = pass_store_op((key.depthOps >> 24) & 0xFF);
         a.initialLayout = a.finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         depthRef = { count, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL };
         ++count;
@@ -2458,13 +2827,14 @@ VkRenderPass legacy_pass_get(const vk_legacy_pass_key& key)
 }
 
 VkFramebuffer legacy_framebuffer_get(VkRenderPass pass, const vk_legacy_compat& compat, u32 width, u32 height,
-    const VkImageView* views, u32 viewCount)
+    const VkImageView* views, u32 viewCount, VkImageUsageFlags depthUsage)
 {
     vk_legacy_cache& cache = legacy_cache();
     vk_legacy_fb_key key{};
     key.compat = compat;
     key.width = width;
     key.height = height;
+    key.depthUsage = compat.depth != VK_FORMAT_UNDEFINED ? depthUsage : 0;
     if (!HW.imagelessFramebuffer)
         for (u32 i = 0; i < viewCount && i < COLOR_SLOTS + 1; ++i)
             key.views[i] = views[i];
@@ -2508,7 +2878,7 @@ VkFramebuffer legacy_framebuffer_get(VkRenderPass pass, const vk_legacy_compat& 
         if (compat.color[i] != VK_FORMAT_UNDEFINED)
             add(compat.color[i], vk_color_target_usage);
     if (compat.depth != VK_FORMAT_UNDEFINED)
-        add(compat.depth, vk_depth_target_usage);
+        add(compat.depth, depthUsage);
 
     VkFramebufferAttachmentsCreateInfo attachments{ VK_STRUCTURE_TYPE_FRAMEBUFFER_ATTACHMENTS_CREATE_INFO };
     attachments.attachmentImageInfoCount = count;
@@ -2596,6 +2966,20 @@ bool pass_apply(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth,
 
     pass_end(c, "смена целей");
 
+    // Сведение кадра в динамике: очистка -- своим проходом, а сам проход открывается загрузкой. На Adreno 610 это быстрее на
+    // 0,59 ±0,23 мс (24.12, _z45). Проход мира так, наоборот, медленнее на 6 мс.
+    if (!secondaryContents && !clearIn.color && !clearIn.depth && !clearIn.stencil && clear.color && !clear.depth &&
+        !clear.stencil && color[0] && color[1] && depth)
+    {
+        vk_texture first;
+        if (vk_texture_info(color[0], first) && first.name.c_str() && !xr_strcmp(first.name.c_str(), "$user$generic0") &&
+            pass_apply(c, color, 0, clear))
+        {
+            pass_end(c, "очистка заранее");
+            clear = {};
+        }
+    }
+
     vk_texture colorTexture[COLOR_SLOTS];
     bool hasColor[COLOR_SLOTS]{};
     u32 width = UINT32_MAX;
@@ -2612,19 +2996,6 @@ bool pass_apply(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth,
         any = true;
     }
 
-    // Опыт: в проходе G-буфера -- третье вложение (накопитель, очистка в плитке, без выгрузки).
-    GLuint colorExt[COLOR_SLOTS] = { color[0], color[1], color[2] };
-    bool expExtra = false;
-    if (g_vk_exp2 && hasColor[0] && hasColor[1] && !hasColor[2] && colorTexture[0].name.c_str() &&
-        0 == xr_strcmp(colorTexture[0].name.c_str(), "$user$position") && g_exp2_accum &&
-        vk_texture_info(g_exp2_accum, colorTexture[2]) && colorTexture[2].image)
-    {
-        hasColor[2] = true;
-        colorExt[2] = g_exp2_accum;
-        expExtra = true;
-    }
-    if (hasColor[0] && colorTexture[0].name.c_str() && 0 == xr_strcmp(colorTexture[0].name.c_str(), "$user$accum"))
-        g_exp2_accum = color[0];
     vk_texture depthTexture;
     bool hasDepth = depth && vk_texture_info(depth, depthTexture) && depthTexture.image;
     if (hasDepth)
@@ -2644,7 +3015,8 @@ bool pass_apply(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth,
         direct_eligible(colorTexture[0]) && direct_prepare() && scene_prepare(depthTexture.format) &&
         (direct.active || direct_acquire()))
     {
-        if (direct.imageIndex >= direct.sceneFramebuffers.size() || !direct.sceneFramebuffers[direct.imageIndex])
+        const u32 set = direct.fetch ? 1 : 0;
+        if (direct.imageIndex >= direct.sceneFramebuffers[set].size() || !direct.sceneFramebuffers[set][direct.imageIndex])
         {
             direct.active = false;
             return false;
@@ -2663,9 +3035,11 @@ bool pass_apply(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth,
             : VkClearColorValue{ { 0.f, 0.f, 0.f, 1.f } };
         clearValues[1].depthStencil = { clear.depth ? *clear.depth : 1.0f, clear.stencil ? u32(*clear.stencil) : 0u };
         VkRenderPassBeginInfo begin{ VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
-        begin.renderPass = first ? direct.sceneClear : direct.sceneLoad;
-        begin.framebuffer = direct.sceneFramebuffers[direct.imageIndex];
+        begin.renderPass = !first ? direct.sceneLoad[set] : direct.sceneKeep ? direct.sceneClearKeep[set] : direct.sceneClear[set];
+        begin.framebuffer = direct.sceneFramebuffers[set][direct.imageIndex];
         begin.renderArea = { { 0, 0 }, { width, height } }; // до поворота: его делает драйвер
+        if (direct_manual_rotation())
+            begin.renderArea = { { 0, 0 }, HW.swapchainExtent }; // поворот -- наш
         begin.clearValueCount = 2;
         begin.pClearValues = clearValues;
         VkRenderPassTransformBeginInfoQCOM transform{ VK_STRUCTURE_TYPE_RENDER_PASS_TRANSFORM_BEGIN_INFO_QCOM };
@@ -2726,14 +3100,17 @@ bool pass_apply(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth,
         if (clear.color)
             clearValue.color = VkClearColorValue{ { clear.color->r, clear.color->g, clear.color->b, clear.color->a } };
         VkRenderPassBeginInfo begin{ VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
-        begin.renderPass = first ? direct.passClear : direct.passLoad;
-        if (direct.imageIndex >= direct.framebuffers.size() || !direct.framebuffers[direct.imageIndex])
+        const u32 set = direct.fetch ? 1 : 0;
+        begin.renderPass = first ? direct.passClear[set] : direct.passLoad[set];
+        if (direct.imageIndex >= direct.framebuffers[set].size() || !direct.framebuffers[set][direct.imageIndex])
         {
             direct.active = false;
             return false;
         }
-        begin.framebuffer = direct.framebuffers[direct.imageIndex];
+        begin.framebuffer = direct.framebuffers[set][direct.imageIndex];
         begin.renderArea = { { 0, 0 }, { width, height } }; // до поворота: его делает драйвер
+        if (direct_manual_rotation())
+            begin.renderArea = { { 0, 0 }, HW.swapchainExtent }; // поворот -- наш (PLAN 4.11): область -- картинка экрана
         begin.clearValueCount = 1;
         begin.pClearValues = &clearValue;
         VkRenderPassTransformBeginInfoQCOM transform{ VK_STRUCTURE_TYPE_RENDER_PASS_TRANSFORM_BEGIN_INFO_QCOM };
@@ -2783,6 +3160,7 @@ bool pass_apply(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth,
     // обычные проходы: вторичные буферы и проходы в экран сюда не доходят.
     s32 elideSlot = -1;
     bool depthElided = false;
+    bool depthKept = false;
     if (hasDepth && hasColor[0] && !secondaryContents && &c == &imm())
     {
         if (c.forceDepth)
@@ -2845,6 +3223,19 @@ bool pass_apply(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth,
                 depthElided = true;
                 hasDepth = false;
             }
+            else if (g_vk_store_none && HW.hasStoreNone && elideSlot >= 0 && !clear.depth && !clear.stencil &&
+                depthTexture.layout != VK_IMAGE_LAYOUT_UNDEFINED &&
+                c.elide[elideSlot].writeQuiet >= vk_context::ELIDE_QUIET &&
+                c.elide[elideSlot].writeMisses < vk_context::ELIDE_MISSES)
+            {
+                depthKept = true;
+                static u32 shown = 0;
+                if (c.elide[elideSlot].writeQuiet == vk_context::ELIDE_QUIET && shown < 8)
+                {
+                    ++shown;
+                    Msg("* Vulkan: проход %s не выгружает глубину -- он её только проверяет", colorTexture[0].name.c_str());
+                }
+            }
         }
     }
 
@@ -2858,7 +3249,7 @@ bool pass_apply(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth,
         if (!hasColor[i])
             continue;
         const bool undefined = colorTexture[i].layout == VK_IMAGE_LAYOUT_UNDEFINED;
-        vk_texture_barrier(cmd, colorExt[i], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        vk_texture_barrier(cmd, color[i], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
         attachments[i].imageView = colorTexture[i].view;
         attachments[i].imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         attachments[i].loadOp = (undefined || clear.color) ? VK_ATTACHMENT_LOAD_OP_CLEAR
@@ -2869,11 +3260,6 @@ bool pass_apply(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth,
         attachments[i].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         if ((g_vk_exp & 1) && attachments[i].loadOp == VK_ATTACHMENT_LOAD_OP_LOAD)
             attachments[i].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        if (expExtra && i == 2)
-        {
-            attachments[i].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-            attachments[i].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        }
         c.passColorFormat[i] = colorTexture[i].format;
 
     }
@@ -2909,9 +3295,12 @@ bool pass_apply(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth,
         }
         if (g_vk_exp & 4)
             depthAttachment.storeOp = stencilAttachment.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        else if (depthKept)
+            depthAttachment.storeOp = stencilAttachment.storeOp = VK_ATTACHMENT_STORE_OP_NONE;
         c.passDepthFormat = depthTexture.format;
     }
-    c.passSmap = hasDepth && depthTexture.name.c_str() && 0 == xr_strcmp(depthTexture.name.c_str(), "$user$smap_depth");
+    c.passSmap = hasDepth && depthTexture.name.c_str() && (0 == xr_strcmp(depthTexture.name.c_str(), "$user$smap_depth") ||
+            0 == xr_strcmp(depthTexture.name.c_str(), "$user$smap_atlas"));
     c.passProjector = hasColor[0] && colorTexture[0].name.c_str() && 0 == xr_strcmp(colorTexture[0].name.c_str(), "$user$projector");
     // MSAA: сэмплы у всех вложений одного прохода одинаковые (так их создаёт движок).
     c.passSamples = 1;
@@ -2924,7 +3313,15 @@ bool pass_apply(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth,
     VkRenderingInfo info{ VK_STRUCTURE_TYPE_RENDERING_INFO };
     if (secondaryContents)
         info.flags = VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT;
-    info.renderArea = { { 0, 0 }, { width, height } };
+    c.passArea = { { 0, 0 }, { width, height } };
+    c.passPart = true;
+    if (hasDepth && depth == c.areaTarget && !hasColor[0] && !hasColor[1] && !hasColor[2])
+        c.passArea = c.area;
+    else if (c.colorAreaTarget && hasColor[0] && color[0] == c.colorAreaTarget && !hasColor[1] && !hasColor[2])
+        c.passArea = c.colorArea;
+    else
+        c.passPart = false;
+    info.renderArea = c.passArea;
     info.layerCount = 1;
     info.colorAttachmentCount = COLOR_SLOTS;
     info.pColorAttachments = attachments;
@@ -2989,15 +3386,16 @@ bool pass_apply(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth,
         if (hasDepth)
         {
             const bool stencil = vk_format_has_stencil(depthTexture.format);
-            passKey.depthOps = u32(depthAttachment.loadOp) | (u32(depthAttachment.storeOp) << 8) |
+            passKey.depthOps = u32(depthAttachment.loadOp) | (pass_store_key(depthAttachment.storeOp) << 8) |
                 (u32(stencil ? stencilAttachment.loadOp : VK_ATTACHMENT_LOAD_OP_DONT_CARE) << 16) |
-                (u32(stencil ? stencilAttachment.storeOp : VK_ATTACHMENT_STORE_OP_DONT_CARE) << 24);
+                (pass_store_key(stencil ? stencilAttachment.storeOp : VK_ATTACHMENT_STORE_OP_DONT_CARE) << 24);
             clears[viewCount] = depthAttachment.clearValue;
             views[viewCount++] = depthAttachment.imageView;
         }
         const VkRenderPass pass = legacy_pass_get(passKey);
         const VkFramebuffer framebuffer =
-            pass ? legacy_framebuffer_get(pass, passKey.compat, width, height, views, viewCount) : VK_NULL_HANDLE;
+            pass ? legacy_framebuffer_get(pass, passKey.compat, width, height, views, viewCount,
+                hasDepth ? depthTexture.usage : vk_depth_target_usage) : VK_NULL_HANDLE;
         if (!framebuffer)
             return false;
         VkRenderPassAttachmentBeginInfo attachmentBegin{ VK_STRUCTURE_TYPE_RENDER_PASS_ATTACHMENT_BEGIN_INFO };
@@ -3007,7 +3405,7 @@ bool pass_apply(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth,
         begin.pNext = HW.imagelessFramebuffer ? &attachmentBegin : nullptr;
         begin.renderPass = pass;
         begin.framebuffer = framebuffer;
-        begin.renderArea = { { 0, 0 }, { width, height } };
+        begin.renderArea = c.passArea;
         begin.clearValueCount = viewCount;
         begin.pClearValues = clears;
 #if defined(XR_PLATFORM_ANDROID)        
@@ -3046,6 +3444,8 @@ bool pass_apply(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth,
     c.passElideSlot = elideSlot;
     c.passDepthElided = depthElided;
     c.passDepthUsed = hasDepth && (clear.depth || clear.stencil);
+    c.passDepthWritten = c.passDepthUsed;
+    c.passDepthKept = depthKept;
     c.lastInputs = vk_context::draw_inputs{};
     c.setCached = VK_NULL_HANDLE;
     c.boundSet = VK_NULL_HANDLE;
@@ -3074,6 +3474,33 @@ VkShaderModule shader_module(const xr_vector<u32>& code)
         return VK_NULL_HANDLE;
     return module;
 }
+
+#if RENDER == R_R1
+// Код без единственного discard; пусто -- его там нет или их несколько (тогда шейдер проверяет что-то ещё).
+xr_vector<u32> spirv_without_discard(const xr_vector<u32>& code)
+{
+    constexpr u32 OP_KILL = 252, OP_UNREACHABLE = 255;
+    size_t found = 0;
+    u32 count = 0;
+    for (size_t at = 5; at < code.size();)
+    {
+        const u32 words = code[at] >> 16;
+        if (!words)
+            return {};
+        if ((code[at] & 0xFFFF) == OP_KILL)
+        {
+            found = at;
+            ++count;
+        }
+        at += words;
+    }
+    if (count != 1)
+        return {};
+    xr_vector<u32> solid = code;
+    solid[found] = (1u << 16) | OP_UNREACHABLE;
+    return solid;
+}
+#endif
 
 // Проход вывода собирается при первом кадре и заново -- при смене формата
 // цепочки показа. Не собрался -- кадр идёт копированием, без поворота.
@@ -3696,7 +4123,34 @@ vk_program_runtime* program_build(GLuint id)
         return runtime;
 
     runtime->vertex = shader_module(info.spirvVertex);
+    // OpTypeSampledImage (27) в вершинном шейдере: слова 0-4 -- заголовок, дальше у команды длина в старших 16 битах.
+    for (size_t i = 5; i < info.spirvVertex.size(); i += std::max(info.spirvVertex[i] >> 16, 1u))
+        if ((info.spirvVertex[i] & 0xFFFF) == 27)
+        {
+            vk_vertex_samples_images();
+            break;
+        }
     runtime->fragment = shader_module(info.spirvFragment);
+    // OpDecorate (71) <что> SpecId (1) 205: шейдер умеет размывать границу уровней (mip_dither.h).
+    for (size_t i = 5; i + 3 < info.spirvFragment.size(); i += std::max(info.spirvFragment[i] >> 16, 1u))
+        if (info.spirvFragment[i] == ((4u << 16) | 71u) && info.spirvFragment[i + 2] == 1 && info.spirvFragment[i + 3] == 205)
+        {
+            runtime->mipDither = true;
+            break;
+        }
+#if RENDER == R_R1
+    // 23.12: у всех шейдеров R1 в конце проверка прозрачности (r1_ps_final) с порогом из константы: -1 -- проверки нет. Но
+    // discard в коде есть всегда, и видеочип не может проверить глубину до закраски даже у сплошной стены. Для проходов
+    // без проверки -- тот же код, где OpKill заменён на OpUnreachable: условие (альфа <= -1) не выполняется никогда.
+    runtime->fragmentSolid = shader_module(spirv_without_discard(info.spirvFragment));
+    if (runtime->fragmentSolid)
+    {
+        static std::atomic<u32> count{};
+        const u32 n = ++count;
+        if (n == 1 || n % 50 == 0)
+            Msg("* Vulkan: R1, шейдеров с вариантом без discard: %u (последний %s)", n, runtime->name.c_str());
+    }
+#endif
     runtime->valid = runtime->vertex && runtime->fragment && runtime->layout;
     if (!runtime->valid)
         Msg("! Vulkan: program %s is not usable", runtime->name.c_str());
@@ -3826,11 +4280,12 @@ VkPipeline pipeline_build(const vk_pipeline_key& key, const vk_program_runtime& 
     stages[0].pName = "main";
     stages[1] = VkPipelineShaderStageCreateInfo{ VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO };
     stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-    stages[1].module = program.fragment;
+    stages[1].module = key.solid && program.fragmentSolid ? program.fragmentSolid : program.fragment;
     stages[1].pName = "main";
 
     xr_vector<VkVertexInputAttributeDescription> attributes;
     bool provided[32]{};
+    u32 s16Mask = 0;
     for (const VertexElement& element : elements)
     {
         if (element.Stream == 0xFF)
@@ -3859,7 +4314,24 @@ VkPipeline pipeline_build(const vk_pipeline_key& key, const vk_program_runtime& 
         attribute.offset = offset;
         attributes.push_back(attribute);
         provided[location] = true;
+        if (format == VK_FORMAT_R16G16_SNORM || format == VK_FORMAT_R16G16B16A16_SNORM)
+            if (element.Type == D3DDECLTYPE_SHORT2 || element.Type == D3DDECLTYPE_SHORT4)
+                s16Mask |= 1u << u32(location);
     }
+    // PLAN 16.1: входы, пришедшие SNORM вместо SSCALED, -- шейдер умножает на 32767 (vertex_s16.h).
+    // PLAN 16.1 (маска SNORM-входов) и 4.11 (поворот итогового прохода) -- константы специализации вершинной стадии.
+    const u32 specValues[2] = { s16Mask, key.directRotate & 3u };
+    const VkSpecializationMapEntry specEntries[2] = { { vertex_s16::constant_id, 0, sizeof(u32) },
+        { vertex_s16::rotate_constant_id, sizeof(u32), sizeof(u32) } };
+    VkSpecializationInfo specInfo{ 2, specEntries, sizeof(specValues), specValues };
+    if (s16Mask || (key.directRotate & 3u))
+        stages[0].pSpecializationInfo = &specInfo;
+    const u32 fsValues[3] = { key.fsConst, key.r1Fog, key.mipOne };
+    const VkSpecializationMapEntry fsEntries[3] = { { 202, 0, sizeof(u32) }, { 204, sizeof(u32), sizeof(u32) },
+        { 205, 2 * sizeof(u32), sizeof(u32) } };
+    VkSpecializationInfo fsInfo{ 3, fsEntries, sizeof(fsValues), fsValues };
+    if (key.fsConst || key.r1Fog || key.mipOne)
+        stages[1].pSpecializationInfo = &fsInfo;
 
     // Вход шейдера, которого нет в формате вершин: в GL он читался как нули, в
     // Vulkan привязки без источника не бывает -- даётся буфер нулей с шагом 0.
@@ -4211,9 +4683,10 @@ void warm_on_build(vk_backend_data& b, const vk_pipeline_key& key, const vk_prog
     u32 pass = 0;
     if (key.renderPass)
     {
-        if (key.renderPass == u64(b.direct.passLoad))
+        const u32 own = key.directRotate & 4u ? 1 : 0;
+        if (key.renderPass == u64(b.direct.passLoad[own]))
             pass = 1;
-        else if (key.renderPass == u64(b.direct.sceneLoad))
+        else if (key.renderPass == u64(b.direct.sceneLoad[own]))
             pass = 2;
         else
             return;
@@ -4226,6 +4699,7 @@ void warm_on_build(vk_backend_data& b, const vk_pipeline_key& key, const vk_prog
     record.key.program = 0;
     record.key.declaration = 0;
     record.key.renderPass = 0;
+    record.key.directRotate &= 3u; // набор проходов у каждого запуска свой
     const u64 hash = warm_fnv(&record, sizeof(record));
 
     vk_warm_state& w = warm();
@@ -4237,30 +4711,44 @@ void warm_on_build(vk_backend_data& b, const vk_pipeline_key& key, const vk_prog
             w.records.push_back(record);
             w.dirty = true;
         }
-        const u64 pair = (u64(key.program) << 32) | u64(key.declaration);
-        if (!w.requested.insert(pair).second)
-            return;
-        for (const vk_warm_record& r : w.records)
+        // Конвейеры прохода в экран нужны и для набора с чтением своего пикселя: радиация включает его посреди игры, и без
+        // предсборки кадр встал бы на сборку всего мира сразу.
+        const u32 set = key.directRotate & 4u ? 1 : 0;
+        const auto want = [&](const vk_warm_record& r, u32 own)
         {
-            if (r.name != record.name || r.decl != record.decl)
-                continue;
             if (!warm_key_usable(r.key, key))
-                continue;
+                return;
             vk_pipeline_key k = r.key;
             k.program = key.program;
             k.declaration = key.declaration;
-            if (r.pass == 1)
-                k.renderPass = u64(b.direct.passLoad);
-            else if (r.pass == 2)
-                k.renderPass = u64(b.direct.sceneLoad);
-            if (r.pass && !k.renderPass)
-                continue;
+            if (r.pass)
+            {
+                k.renderPass = u64(r.pass == 1 ? b.direct.passLoad[own] : b.direct.sceneLoad[own]);
+                k.directRotate |= own ? 4u : 0u;
+                if (!k.renderPass)
+                    return;
+            }
             if (b.pipelines.find(k) != b.pipelines.end())
-                continue;
+                return;
             if (!job)
                 job = xr_new<vk_warm_job>();
             job->keys.push_back(k);
+        };
+        const bool twin = !set && fetch_possible();
+        const u64 pair = (u64(key.program) << 32) | u64(key.declaration);
+        if (w.requested.insert(pair).second)
+        {
+            for (const vk_warm_record& r : w.records)
+            {
+                if (r.name != record.name || r.decl != record.decl)
+                    continue;
+                want(r, set);
+                if (r.pass && twin)
+                    want(r, 1);
+            }
         }
+        else if (pass && twin)
+            want(record, 1);
     }
     if (!job)
         return;
@@ -4411,15 +4899,6 @@ VkImageView sampled_view(vk_context& c, GLuint id, const vk_draw_desc& draw, int
         ok = false;
     // Опыт 32768: G-буфер и накопитель света читаются из заглушки 1x1 --
     // потолок выигрыша, если бы проходы света брали их из плиточной памяти.
-    if (ok && (g_vk_exp & 32768))
-    {
-        vk_texture full;
-        if (vk_texture_info(id, full) && full.name.c_str() &&
-            (0 == xr_strcmp(full.name.c_str(), "$user$position") || 0 == xr_strcmp(full.name.c_str(), "$user$albedo") ||
-                0 == xr_strcmp(full.name.c_str(), "$user$accum")))
-            ok = false;
-    }
-
     if (!ok)
     {
         if (g_vk_trace)
@@ -4545,6 +5024,7 @@ void vk_backend_vertex_source_destroyed(GLuint id)
 }
 
 std::atomic<u32> g_vk_programs_generation{ 0 };
+static std::atomic<u32> g_material_generation{ 0 }; // состояние забыто: его адрес может достаться другому
 
 vk_program_runtime* vk_backend_program(GLuint id)
 {
@@ -4645,6 +5125,7 @@ void vk_backend_forget_program(GLuint id)
     item.setLayout = runtime->setLayout;
     item.vertex = runtime->vertex;
     item.fragment = runtime->fragment;
+    item.fragmentSolid = runtime->fragmentSolid;
     retire(std::move(item));
     xr_delete(runtime);
 }
@@ -4656,6 +5137,7 @@ void vk_backend_set_state(u32 context, const vkState* state)
 
 void vk_backend_forget_state(const vkState* state)
 {
+    g_material_generation.fetch_add(1);
     for (vk_context& context : B().contexts)
     {
         if (context.state == state)
@@ -4717,15 +5199,17 @@ void vk_backend_submit_context(u32 context)
     }
 }
 
-bool vk_backend_secondary_prepare(const GLuint color[3], GLuint depth)
+bool vk_backend_secondary_prepare(const GLuint color[3], GLuint depth, u32 set)
 {
     vk_backend_data& b = B();
-    vk_backend_data::secondary_pass& sp = b.secondaryPass;
+    vk_backend_data::secondary_pass& sp = b.secondaryPasses[set];
     sp.ready = false;
     // Только запасной путь (классические проходы): на пути 1.3 (dynamic rendering) вторичные буферы теней источников давали
     // на экране прямоугольники с другим светом -- Mali-G720 (Poco X8 Pro), ТЧ (R4) и ЧН (R2), бета-тест 1-2.11; в патче 001
     // (1z38) режима ещё не было. Проверен он был только на запасном пути (Poco X4 GT, Vulkan 1.1).
-    if (!g_vk_mt_lights || !b.initialized || !HW.device || !HW.legacyRendering)
+    // На Adreno включено и на пути 1.3: прямоугольники были только на Mali. При ошибках света -- r2_mt_lights 0.
+    if (!g_vk_mt_lights || !b.initialized || !HW.device ||
+        (!HW.legacyRendering && HW.gpuProperties.vendorID != 0x5143))
         return false;
 
     sp = {};
@@ -4783,10 +5267,10 @@ bool vk_backend_secondary_prepare(const GLuint color[3], GLuint depth)
     return true;
 }
 
-bool vk_backend_secondary_begin(u32 context)
+bool vk_backend_secondary_begin(u32 context, u32 set)
 {
     vk_backend_data& b = B();
-    if (!b.secondaryPass.ready || context == CHW::IMM_CTX_ID || context >= R__NUM_CONTEXTS)
+    if (!b.secondaryPasses[set].ready || context == CHW::IMM_CTX_ID || context >= R__NUM_CONTEXTS)
         return false;
     vk_context& c = C(context);
     if (c.recording)
@@ -4796,6 +5280,7 @@ bool vk_backend_secondary_begin(u32 context)
         return false;
     }
     c.secondary = true;
+    c.secondarySet = set;
     c.secondaryCmd = VK_NULL_HANDLE;
     return true;
 }
@@ -4819,10 +5304,45 @@ void vk_backend_secondary_end(u32 context)
     t_context = CHW::IMM_CTX_ID;
 }
 
+VkCommandBuffer vk_backend_secondary_take(u32 context)
+{
+    vk_context& c = C(context);
+    const VkCommandBuffer cmd = c.secondaryCmd;
+    c.secondaryCmd = VK_NULL_HANDLE;
+    return cmd;
+}
+
+void vk_backend_frame_open()
+{
+    if (B().initialized)
+        context_begin(imm());
+}
+
+void vk_backend_secondary_depth_area(GLuint depth, u32 x, u32 y, u32 width, u32 height, VkCommandBuffer commands, u32 set)
+{
+    const vk_backend_data::secondary_pass& sp = B().secondaryPasses[set];
+    if (!sp.ready || sp.depth != depth)
+        return;
+    vk_backend_set_depth_area(CHW::IMM_CTX_ID, depth, x, y, width, height);
+    vk_context& c = imm();
+    imm_sync();
+    pass_end(c, "проход для вторичных буферов");
+    const float far_depth = 1.f;
+    const u8 stencil = 0;
+    vk_pass_clear clear;
+    clear.depth = &far_depth;
+    clear.stencil = &stencil;
+    if (!pass_apply(c, sp.color, sp.depth, clear, true))
+        return;
+    if (commands)
+        vkCmdExecuteCommands(c.cmd, 1, &commands);
+    pass_end(c, "вторичные буферы исполнены");
+}
+
 void vk_backend_secondary_pass_begin()
 {
     vk_backend_data& b = B();
-    const vk_backend_data::secondary_pass& sp = b.secondaryPass;
+    const vk_backend_data::secondary_pass& sp = b.secondaryPasses[0];
     if (!sp.ready)
         return;
     vk_context& c = imm();
@@ -4891,12 +5411,14 @@ void vk_backend_query_begin(GLuint id)
         // сочтёт объект видимым.
         record.slot = u32(-1);
         record.written = false;
+        record.known = false;
         return;
     }
     ++b.queryIssued;
     record.slot = b.queryNext++;
     record.frame = b.frame;
     record.written = false;
+    record.known = false;
     record.empty = true;
     b.queryPending = id;
 }
@@ -4938,12 +5460,7 @@ bool vk_backend_query_ready(GLuint id)
         return false;
     if (it->second.empty && !it->second.written)
         return true; // отрисовок не было -- ответ известен без видеочипа
-    if (!it->second.written)
-        return false;
-
-    u64 value = 0;
-    return VK_SUCCESS == vkGetQueryPoolResults(HW.device, b.queryPool, it->second.slot, 1, sizeof(value), &value,
-        sizeof(value), VK_QUERY_RESULT_64_BIT);
+    return it->second.known;
 }
 
 u64 vk_backend_query_value(GLuint id)
@@ -4956,11 +5473,9 @@ u64 vk_backend_query_value(GLuint id)
         return 1;
     if (it->second.empty && !it->second.written)
         return 0;
-
-    u64 value = 0;
-    if (VK_SUCCESS != vkGetQueryPoolResults(HW.device, b.queryPool, it->second.slot, 1, sizeof(value), &value,
-            sizeof(value), VK_QUERY_RESULT_64_BIT))
+    if (!it->second.known)
         return 1; // ответа нет -- считаем видимым, как и GL-рендер
+    const u64 value = it->second.value;
     ++b.queryAnswered;
     if (!value)
         ++b.queryHidden;
@@ -5100,8 +5615,9 @@ namespace
 // Буфер по имени: статическая геометрия рисуется подряд из одних и тех же буферов, и поиск в таблице под замком
 // на каждую отрисовку (две-три штуки) стоил ~1,7% потока кадра. Версия читается до поиска: изменение таблицы
 // между ними оставит в памятке старую версию, и следующая отрисовка найдёт заново.
-inline bool buffer_by_name(vk_context::buffer_memo& memo, GLuint id, VkBuffer& out)
+inline bool buffer_by_name(vk_context& c, GLuint id, VkBuffer& out)
 {
+    vk_context::buffer_memo& memo = c.memoBuffers[id & 63];
     const u64 version = vk_buffer_table_version();
     if (memo.id == id && memo.version == version && memo.buffer)
     {
@@ -5125,12 +5641,14 @@ namespace
 bool depth_elide_restart(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth)
 {
     const s32 slot = c.passElideSlot;
+    const bool kept = c.passDepthKept;
+    pass_end(c, kept ? "понадобилась запись глубины" : "понадобилась глубина");
     if (slot >= 0)
     {
-        c.elide[slot].quiet = 0;
-        ++c.elide[slot].misses;
+        vk_context::elide_entry& e = c.elide[slot];
+        (kept ? e.writeQuiet : e.quiet) = 0;
+        ++(kept ? e.writeMisses : e.misses);
     }
-    pass_end(c, "понадобилась глубина");
     c.forceSlot = slot;
     c.forceDepth = true;
     const bool ok = pass_apply(c, color, depth);
@@ -5153,7 +5671,104 @@ u32 g_pvr_marks = 0;
 #define pvr_diag(...) do {} while (false)
 #endif
 
+static u32 s_lampFrame = 0;
+void vk_backend_lamp_frame(u32 bits) { s_lampFrame = bits; }
+
+static float s_flatDepth = -1.f;
+void vk_backend_flat_depth(float window_z) { s_flatDepth = window_z; }
+
+static void draw_one(const vk_draw_desc& draw, float flatDepth);
+
 void vk_backend_draw(const vk_draw_desc& draw)
+{
+    if (s_flatDepth < 0.f || draw.context != CHW::IMM_CTX_ID)
+    {
+        draw_one(draw, -1.f);
+        return;
+    }
+    vk_draw_desc flat = draw;
+    flat.zEnable = 1;
+    flat.zFunc = D3DCMP_LESSEQUAL;
+    draw_one(flat, s_flatDepth);
+}
+
+// Рельеф («_bump», «_bump#») и мелкий узор («detail\\»). Имена текстур не повторяются (shared_str): поиск по строке -- один раз.
+static bool aniso_fine(vk_context& c, pcstr name)
+{
+    if (!name)
+        return false;
+    vk_context::aniso_entry& e = c.anisoNames[(size_t(name) >> 4) % std::size(c.anisoNames)];
+    if (e.name != name)
+        e = { name, strstr(name, "_bump") || 0 == strncmp(name, "detail\\", 7) };
+    return e.fine;
+}
+
+// Настройки, от которых зависит выбор сэмплеров: сменились -- готовые наборы материалов собираются заново.
+static u64 material_options()
+{
+    float bias = ps_r__tf_Mipbias;
+    u32 bits;
+    std::memcpy(&bits, &bias, sizeof bits);
+    u64 h = bits;
+    for (const int v : { g_vk_foliage_aniso, g_vk_mip_smart, g_vk_aniso_smart, g_vk_foliage_soft, g_vk_tex_soft, g_vk_exp & 32768 })
+        h = (h ^ u32(v)) * 0x9E3779B97F4A7C15ull;
+    return h;
+}
+
+static vk_context::material_entry* material_find(vk_context& c, const vk_context::draw_inputs& in, u32 frame, bool& hit)
+{
+    hit = false;
+    if (!g_vk_material_cache || !in.count || in.count > vk_context::material_entry::SLOTS)
+        return nullptr;
+    const u32 generation = g_material_generation.load(std::memory_order_relaxed);
+    if (c.materialFrame != frame || c.materialGeneration != generation)
+    {
+        const u64 options = material_options();
+        if (options != c.materialOptions || c.materialGeneration != generation)
+            c.materials.clear();
+        c.materialOptions = options;
+        c.materialGeneration = generation;
+        c.materialFrame = frame;
+    }
+    if (c.materials.empty())
+        c.materials.resize(vk_context::MATERIALS);
+    u64 h = (u64(in.program) << 32) ^ (u64(size_t(in.state)) >> 4);
+    for (u32 i = 0; i < in.count; ++i)
+        h = ((h ^ (u64(size_t(in.textures[i])) >> 4)) * 0x9E3779B97F4A7C15ull) ^ (h >> 29);
+    vk_context::material_entry& e = c.materials[(h ^ (h >> 32)) & (vk_context::MATERIALS - 1)];
+    hit = e.program == in.program && e.state == in.state && e.count == in.count &&
+        0 == std::memcmp(e.textures, in.textures, sizeof(const CTexture*) * in.count);
+    for (u32 i = 0; hit && i < in.count; ++i)
+        hit = in.textures[i]->surface_get() == e.surfaces[i];
+    return &e;
+}
+
+// Запомнить можно, только если все текстуры загружены из файлов, сплошные и уже в раскладке для чтения.
+static bool material_store(vk_context::material_entry& e, const vk_context::draw_inputs& in, const vk_program_runtime& runtime)
+{
+    e = {};
+    for (u32 i = 0; i < in.count; ++i)
+    {
+        const CTexture* texture = in.textures[i];
+        if (!texture || texture->is_video())
+            return false;
+        const GLuint surface = texture->surface_get();
+        vk_texture_brief info;
+        const auto& slot = runtime.samplers[i];
+        if (!surface || !vk_texture_brief_info(surface, info) || !info.image || !info.view || info.kind != vk_texture_sampled ||
+            info.layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL || slot.shadow ||
+            (info.target == GL_TEXTURE_3D ? 1 : info.target == GL_TEXTURE_CUBE_MAP ? 2 : 0) != slot.dim)
+            return false;
+        e.textures[i] = texture;
+        e.surfaces[i] = surface;
+    }
+    e.program = in.program;
+    e.state = in.state;
+    e.count = in.count;
+    return true;
+}
+
+static void draw_one(const vk_draw_desc& draw, float flatDepth)
 {
     vk_backend_data& b = B();
     if (!b.initialized || !draw.decl || !draw.count)
@@ -5181,8 +5796,37 @@ void vk_backend_draw(const vk_draw_desc& draw)
         }
     } timer{ b, started };
 
-    vk_program_runtime* runtime = (c.lastProgramId == draw.program && c.lastProgram)
-        ? c.lastProgram : vk_backend_program(draw.program);
+    // Память контекста о программах и конвейерах верна, пока не сменилось поколение общих таблиц.
+    if (const u32 generation = g_vk_programs_generation.load(std::memory_order_relaxed); c.recentGeneration != generation)
+    {
+        for (vk_context::recent_program& p : c.recentPrograms)
+            p = {};
+        for (vk_context::recent_pipeline& p : c.recentPipelines)
+            p.pipeline = VK_NULL_HANDLE;
+        c.recentProgramNext = c.recentPipelineNext = 0;
+        c.recentGeneration = generation;
+    }
+    vk_program_runtime* runtime = (c.lastProgramId == draw.program && c.lastProgram) ? c.lastProgram : nullptr;
+    if (!runtime)
+    {
+        for (const vk_context::recent_program& p : c.recentPrograms)
+        {
+            if (p.id == draw.program && p.runtime)
+            {
+                runtime = p.runtime;
+                break;
+            }
+        }
+        if (!runtime)
+        {
+            runtime = vk_backend_program(draw.program);
+            if (runtime)
+            {
+                c.recentPrograms[c.recentProgramNext] = { draw.program, runtime };
+                c.recentProgramNext = (c.recentProgramNext + 1) % vk_context::RECENT;
+            }
+        }
+    }
     c.lastProgramId = draw.program;
     c.lastProgram = runtime;
     if (runtime && runtime->vrs < 0)
@@ -5200,6 +5844,20 @@ void vk_backend_draw(const vk_draw_desc& draw)
                 if (0 == strncmp(ps, prefix, xr_strlen(prefix)))
                     runtime->vrs = 1;
         }
+    }
+    if (runtime && runtime->nameFlags < 0)
+    {
+        const pcstr name = runtime->name.c_str() ? runtime->name.c_str() : "";
+        runtime->nameFlags = s16((strstr(name, "tree") || strstr(name, "detail") ? 1 : 0) |
+            (strstr(name, "|deffer_base_aref_flat") ? 2 : 0) | (!strncmp(name, "combine_1", 9) ? 4 : 0) |
+            (strstr(name, "|accum_spot") || strstr(name, "|accum_omni") || strstr(name, "|accum_emissive") ||
+                    strstr(name, "|accum_indirect") ? 8 : 0) |
+            (strstr(name, "|sky2") ? 16 : 0) | (strstr(name, "|clouds") ? 32 : 0) |
+            (strstr(name, "aref_bump") || strstr(name, "aref_steep") ? 64 : 0) |
+            ((strstr(name, "|accum_spot") || strstr(name, "|accum_omni")) && !strstr(name, "unshadowed") ? 128 : 0) |
+            (strstr(name, "|lod") ? 256 : 0) | (strstr(name, "aref") ? 512 : 0) |
+            (strstr(name, "|particle") || strstr(name, "|deffer_particle") ? 1024 : 0) |
+            (strstr(name, "|deffer_impl_flat_d") ? 2048 : 0));
     }
     if (runtime && runtime->liteRate < 0)
     {
@@ -5251,6 +5909,10 @@ void vk_backend_draw(const vk_draw_desc& draw)
         0 == std::memcmp(inputs.textures, c.lastInputs.textures, sizeof(const CTexture*) * inputs.count);
 
     const u64 texturesStarted = g_vk_profile ? CPU::QPC() : 0;
+    const bool plainFoliage = g_vk_foliage_aniso > 0 && (runtime->nameFlags & 1);
+    // Один уровень текстуры вместо плавного перехода между двумя: половина чтений. Границу размывает шейдер (mip_dither.h), у
+    // листвы, травы, дальних деревьев и облаков она и так не видна.
+    const bool mipOne = g_vk_mip_smart && (runtime->mipDither || (runtime->nameFlags & (1 | 32 | 256 | 1024)));
     const auto fill_images = [&]()
     {
         imageCount = 0;
@@ -5269,10 +5931,48 @@ void vk_backend_draw(const vk_draw_desc& draw)
                 sampled_view(c, surface, draw, slot.dim, slot.shadow, runtime->name.c_str(), slot.stage);
             image.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
             vk_sampler_desc point;
+            // Рельеф и мелкий узор: разница между 16x и 4x на экране телефона не видна, а чтений вчетверо меньше.
+            u32 aniso = sampler.maxAnisotropy;
+            if (g_vk_aniso_smart && (runtime->nameFlags & 1024))
+                aniso = 1; // спрайт частицы повёрнут к камере, наклонных поверхностей у него нет
+            else if (plainFoliage)
+#if RENDER == R_R1
+                aniso = std::min(aniso, u32(g_vk_foliage_aniso));
+#else
+                aniso = g_vk_foliage_soft ? 1 : std::min(aniso, u32(g_vk_foliage_aniso)); // -0,5 мс (`_z116`), в статике 0
+#endif
+            else if (g_vk_aniso_smart && texture && aniso > 2)
+            {
+#if RENDER == R_R1
+                constexpr int smart = 2; // статика: рельеф и узор 2x, мир 4x (`_z99`, `_z116`: -0,4...-0,9 мс); в динамике выигрыша нет
+#else
+                const int smart = g_vk_aniso_smart;
+#endif
+                aniso = std::min(aniso, u32(runtime->nameFlags & 32 ? 2 : aniso_fine(c, texture->cName.c_str()) ? 4 / smart : 8 / smart));
+            }
+            const bool nearestMip = mipOne && sampler.mipFilter == D3DTEXF_LINEAR;
+            // К101 [≈]: мир и модели читают чуть более мелкий уровень: цвет на четверть ступени, рельеф и узор на половину. Не
+            // листва и не маски прозрачности: у них от уровня зависит форма.
+            const u32 soft = g_vk_tex_soft && runtime->mipDither && !(runtime->nameFlags & (1 | 512)) && texture &&
+                    sampler.mipFilter != D3DTEXF_NONE && strncmp(texture->cName.c_str(), "lmap", 4)
+                ? u32(g_vk_tex_soft) * (aniso_fine(c, texture->cName.c_str()) ? 2 : 1) : 0;
+            if (aniso != sampler.maxAnisotropy || nearestMip || soft)
+            {
+                vk_sampler_desc plain = sampler;
+                plain.maxAnisotropy = aniso;
+                plain.soft = soft;
+                if (nearestMip)
+                    plain.mipFilter = D3DTEXF_POINT;
+                image.sampler = vk_sampler_get(sampler_for_texture(plain, surface, point));
+                continue;
+            }
             image.sampler = vk_sampler_get(sampler_for_texture(sampler, surface, point));
         }
     };
-    if (!sameInputs)
+    bool materialHit = false;
+    vk_context::material_entry* material = sameInputs ? nullptr : material_find(c, inputs, b.frame, materialHit);
+    bool imagesReady = !sameInputs && !materialHit;
+    if (imagesReady)
         fill_images();
 
     if (g_vk_profile)
@@ -5300,23 +6000,27 @@ void vk_backend_draw(const vk_draw_desc& draw)
         return;
     }
 
+    // Состояние, которое никто не задавал (u32(-1) после CBackend::Invalidate), читалось как «включён».
+    const u32 stencilOn = draw.stencilEnable && (compare_of(draw.stencilFunc) != VK_COMPARE_OP_ALWAYS ||
+        (draw.stencilWriteMask && (stencil_of(draw.stencilPass) != VK_STENCIL_OP_KEEP ||
+            stencil_of(draw.stencilZFail) != VK_STENCIL_OP_KEEP))) ? 1u : 0u;
+
     // Трогает ли отрисовка глубину или трафарет. Проверка глубины, которая всегда проходит и ничего не пишет,
     // и трафарет без условия и без записи на картинку не влияют.
     if (!c.passDirect && !c.secondary)
     {
         const bool zWrites = c.state ? c.state->depthStencil.DepthWriteMask != FALSE : true;
         const bool needDepth = draw.zEnable && (draw.zFunc != D3DCMP_ALWAYS || zWrites);
-        const bool needStencil = draw.stencilEnable && (draw.stencilFunc != D3DCMP_ALWAYS ||
-            ((draw.stencilPass != D3DSTENCILOP_KEEP || draw.stencilFail != D3DSTENCILOP_KEEP ||
-              draw.stencilZFail != D3DSTENCILOP_KEEP) && draw.stencilWriteMask));
-        if (needDepth || needStencil)
+        if (needDepth || stencilOn)
         {
-            if (c.passDepthElided && !depth_elide_restart(c, draw.color, draw.depth))
+            const bool writes = (draw.zEnable && zWrites) || (stencilOn && draw.stencilWriteMask);
+            if ((c.passDepthElided || (writes && c.passDepthKept)) && !depth_elide_restart(c, draw.color, draw.depth))
             {
                 ++c.skipped;
                 return;
             }
             c.passDepthUsed = true;
+            c.passDepthWritten = c.passDepthWritten || writes;
         }
     }
 
@@ -5339,7 +6043,40 @@ void vk_backend_draw(const vk_draw_desc& draw)
     key.colorMask = draw.colorWriteMask & 0xF;
     key.shadingRate = c.passVrs ? 1 : 0;
     key.samples = c.passSamples;
-    key.renderPass = c.passDirect ? u64(c.passScene ? b.direct.sceneLoad : b.direct.passLoad) : 0;
+    key.renderPass = c.passDirect
+        ? u64(c.passHeat ? b.direct.heat.pass : c.passScene ? b.direct.sceneLoad[b.direct.fetch] : b.direct.passLoad[b.direct.fetch]) : 0;
+    key.directRotate = c.passDirect ? direct_manual_rotation() | (b.direct.fetch && !c.passHeat ? 4u : 0u) : 0;
+    // Бит 256 -- читать только env_s0: в нём уже смесь двух кубмапов (vk_env_blend).
+    const u32 fsBits = (g_vk_env_single ? 256u : 0u) | (s_lampFrame & 512u) |
+        ((g_vk_shader_save & 2) && g_vk_lum_one ? 1024u : 0u);
+    key.fsConst = fsBits && runtime && (runtime->nameFlags & 4) ? fsBits : 0;
+    // Проход без цветных целей: шейдеры G-буфера (трава в тенях солнца) считают только прозрачность.
+    if (!key.fsConst && c.passColorFormat[0] == VK_FORMAT_UNDEFINED && c.passColorFormat[1] == VK_FORMAT_UNDEFINED &&
+        c.passColorFormat[2] == VK_FORMAT_UNDEFINED && runtime && (runtime->nameFlags & 2))
+        key.fsConst = 1024;
+    const bool lampFrame = (s_lampFrame & 2048u) && draw.context == CHW::IMM_CTX_ID && runtime && (runtime->nameFlags & 8);
+    if (lampFrame)
+        key.fsConst = s_lampFrame;
+#if RENDER == R_R1
+    if (g_vk_sky_one && runtime && !key.fsConst && (runtime->nameFlags & 16) && (g_vk_shader_save & 4))
+        key.fsConst = 1;
+#else
+    if (runtime && !key.fsConst && (runtime->nameFlags & (16 | 32)) && (g_vk_shader_save & 4))
+        key.fsConst = ((runtime->nameFlags & 16 ? g_vk_sky_one : g_vk_clouds_one) ? 1u : 0u) | (g_vk_lum_one ? 2u : 0u);
+#endif
+    if (runtime && (runtime->nameFlags & 128) && (g_vk_shader_save & 1))
+        key.fsConst |= 8192;
+    if (runtime && !key.fsConst && (runtime->nameFlags & 2048) && (g_vk_shader_save & 32))
+        key.fsConst = 1;
+    if (runtime && !key.fsConst && (runtime->nameFlags & 3) == 3 && (g_vk_shader_save & 8))
+        key.fsConst = 2048;
+    if (runtime && !key.fsConst && (runtime->nameFlags & 64) && (g_vk_shader_save & 16))
+        key.fsConst = 4096;
+    key.mipOne = mipOne && runtime->mipDither && !(runtime->nameFlags & 512) && !(c.state && c.state->alphaTest) ? 1 : 0;
+    key.solid = g_vk_r1_solid && runtime && runtime->fragmentSolid && c.state && !c.state->alphaTest ? 1 : 0;
+#if RENDER == R_R1
+    key.r1Fog = g_vk_r1_fog && c.state ? (c.state->fog ? 1 : 2) : 0;
+#endif
 
     u32 cullMode = draw.cullMode;
     if (c.passSmap && g_vk_smap_cull == 1 && cullMode != D3DCULL_NONE)
@@ -5355,7 +6092,7 @@ void vk_backend_draw(const vk_draw_desc& draw)
     {
         key.legacyState = legacy_state_pack(cullMode, c.passDirect, draw.primitive,
             c.passDepthFormat != VK_FORMAT_UNDEFINED, vk_format_has_stencil(c.passDepthFormat), draw.zEnable,
-            depthWrite, draw.zFunc, draw.stencilEnable, draw.stencilFunc, draw.stencilFail, draw.stencilPass,
+            depthWrite, draw.zFunc, stencilOn, draw.stencilFunc, draw.stencilFail, draw.stencilPass,
             draw.stencilZFail);
     }
     if (c.state)
@@ -5378,6 +6115,13 @@ void vk_backend_draw(const vk_draw_desc& draw)
         key.srcBlendAlpha = D3DBLEND_ONE;
         key.destBlendAlpha = D3DBLEND_ZERO;
         key.blendOpAlpha = D3DBLENDOP_ADD;
+    }
+
+    if (lampFrame) // самосвечение писало в буфер света без смешивания, в кадр всё прибавляется
+    {
+        key.blendEnable = 1;
+        key.srcBlend = key.destBlend = key.srcBlendAlpha = key.destBlendAlpha = D3DBLEND_ONE;
+        key.blendOp = key.blendOpAlpha = D3DBLENDOP_ADD;
     }
 
     // Смешивание, которое оставляет цвет цели как был (ZERO, ONE), -- это
@@ -5406,16 +6150,33 @@ void vk_backend_draw(const vk_draw_desc& draw)
     }
     else
     {
-        std::scoped_lock guard(b.tables);
-        const auto found = b.pipelines.find(key);
-        if (found != b.pipelines.end())
-            pipeline = found->second;
-        else
+        for (const vk_context::recent_pipeline& p : c.recentPipelines)
         {
-            pipeline = pipeline_build(key, *runtime, draw.decl);
-            b.pipelines.emplace(key, pipeline);
+            // Сначала программа: у соседних отрисовок с разными конвейерами обычно разная и она, сравнение короткое.
+            if (p.pipeline && p.key.program == key.program && vk_pipeline_equal{}(p.key, key))
+            {
+                pipeline = p.pipeline;
+                break;
+            }
+        }
+        if (!pipeline)
+        {
+            std::scoped_lock guard(b.tables);
+            const auto found = b.pipelines.find(key);
+            if (found != b.pipelines.end())
+                pipeline = found->second;
+            else
+            {
+                pipeline = pipeline_build(key, *runtime, draw.decl);
+                b.pipelines.emplace(key, pipeline);
+                if (pipeline)
+                    warm_on_build(b, key, *runtime, draw.decl);
+            }
             if (pipeline)
-                warm_on_build(b, key, *runtime, draw.decl);
+            {
+                c.recentPipelines[c.recentPipelineNext] = { key, pipeline };
+                c.recentPipelineNext = (c.recentPipelineNext + 1) % vk_context::RECENT;
+            }
         }
         c.lastPipelineKey = key;
         c.lastPipeline = pipeline;
@@ -5465,7 +6226,21 @@ void vk_backend_draw(const vk_draw_desc& draw)
     {
         viewport = { 0.f, 0.f, float(c.passWidth), float(c.passHeight), 0.f, 1.f };
     }
-    if (c.passDirect)
+    if (flatDepth >= 0.f)
+        viewport.minDepth = viewport.maxDepth = flatDepth;
+    const u32 manualRotation = c.passDirect ? direct_manual_rotation() : 0;
+    if (manualRotation)
+    {
+        // PLAN 4.11: поворот делает вершинный шейдер (x <-> y), область вывода -- повёрнутый прямоугольник, без
+        // переворота (он входит в поворот).
+        const VkRect2D r = direct_rotate_rect(manualRotation, s32(viewport.x), s32(viewport.y), s32(viewport.width),
+            s32(viewport.height), s32(c.passWidth), s32(c.passHeight));
+        viewport.x = float(r.offset.x);
+        viewport.y = float(r.offset.y);
+        viewport.width = float(r.extent.width);
+        viewport.height = float(r.extent.height);
+    }
+    else if (c.passDirect)
     {
         // Цели лежат как в GL (строка 0 -- низ картинки), экран -- наоборот:
         // переворот, который делал проход вывода, -- здесь.
@@ -5478,8 +6253,16 @@ void vk_backend_draw(const vk_draw_desc& draw)
         cache.viewport = viewport;
     }
 
-    VkRect2D scissor = c.scissorEnabled ? c.scissor : VkRect2D{ { 0, 0 }, { c.passWidth, c.passHeight } };
-    if (c.passDirect && c.scissorEnabled)
+    VkRect2D scissor = c.passHeat ? c.heatRect : c.scissorEnabled ? c.scissor : c.passPart && !c.passDirect
+        ? c.passArea : VkRect2D{ { 0, 0 }, { c.passWidth, c.passHeight } };
+    if (manualRotation)
+    {
+        scissor = direct_rotate_rect(manualRotation, scissor.offset.x, scissor.offset.y, s32(scissor.extent.width),
+            s32(scissor.extent.height), s32(c.passWidth), s32(c.passHeight));
+        scissor.offset.x = std::max(0, scissor.offset.x);
+        scissor.offset.y = std::max(0, scissor.offset.y);
+    }
+    else if (c.passDirect && (c.scissorEnabled || c.passHeat))
         scissor.offset.y = std::max(0, s32(c.passHeight) - scissor.offset.y - s32(scissor.extent.height));
     if (g_vk_exp & 16)
         scissor = VkRect2D{ { 0, 0 }, { 1, 1 } };
@@ -5539,10 +6322,10 @@ void vk_backend_draw(const vk_draw_desc& draw)
             runtime->name.c_str(), u32(draw.zEnable), u32(draw.zFunc), depthWrite, viewport.minDepth, viewport.maxDepth);
     }
 
-    if (!HW.legacyRendering && (cache.fresh || cache.stencilEnable != draw.stencilEnable))
+    if (!HW.legacyRendering && (cache.fresh || cache.stencilEnable != stencilOn))
     {
-        HW.cmdSetStencilTestEnable(cmd, draw.stencilEnable ? VK_TRUE : VK_FALSE);
-        cache.stencilEnable = draw.stencilEnable;
+        HW.cmdSetStencilTestEnable(cmd, stencilOn ? VK_TRUE : VK_FALSE);
+        cache.stencilEnable = stencilOn;
     }
     if (!HW.legacyRendering && (cache.fresh || cache.stencilFunc != draw.stencilFunc ||
         cache.stencilFail != draw.stencilFail || cache.stencilPass != draw.stencilPass ||
@@ -5595,7 +6378,7 @@ void vk_backend_draw(const vk_draw_desc& draw)
         c.stBlend += key.blendEnable ? 1 : 0;
         c.stMask += key.colorMask != 0xF ? 1 : 0;
         c.stNoZW += depthWrite ? 0 : 1;
-        c.stStencil += draw.stencilEnable ? 1 : 0;
+        c.stStencil += stencilOn ? 1 : 0;
     }
 
     if (g_vk_profile)
@@ -5617,7 +6400,20 @@ void vk_backend_draw(const vk_draw_desc& draw)
                 ++c.skipped;
                 return;
             }
-            std::memcpy(data, globals.values.data(), globals.values.size());
+            const size_t total = globals.values.size();
+            const size_t tail = size_t(globals.arrayStart) + globals.arrayMax;
+            if (globals.arrayMax > globals.arrayUsed && tail <= total)
+            {
+                const size_t head = size_t(globals.arrayStart) + globals.arrayUsed;
+                std::memcpy(data, globals.values.data(), head);
+                std::memcpy(static_cast<u8*>(data) + tail, globals.values.data() + tail, total - tail);
+                globals.arrayUploaded = globals.arrayUsed;
+            }
+            else
+            {
+                std::memcpy(data, globals.values.data(), total);
+                globals.arrayUploaded = globals.arrayMax;
+            }
             globals.dirty = false;
             globals.uploadedFrame = b.frame;
             globals.uploadedBuffer = globalsBuffer;
@@ -5645,10 +6441,23 @@ void vk_backend_draw(const vk_draw_desc& draw)
         set = c.setCached;
         ++c.setReused;
     }
+    else if (materialHit)
+    {
+        for (u32 i = 0; i < vk_context::material_entry::SETS; ++i)
+            if (material->sets[i] && material->buffers[i] == globalsBuffer)
+                set = material->sets[i];
+    }
+    if (set)
+    {
+        inputs.globalsBuffer = globalsBuffer;
+        inputs.globalsOffset = globalsOffset;
+        c.lastInputs = inputs;
+        c.setCached = set;
+    }
     else
     {
-        // Входы те же, а буфер констант новый: текстуры выше не собирались.
-        if (sameInputs)
+        // Буфер констант новый, а текстуры выше не собирались.
+        if (!imagesReady)
         {
             fill_images();
             if (!pass_apply(c, draw.color, draw.depth))
@@ -5661,8 +6470,9 @@ void vk_backend_draw(const vk_draw_desc& draw)
         u32 keySize = 0;
         {
             u8* at = setKey;
-            std::memcpy(at, &draw.program, sizeof(GLuint));
-            at += sizeof(GLuint);
+            const u64 program = draw.program;
+            std::memcpy(at, &program, sizeof program);
+            at += sizeof program;
             std::memcpy(at, &globalsBuffer, sizeof(VkBuffer));
             at += sizeof(VkBuffer);
             for (u32 i = 0; i < imageCount; ++i)
@@ -5676,10 +6486,12 @@ void vk_backend_draw(const vk_draw_desc& draw)
         }
 
         u64 hash = 1469598103934665603ull;
-        for (u32 i = 0; i < keySize; ++i)
+        for (u32 i = 0; i < keySize; i += sizeof(u64)) // ключ целиком из 8-байтных полей
         {
-            hash ^= setKey[i];
-            hash *= 1099511628211ull;
+            u64 word;
+            std::memcpy(&word, setKey + i, sizeof word);
+            hash = (hash ^ word) * 0x9E3779B97F4A7C15ull;
+            hash ^= hash >> 32;
         }
 
         const auto found = c.setCache.find(hash);
@@ -5739,6 +6551,13 @@ void vk_backend_draw(const vk_draw_desc& draw)
             }
         }
 
+        if (material && (materialHit || material_store(*material, inputs, *runtime)))
+        {
+            material->buffers[material->next] = globalsBuffer;
+            material->sets[material->next] = set;
+            material->next = (material->next + 1) % vk_context::material_entry::SETS;
+        }
+
         inputs.globalsBuffer = globalsBuffer;
         inputs.globalsOffset = globalsOffset;
         c.lastInputs = inputs;
@@ -5758,7 +6577,7 @@ void vk_backend_draw(const vk_draw_desc& draw)
         b.descriptorTicks += CPU::QPC() - descriptorsStarted;
 
     VkBuffer vertices = VK_NULL_HANDLE;
-    if (!buffer_by_name(c.memoVertex, draw.vertexBuffer, vertices))
+    if (!buffer_by_name(c, draw.vertexBuffer, vertices))
     {
         ++c.skipped;
         return;
@@ -5784,7 +6603,7 @@ void vk_backend_draw(const vk_draw_desc& draw)
     VkBuffer vertices2 = VK_NULL_HANDLE;
     if (draw.vertexBuffer2)
     {
-        if (!buffer_by_name(c.memoVertex2, draw.vertexBuffer2, vertices2))
+        if (!buffer_by_name(c, draw.vertexBuffer2, vertices2))
         {
             ++c.skipped;
             return;
@@ -5813,7 +6632,7 @@ void vk_backend_draw(const vk_draw_desc& draw)
     if (draw.indexed)
     {
         VkBuffer indices = VK_NULL_HANDLE;
-        if (!buffer_by_name(c.memoIndex, draw.indexBuffer, indices))
+        if (!buffer_by_name(c, draw.indexBuffer, indices))
         {
             ++c.skipped;
             return;
@@ -5965,9 +6784,9 @@ void vk_backend_clear(u32 context, const GLuint color[3], GLuint depth, const Fc
         return;
     if (clearDepth || clearStencil)
     {
-        if (c.passDepthElided && !depth_elide_restart(c, color, depth))
+        if ((c.passDepthElided || c.passDepthKept) && !depth_elide_restart(c, color, depth))
             return;
-        c.passDepthUsed = true;
+        c.passDepthUsed = c.passDepthWritten = true;
     }
 
     VkClearAttachment attachments[COLOR_SLOTS + 1];
@@ -6014,7 +6833,18 @@ void vk_backend_clear(u32 context, const GLuint color[3], GLuint depth, const Fc
         }
     }
     else
-        area[areaCount++] = { { { 0, 0 }, { c.passWidth, c.passHeight } }, 0, 1 };
+        area[areaCount++] = { c.passPart && !c.passDirect ? c.passArea
+                : VkRect2D{ { 0, 0 }, { c.passWidth, c.passHeight } }, 0, 1 };
+    // PLAN 4.11: в итоговом проходе с нашим поворотом очищаемые прямоугольники -- в координатах картинки экрана.
+    if (const u32 rotation = c.passDirect ? direct_manual_rotation() : 0)
+    {
+        for (u32 i = 0; i < areaCount; ++i)
+        {
+            const VkRect2D r = area[i].rect;
+            area[i].rect = direct_rotate_rect(rotation, r.offset.x, r.offset.y, s32(r.extent.width), s32(r.extent.height),
+                s32(c.passWidth), s32(c.passHeight));
+        }
+    }
 
     vkCmdClearAttachments(c.cmd, attachmentCount, attachments, areaCount, area);
 }
@@ -6097,6 +6927,45 @@ void vk_backend_copy_depth(GLuint source, GLuint destination, u32 destinationX, 
     vk_texture_barrier(cmd, destination, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 }
 
+// Участок цели глубины, который рисует контекст: область прохода, очистка и отсечение ограничены им. Каскады теней
+// лежат рядом в одной карте, у каждого свой проход -- соседние не загружаются и не стираются (6.1).
+void vk_backend_set_depth_area(u32 context, GLuint depth, u32 x, u32 y, u32 width, u32 height)
+{
+    if (!B().initialized)
+        return;
+    vk_context& c = C(context);
+    c.areaTarget = depth;
+    c.area = { { s32(x), s32(y) }, { width, height } };
+}
+
+// То же для цели цвета с общей глубиной (карта искажений): вне участка содержимое не определено, читать его нельзя.
+void vk_backend_set_color_area(GLuint color, u32 x, u32 y, u32 width, u32 height)
+{
+    if (!B().initialized)
+        return;
+    vk_context& c = imm();
+    c.colorAreaTarget = color;
+    c.colorArea = { { s32(x), s32(y) }, { width, height } };
+}
+
+// Цель нарисована и дальше только читается: раскладка меняется здесь, вне прохода (иначе первое чтение рвало бы его).
+void vk_backend_target_ready(GLuint target)
+{
+    if (!B().initialized || !target)
+        return;
+    vk_context& c = imm();
+    imm_sync();
+    vk_texture info;
+    if (!vk_texture_info(target, info) || info.layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+        return;
+    const VkCommandBuffer cmd = context_begin(c);
+    if (!cmd)
+        return;
+    pending_flush(c, "цель готова");
+    pass_end(c, "цель готова");
+    vk_texture_barrier(cmd, target, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+}
+
 // MSAA: сэмплы цели -- в обычную цель того же размера и формата.
 void vk_backend_resolve(GLuint source, GLuint destination)
 {
@@ -6135,7 +7004,7 @@ void vk_backend_resolve(GLuint source, GLuint destination)
 //
 // Своим командным буфером и с ожиданием: снимок делают раз в жизни кадра, а
 // вплетать чтение в кадр значило бы держать ради него лишнюю синхронизацию.
-bool vk_backend_read_target(GLuint target, u32& width, u32& height, xr_vector<u8>& rgba, u32 bytesPerPixel)
+bool vk_backend_readback_start(GLuint target, u32& width, u32& height, vk_readback& job, u32 bytesPerPixel)
 {
     vk_backend_data& b = B();
     if (!b.initialized || !HW.device || !target)
@@ -6203,32 +7072,52 @@ bool vk_backend_read_target(GLuint target, u32& width, u32& height, xr_vector<u8
         std::scoped_lock queue(HW.queueLock);
         snapResult = vkQueueSubmit(HW.queue, 1, &submit, fence);
     }
-    bool ok = vk_ok(snapResult, "vkQueueSubmit (снимок)");
-    if (ok)
-    {
-        vk_wait_fence(fence, "снимок кадра");
-        ok = true;
-    }
+    job.cmd = cmd;
+    job.fence = fence;
+    job.staging = staging;
+    job.memory = memory;
+    job.size = size_t(size);
+    job.swapRB = texture.format == VK_FORMAT_B8G8R8A8_UNORM;
+    if (vk_ok(snapResult, "vkQueueSubmit (снимок)"))
+        return true;
+    vk_backend_readback_free(job);
+    return false;
+}
 
-    if (ok && memory.mapped)
-    {
-        rgba.resize(size_t(size));
-        std::memcpy(rgba.data(), memory.mapped, size_t(size));
-    }
-    else
-        ok = false;
-
-    vkDestroyFence(HW.device, fence, nullptr);
-    vkFreeCommandBuffers(HW.device, HW.commandPool, 1, &cmd);
-    vkDestroyBuffer(HW.device, staging, nullptr);
-    vk_memory_free(memory);
-
+bool vk_backend_readback_wait(vk_readback& job, xr_vector<u8>& rgba)
+{
+    if (!job.fence || !job.memory.mapped)
+        return false;
+    vk_wait_fence(job.fence, "снимок кадра");
+    rgba.resize(job.size);
+    std::memcpy(rgba.data(), job.memory.mapped, job.size);
     // Формат целей -- RGBA8 или BGRA8; снимку нужен порядок RGB.
-    if (ok && texture.format == VK_FORMAT_B8G8R8A8_UNORM)
+    if (job.swapRB)
     {
         for (size_t i = 0; i + 3 < rgba.size(); i += 4)
             std::swap(rgba[i], rgba[i + 2]);
     }
+    return true;
+}
+
+void vk_backend_readback_free(vk_readback& job)
+{
+    if (!HW.device || !job.staging)
+        return;
+    vkDestroyFence(HW.device, job.fence, nullptr);
+    vkFreeCommandBuffers(HW.device, HW.commandPool, 1, &job.cmd);
+    vkDestroyBuffer(HW.device, job.staging, nullptr);
+    vk_memory_free(job.memory);
+    job = {};
+}
+
+bool vk_backend_read_target(GLuint target, u32& width, u32& height, xr_vector<u8>& rgba, u32 bytesPerPixel)
+{
+    vk_readback job;
+    if (!vk_backend_readback_start(target, width, height, job, bytesPerPixel))
+        return false;
+    const bool ok = vk_backend_readback_wait(job, rgba);
+    vk_backend_readback_free(job);
     return ok;
 }
 
@@ -6341,13 +7230,14 @@ void vk_backend_probe(pcstr args)
 // vkQueueSubmit + vkQueuePresentKHR занимали ~4 % потока кадра (замер Poco X4 GT: QueuePresentKHR -> queueBuffer у драйвера
 // и системы). Поток кадра отдаёт готовый список буферов команд и идёт дальше. Очередь одна, поэтому все обращения к ней
 // идут под HW.queueLock, а всё, что ждёт устройство целиком, сперва дожидается этого потока (vk_device_wait_idle).
-int g_vk_present_thread = 0;
+int g_vk_present_thread = 1;
 
 namespace
 {
 struct present_job
 {
     xr_vector<VkCommandBuffer> commands;
+    VkCommandBuffer end{}; // последний буфер кадра: закрыть перед отправкой
     VkSemaphore wait{};
     VkPipelineStageFlags waitStage{};
     VkSemaphore signal{};
@@ -6408,6 +7298,13 @@ private:
 
     void run()
     {
+#if defined(XR_PLATFORM_ANDROID)
+        // На медленном ядре закрытие буфера кадра занимало в несколько раз дольше, и отправка запаздывала: тяжёлые
+        // кадры становились длиннее на 1,6 мс.
+        pthread_setname_np(pthread_self(), "VK Present");
+        xr_apply_thread_affinity();
+        setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), -8);
+#endif
         std::unique_lock<std::mutex> guard(m);
         for (;;)
         {
@@ -6431,6 +7328,8 @@ private:
 
     void execute(present_job& current)
     {
+        if (current.end)
+            vkEndCommandBuffer(current.end);
         VkSubmitInfo submit{ VK_STRUCTURE_TYPE_SUBMIT_INFO };
         submit.waitSemaphoreCount = 1;
         submit.pWaitSemaphores = &current.wait;
@@ -6460,6 +7359,13 @@ private:
         if (submitted != VK_SUCCESS)
             vk_fatal("vkQueueSubmit (поток показа)", int(submitted));
         result.store(int(presented));
+        // Набор, снятый с этого кадра: его прошлые команды видеочип исполнил (ограждение дождались в начале кадра).
+        if (!g_spareReady.load(std::memory_order_acquire))
+        {
+            if (g_spareCommands.pool)
+                vkResetCommandPool(HW.device, g_spareCommands.pool, 0);
+            g_spareReady.store(true, std::memory_order_release);
+        }
     }
 
     std::mutex m;
@@ -6493,6 +7399,7 @@ void vk_device_wait_idle()
 }
 
 static void vk_pipeline_cache_save(bool force);
+static void finish_gamma(GLuint presentTarget);
 
 void vk_backend_present(GLuint presentTarget)
 {
@@ -6543,7 +7450,7 @@ void vk_backend_present(GLuint presentTarget)
             quiet.pWaitSemaphores = &frame.imageAcquired;
             quiet.pWaitDstStageMask = &quietWait;
         }
-        b.direct.armed = b.direct.active = b.direct.started = false;
+        b.direct.armed = b.direct.active = b.direct.started = b.direct.fetch = b.direct.postArmed = false;
         b.direct.sceneArmed = b.direct.sceneActive = false;
         vk_present_drain();
         VkResult quietResult;
@@ -6563,7 +7470,10 @@ void vk_backend_present(GLuint presentTarget)
 
     // Итоговый проход уже нарисован прямо в картинку экрана -- она получена.
     const bool direct = b.direct.active;
-    b.direct.armed = b.direct.active = b.direct.started = false;
+    // Гамма, яркость и контраст -- последней отрисовкой того же прохода, поверх интерфейса.
+    if (direct && b.direct.fetch && gamma_active())
+        finish_gamma(presentTarget);
+    b.direct.armed = b.direct.active = b.direct.started = b.direct.fetch = b.direct.postArmed = false;
     b.direct.sceneArmed = b.direct.sceneActive = false;
     b.direct.target = presentTarget;
 
@@ -6572,6 +7482,7 @@ void vk_backend_present(GLuint presentTarget)
     if (!direct)
     {
         const u64 acquireStarted = CPU::QPC();
+        vk_present_drain();
         result = vkAcquireNextImageKHR(HW.device, HW.swapchain, UINT64_MAX, frame.imageAcquired, VK_NULL_HANDLE,
             &imageIndex);
         frame_wait(b.acquireTicks, acquireStarted);
@@ -6640,7 +7551,7 @@ void vk_backend_present(GLuint presentTarget)
         {
             VkRenderPassBeginInfo begin{ VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
             begin.renderPass = b.direct.passPresent;
-            begin.framebuffer = b.direct.framebuffers[imageIndex];
+            begin.framebuffer = b.direct.framebuffers[0][imageIndex];
             begin.renderArea = { { 0, 0 }, HW.swapchainExtent };
             vkCmdBeginRenderPass(cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
         }
@@ -6738,7 +7649,8 @@ void vk_backend_present(GLuint presentTarget)
     gpu_frame_end(c);
     mark(1);
     std::scoped_lock order(b.orderLock);
-    context_finish_locked(c);
+    const bool endLater = g_presentThreaded && c.recording;
+    context_finish_locked(c, endLater);
     mark(2);
 
     VkSubmitInfo submit{ VK_STRUCTURE_TYPE_SUBMIT_INFO };
@@ -6750,11 +7662,12 @@ void vk_backend_present(GLuint presentTarget)
     submit.signalSemaphoreCount = 1;
     submit.pSignalSemaphores = &frame.renderFinished;
 
-    if (g_vk_present_thread)
+    if (g_presentThreaded)
     {
         // Отправку и показ делает поток показа; итог прошлого показа разбирается здесь, на следующем кадре.
         present_job job;
         job.commands.assign(b.order.begin(), b.order.end());
+        job.end = endLater ? c.cmd : VK_NULL_HANDLE;
         job.wait = frame.imageAcquired;
         job.waitStage = waitStage;
         job.signal = frame.renderFinished;
@@ -6814,7 +7727,9 @@ void vk_backend_present(GLuint presentTarget)
     }
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_ERROR_SURFACE_LOST_KHR)
         HW.SwapchainLost();
-    else if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR)
+    else if (result == VK_SUBOPTIMAL_KHR)
+        HW.SwapchainSuboptimal();
+    else if (result != VK_SUCCESS)
         vk_ok(result, "vkQueuePresentKHR");
 
     if (g_vk_trace)
@@ -6902,13 +7817,15 @@ void vk_backend_output_diag(char* out, size_t size)
         g_diag_presented.load(), vk_backend_direct_active() ? 1 : 0);
 }
 
-void vk_backend_scene_direct(GLuint rt, GLuint zb)
+void vk_backend_scene_direct(GLuint rt, GLuint zb, bool keepDepth, bool post)
 {
     vk_backend_data::direct_screen& d = B().direct;
-    // Запасной путь (Vulkan 1.1/1.2 без dynamic rendering) на этом проверен не был -- там мир идёт прежним путём.
-    d.sceneArmed = g_vk_direct_scene && !HW.legacyRendering && rt && zb && rt == d.target;
+    d.postArmed = post;
+    // 23.12, PLAN 4.17: и на запасном пути (Vulkan 1.1), и там, где поворот делаем мы (Adreno 610).
+    d.sceneArmed = g_vk_direct_scene && rt && zb && rt == d.target;
     d.sceneRt = rt;
     d.sceneZb = zb;
+    d.sceneKeep = keepDepth;
     // Интерфейс после мира тоже идёт в картинку экрана: если он окажется отдельным проходом (без глубины), он
     // продолжит её итоговым проходом.
     if (d.sceneArmed)
@@ -6916,6 +7833,745 @@ void vk_backend_scene_direct(GLuint rt, GLuint zb)
 }
 
 bool vk_backend_scene_direct_active() { return B().direct.sceneActive; }
+
+// --- PLAN 4.18: искажения участком ------------------------------------------------------------------------------------
+//
+// Прежде один костёр в кадре уводил весь мир в отдельную цель: карта искажений на весь экран, затем проход, который
+// перечитывал и переписывал каждый пиксель. Теперь мир остаётся в картинке экрана, а карта, копия картинки и
+// сведение делаются только в прямоугольнике вокруг источника. Формула та же, что у postprocess_df.ps, кроме нуля:
+// он ровно там, где карта очищена (127/255), поэтому шва на границе участка нет.
+constexpr pcstr HEAT_FRAGMENT = R"(#version 450
+layout(location = 0) in vec2 dst;
+layout(location = 0) out vec4 color;
+layout(set = 0, binding = 0) uniform sampler2D distort;
+layout(set = 0, binding = 1) uniform sampler2D frame;
+layout(push_constant) uniform Params { vec4 axis; vec2 texel; } params;
+void main()
+{
+    vec2 d = texelFetch(distort, ivec2(gl_FragCoord.xy), 0).xy - vec2(127.0 / 255.0);
+    vec2 offset = vec2(dot(params.axis.xy, d), dot(params.axis.zw, d));
+    color = vec4(textureLod(frame, gl_FragCoord.xy * params.texel + offset, 0.0).rgb, 1.0);
+}
+)";
+constexpr float HEAT_SCALE = 0.05f; // def_distort из gl_r1/common.h
+
+static bool heat_image(VkFormat format, VkImageUsageFlags usage, VkImage& image, VkImageView& view, vk_allocation& memory)
+{
+    VkImageCreateInfo info{ VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
+    info.imageType = VK_IMAGE_TYPE_2D;
+    info.format = format;
+    info.extent = { HW.swapchainExtent.width, HW.swapchainExtent.height, 1 };
+    info.mipLevels = 1;
+    info.arrayLayers = 1;
+    info.samples = VK_SAMPLE_COUNT_1_BIT;
+    info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    info.usage = usage;
+    info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    if (!vk_ok(vkCreateImage(HW.device, &info, nullptr, &image), "vkCreateImage (искажения)"))
+        return false;
+    VkMemoryRequirements requirements;
+    vkGetImageMemoryRequirements(HW.device, image, &requirements);
+    if (!vk_memory_allocate(requirements, vk_memory_usage::device, memory, false))
+    {
+        vkDestroyImage(HW.device, image, nullptr);
+        image = VK_NULL_HANDLE;
+        return false;
+    }
+    vkBindImageMemory(HW.device, image, memory.memory, memory.offset);
+    VkImageViewCreateInfo viewInfo{ VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
+    viewInfo.image = image;
+    viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    viewInfo.format = format;
+    viewInfo.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+    return vk_ok(vkCreateImageView(HW.device, &viewInfo, nullptr, &view), "vkCreateImageView (искажения)");
+}
+
+static bool heat_pipeline(vk_backend_data::direct_screen::heat_pass& h)
+{
+    if (!h.setLayout)
+    {
+        VkDescriptorSetLayoutBinding bindings[2]{};
+        for (u32 i = 0; i < 2; ++i)
+        {
+            bindings[i].binding = i;
+            bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            bindings[i].descriptorCount = 1;
+            bindings[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        }
+        VkDescriptorSetLayoutCreateInfo layoutInfo{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
+        layoutInfo.bindingCount = 2;
+        layoutInfo.pBindings = bindings;
+        if (!vk_ok(vkCreateDescriptorSetLayout(HW.device, &layoutInfo, nullptr, &h.setLayout), "set layout (искажения)"))
+            return false;
+        const VkPushConstantRange range{ VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(float) * 6 };
+        VkPipelineLayoutCreateInfo pipelineLayout{ VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
+        pipelineLayout.setLayoutCount = 1;
+        pipelineLayout.pSetLayouts = &h.setLayout;
+        pipelineLayout.pushConstantRangeCount = 1;
+        pipelineLayout.pPushConstantRanges = &range;
+        if (!vk_ok(vkCreatePipelineLayout(HW.device, &pipelineLayout, nullptr, &h.layout), "pipeline layout (искажения)"))
+            return false;
+        const VkDescriptorPoolSize size{ VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, CHW::FRAMES_IN_FLIGHT * 2 };
+        VkDescriptorPoolCreateInfo poolInfo{ VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
+        poolInfo.maxSets = CHW::FRAMES_IN_FLIGHT;
+        poolInfo.poolSizeCount = 1;
+        poolInfo.pPoolSizes = &size;
+        if (!vk_ok(vkCreateDescriptorPool(HW.device, &poolInfo, nullptr, &h.pool), "descriptor pool (искажения)"))
+            return false;
+        for (VkDescriptorSet& set : h.sets)
+        {
+            VkDescriptorSetAllocateInfo allocInfo{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
+            allocInfo.descriptorPool = h.pool;
+            allocInfo.descriptorSetCount = 1;
+            allocInfo.pSetLayouts = &h.setLayout;
+            if (!vk_ok(vkAllocateDescriptorSets(HW.device, &allocInfo, &set), "descriptor set (искажения)"))
+                return false;
+        }
+        VkSamplerCreateInfo samplerInfo{ VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
+        samplerInfo.magFilter = samplerInfo.minFilter = VK_FILTER_LINEAR;
+        samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        samplerInfo.addressModeU = samplerInfo.addressModeV = samplerInfo.addressModeW =
+            VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        if (!vk_ok(vkCreateSampler(HW.device, &samplerInfo, nullptr, &h.sampler), "sampler (искажения)"))
+            return false;
+    }
+
+    xr_vector<u32> vertexCode, fragmentCode;
+    if (!vk_compile_internal("heat", PRESENT_VERTEX, HEAT_FRAGMENT, vertexCode, fragmentCode))
+        return false;
+    const VkShaderModule vertex = shader_module(vertexCode);
+    const VkShaderModule fragment = shader_module(fragmentCode);
+    bool created = false;
+    if (vertex && fragment)
+    {
+        VkPipelineShaderStageCreateInfo stages[2]{};
+        stages[0] = { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO };
+        stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+        stages[0].module = vertex;
+        stages[0].pName = "main";
+        stages[1] = { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO };
+        stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+        stages[1].module = fragment;
+        stages[1].pName = "main";
+        VkPipelineVertexInputStateCreateInfo vertexInput{ VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
+        VkPipelineInputAssemblyStateCreateInfo assembly{ VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO };
+        assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+        VkPipelineViewportStateCreateInfo viewport{ VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO };
+        viewport.viewportCount = 1;
+        viewport.scissorCount = 1;
+        VkPipelineRasterizationStateCreateInfo raster{ VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO };
+        raster.polygonMode = VK_POLYGON_MODE_FILL;
+        raster.cullMode = VK_CULL_MODE_NONE;
+        raster.lineWidth = 1.f;
+        VkPipelineMultisampleStateCreateInfo multisample{ VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO };
+        multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+        VkPipelineDepthStencilStateCreateInfo depthStencil{ VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO };
+        VkPipelineColorBlendAttachmentState blend{};
+        blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
+            VK_COLOR_COMPONENT_A_BIT;
+        VkPipelineColorBlendStateCreateInfo colorBlend{ VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO };
+        colorBlend.attachmentCount = 1;
+        colorBlend.pAttachments = &blend;
+        static const VkDynamicState dynamicStates[] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
+        VkPipelineDynamicStateCreateInfo dynamic{ VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO };
+        dynamic.dynamicStateCount = u32(std::size(dynamicStates));
+        dynamic.pDynamicStates = dynamicStates;
+        VkGraphicsPipelineCreateInfo info{ VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO };
+        info.stageCount = 2;
+        info.pStages = stages;
+        info.pVertexInputState = &vertexInput;
+        info.pInputAssemblyState = &assembly;
+        info.pViewportState = &viewport;
+        info.pRasterizationState = &raster;
+        info.pMultisampleState = &multisample;
+        info.pDepthStencilState = &depthStencil;
+        info.pColorBlendState = &colorBlend;
+        info.pDynamicState = &dynamic;
+        info.layout = h.layout;
+        info.renderPass = B().direct.passLoad[0];
+        created = vk_ok(vkCreateGraphicsPipelines(HW.device, B().pipelineCache, 1, &info, nullptr, &h.pipeline[0]),
+            "vkCreateGraphicsPipelines (искажения)");
+        info.renderPass = B().direct.passLoad[1];
+        if (created && info.renderPass)
+            created = vk_ok(vkCreateGraphicsPipelines(HW.device, B().pipelineCache, 1, &info, nullptr, &h.pipeline[1]),
+                "vkCreateGraphicsPipelines (искажения, чтение пикселя)");
+    }
+    if (vertex)
+        vkDestroyShaderModule(HW.device, vertex, nullptr);
+    if (fragment)
+        vkDestroyShaderModule(HW.device, fragment, nullptr);
+    return created;
+}
+
+static bool heat_prepare()
+{
+    vk_backend_data::direct_screen& d = B().direct;
+    vk_backend_data::direct_screen::heat_pass& h = d.heat;
+    if (h.ready)
+        return true;
+    if (h.failed || !d.sceneDepthView || !d.passLoad[0])
+        return false;
+
+    const auto fail = [&](pcstr what)
+    {
+        Msg("! Vulkan: искажения участком не собраны (%s) -- прежний путь", what);
+        heat_destroy();
+        h.failed = true;
+        return false;
+    };
+    if (!heat_image(VK_FORMAT_R8G8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, h.map,
+            h.mapView, h.mapMemory) ||
+        !heat_image(HW.swapchainFormat, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, h.copy, h.copyView,
+            h.copyMemory))
+        return fail("изображения");
+
+    VkAttachmentDescription attachments[2]{};
+    attachments[0].format = VK_FORMAT_R8G8_UNORM;
+    attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
+    attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    attachments[0].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    attachments[0].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    attachments[1].format = d.sceneDepthFormat;
+    attachments[1].samples = VK_SAMPLE_COUNT_1_BIT;
+    attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+    attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    attachments[1].initialLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    const VkAttachmentReference colorRef{ 0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL };
+    const VkAttachmentReference depthRef{ 1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL };
+    VkSubpassDescription subpass{};
+    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    subpass.colorAttachmentCount = 1;
+    subpass.pColorAttachments = &colorRef;
+    subpass.pDepthStencilAttachment = &depthRef;
+    constexpr VkPipelineStageFlags depthStages =
+        VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+    VkSubpassDependency dependencies[2]{};
+    dependencies[0].srcSubpass = VK_SUBPASS_EXTERNAL;
+    dependencies[0].srcStageMask = depthStages | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+    dependencies[0].dstStageMask = depthStages | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dependencies[0].srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    dependencies[0].dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+        VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+        VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    dependencies[1].dstSubpass = VK_SUBPASS_EXTERNAL;
+    dependencies[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dependencies[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+    dependencies[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    dependencies[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    VkRenderPassCreateInfo info{ VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO };
+    info.attachmentCount = 2;
+    info.pAttachments = attachments;
+    info.subpassCount = 1;
+    info.pSubpasses = &subpass;
+    info.dependencyCount = 2;
+    info.pDependencies = dependencies;
+    if (!vk_ok(vkCreateRenderPass(HW.device, &info, nullptr, &h.pass), "vkCreateRenderPass (искажения)"))
+        return fail("проход");
+    attachments[0].initialLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    if (!vk_ok(vkCreateRenderPass(HW.device, &info, nullptr, &h.passNext), "vkCreateRenderPass (искажения, далее)"))
+        return fail("проход");
+    const VkImageView views[2] = { h.mapView, d.sceneDepthView };
+    VkFramebufferCreateInfo framebuffer{ VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO };
+    framebuffer.renderPass = h.pass;
+    framebuffer.attachmentCount = 2;
+    framebuffer.pAttachments = views;
+    framebuffer.width = HW.swapchainExtent.width;
+    framebuffer.height = HW.swapchainExtent.height;
+    framebuffer.layers = 1;
+    if (!vk_ok(vkCreateFramebuffer(HW.device, &framebuffer, nullptr, &h.framebuffer), "vkCreateFramebuffer (искажения)"))
+        return fail("кадровый буфер");
+    vkGetRenderAreaGranularity(HW.device, h.pass, &h.granularity);
+    if (!heat_pipeline(h))
+        return fail("конвейер");
+    h.ready = true;
+    Msg("* Vulkan: искажения участком готовы (%ux%u, шаг области %ux%u)", HW.swapchainExtent.width,
+        HW.swapchainExtent.height, h.granularity.width, h.granularity.height);
+    return true;
+}
+
+// Поворот самим драйвером (VK_QCOM_render_pass_transform) здесь не поддержан: там остаётся прежний путь.
+bool vk_backend_heat_possible(GLuint rt)
+{
+    vk_backend_data::direct_screen& d = B().direct;
+    vk_texture target;
+    return g_vk_direct_scene && !d.heat.failed && rt && rt == d.target &&
+        (HW.swapchainUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) &&
+        (HW.swapchainTransform == VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR ? !HW.hasRenderPassTransform
+                                                                       : direct_manual_rotation() != 0) &&
+        vk_texture_info(rt, target) && target.image && direct_eligible(target);
+}
+
+bool vk_backend_heat_begin(GLuint color, GLuint depth, s32 x, s32 y, s32 w, s32 h)
+{
+    vk_backend_data& b = B();
+    vk_backend_data::direct_screen& d = b.direct;
+    if (!b.initialized || !d.sceneActive || !d.active || w <= 0 || h <= 0 || d.heat.count >= HEAT_RECTS)
+        return false;
+    vk_context& c = imm();
+    imm_sync();
+    const VkCommandBuffer cmd = context_begin(c);
+    if (!cmd)
+        return false;
+    vk_texture target;
+    if (!vk_texture_info(d.sceneRt, target))
+        return false;
+    pending_flush(c, "искажения");
+    pass_end(c, "искажения");
+    if (!heat_prepare())
+        return false;
+
+    const u32 rotation = direct_manual_rotation();
+    const s32 W = s32(target.width), H = s32(target.height);
+    VkRect2D rect = rotation ? direct_rotate_rect(rotation, x, y, w, h, W, H)
+                             : VkRect2D{ { x, H - y - h }, { u32(w), u32(h) } };
+    // Область прохода -- по шагу чипа: иначе край плитки загружается и выгружается зря.
+    const s32 EW = s32(HW.swapchainExtent.width), EH = s32(HW.swapchainExtent.height);
+    const s32 gx = s32(std::max(d.heat.granularity.width, 1u)), gy = s32(std::max(d.heat.granularity.height, 1u));
+    const s32 left = std::max(rect.offset.x, 0) / gx * gx, top = std::max(rect.offset.y, 0) / gy * gy;
+    const s32 right = std::min((rect.offset.x + s32(rect.extent.width) + gx - 1) / gx * gx, EW);
+    const s32 bottom = std::min((rect.offset.y + s32(rect.extent.height) + gy - 1) / gy * gy, EH);
+    if (right <= left || bottom <= top)
+        return false;
+
+    VkClearValue clear[2]{};
+    clear[0].color = { { 127.f / 255.f, 127.f / 255.f, 0.f, 0.f } };
+    VkRenderPassBeginInfo begin{ VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
+    begin.renderPass = d.heat.count ? d.heat.passNext : d.heat.pass;
+    begin.framebuffer = d.heat.framebuffer;
+    begin.renderArea = { { left, top }, { u32(right - left), u32(bottom - top) } };
+    begin.clearValueCount = 2;
+    begin.pClearValues = clear;
+    ts_write(c, c.tsOpen);
+    if (g_vk_profile)
+        xr_strcpy(c.tsOpen, "искажения участком");
+#if defined(XR_PLATFORM_ANDROID)
+    xr_mark("vk: искажения участком %dx%d", right - left, bottom - top);
+#endif
+    vkCmdBeginRenderPass(cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
+
+    for (u32 i = 0; i < COLOR_SLOTS; ++i)
+    {
+        c.passColorFormat[i] = VK_FORMAT_UNDEFINED;
+        c.passColor[i] = 0;
+    }
+    c.passColorFormat[0] = VK_FORMAT_R8G8_UNORM;
+    c.passColor[0] = color;
+    c.passDepth = depth;
+    c.passDepthFormat = d.sceneDepthFormat;
+    c.passSamples = 1;
+    c.passSmap = c.passProjector = c.passVrs = false;
+    c.passDirect = c.passHeat = true;
+    c.passScene = false;
+    c.heatRect = { { x, y }, { u32(w), u32(h) } };
+    c.passWidth = target.width;
+    c.passHeight = target.height;
+    c.occOpen = -1;
+    c.passOpen = true;
+    c.lastInputs = vk_context::draw_inputs{};
+    c.setCached = VK_NULL_HANDLE;
+    c.boundSet = VK_NULL_HANDLE;
+    c.boundOffset = u32(-1);
+    c.boundPipeline = VK_NULL_HANDLE;
+    c.boundVertexBuffer = VK_NULL_HANDLE;
+    c.boundVertexBuffer2 = VK_NULL_HANDLE;
+    c.boundIndexBuffer = VK_NULL_HANDLE;
+    ++c.passes;
+    VkRect2D& kept = d.heat.rects[d.heat.count++];
+    kept.offset = { std::max(rect.offset.x, 0), std::max(rect.offset.y, 0) };
+    kept.extent = { u32(std::min(rect.offset.x + s32(rect.extent.width), EW) - kept.offset.x),
+        u32(std::min(rect.offset.y + s32(rect.extent.height), EH) - kept.offset.y) };
+    return true;
+}
+
+void vk_backend_heat_compose()
+{
+    vk_backend_data& b = B();
+    vk_backend_data::direct_screen& d = b.direct;
+    const u32 count = d.heat.count;
+    d.heat.count = 0;
+    if (!count)
+        return;
+    vk_context& c = imm();
+    imm_sync();
+    const VkCommandBuffer cmd = context_begin(c);
+    if (!cmd || !d.active)
+        return;
+    pass_end(c, "сведение искажений");
+
+    // Копия картинки: участки и запас на наибольшее смещение выборки (с запасом они не пересекаются -- heat_prepare).
+    const s32 EW = s32(HW.swapchainExtent.width), EH = s32(HW.swapchainExtent.height);
+    const s32 mx = iCeil(float(EW) * HEAT_SCALE * 0.51f) + 2, my = iCeil(float(EH) * HEAT_SCALE * 0.51f) + 2;
+    VkImageCopy regions[HEAT_RECTS]{};
+    for (u32 i = 0; i < count; ++i)
+    {
+        const VkRect2D& rect = d.heat.rects[i];
+        const s32 left = std::max(rect.offset.x - mx, 0), top = std::max(rect.offset.y - my, 0);
+        const s32 right = std::min(rect.offset.x + s32(rect.extent.width) + mx, EW);
+        const s32 bottom = std::min(rect.offset.y + s32(rect.extent.height) + my, EH);
+        regions[i].srcSubresource = regions[i].dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+        regions[i].srcOffset = regions[i].dstOffset = { left, top, 0 };
+        regions[i].extent = { u32(right - left), u32(bottom - top), 1 };
+    }
+    const VkImage screen = HW.swapchainImages[d.imageIndex];
+    image_layout(cmd, screen, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+        VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+        VK_PIPELINE_STAGE_TRANSFER_BIT);
+    image_layout(cmd, d.heat.copy, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
+        VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+    vkCmdCopyImage(cmd, screen, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, d.heat.copy, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        count, regions);
+    image_layout(cmd, screen, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+        VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+    image_layout(cmd, d.heat.copy, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+
+    // Дальше -- итоговый проход без глубины: сведение участка и интерфейс вместе.
+    d.sceneArmed = false;
+    d.armed = true;
+    const GLuint target[COLOR_SLOTS] = { d.sceneRt };
+    if (!pass_apply(c, target, d.sceneZb) || !c.passDirect)
+        return;
+
+    const VkDescriptorSet set = d.heat.sets[HW.frameSlot];
+    const VkDescriptorImageInfo images[2] = {
+        { d.heat.sampler, d.heat.mapView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+        { d.heat.sampler, d.heat.copyView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL } };
+    VkWriteDescriptorSet write{ VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+    write.dstSet = set;
+    write.descriptorCount = 2; // привязки 0 и 1 подряд
+    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    write.pImageInfo = images;
+    vkUpdateDescriptorSets(HW.device, 1, &write, 0, nullptr);
+
+    // Смещение (dx вправо, -dy вверх в прямой картинке) -> оси картинки экрана (см. direct_rotate_rect).
+    const u32 rotation = direct_manual_rotation();
+    constexpr float K = HEAT_SCALE;
+    const float params[6] = { rotation ? 0.f : K, rotation == 1 ? -K : rotation == 2 ? K : 0.f,
+        rotation == 1 ? K : rotation == 2 ? -K : 0.f, rotation ? 0.f : K, 1.f / float(EW), 1.f / float(EH) };
+    const VkViewport viewport{ 0.f, 0.f, float(EW), float(EH), 0.f, 1.f };
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, d.heat.pipeline[d.fetch]);
+    vkCmdSetViewport(cmd, 0, 1, &viewport);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, d.heat.layout, 0, 1, &set, 0, nullptr);
+    vkCmdPushConstants(cmd, d.heat.layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(params), params);
+    for (u32 i = 0; i < count; ++i)
+    {
+        vkCmdSetScissor(cmd, 0, 1, &d.heat.rects[i]);
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+    }
+    // Наш конвейер сбил привязки контекста: следующая отрисовка ставит всё заново.
+    c.boundPipeline = VK_NULL_HANDLE;
+    c.boundLayout = VK_NULL_HANDLE;
+    c.boundSet = VK_NULL_HANDLE;
+    c.setCached = VK_NULL_HANDLE;
+    c.boundOffset = u32(-1);
+    c.lastInputs = vk_context::draw_inputs{};
+    c.state_cache.fresh = true;
+}
+
+// --- Отрисовки, читающие свой пиксель ----------------------------------------------------------------------------------
+//
+// Прежде гамма, яркость и контраст из настроек или радиация уводили весь кадр в отдельную цель: выгрузка в память, чтение
+// обратно и запись на экран. Здесь то же самое считает одна отрисовка внутри прохода: пиксель берётся из памяти видеочипа
+// (subpassLoad), до общей памяти кадр доходит один раз. Двоение и размытие читают соседние пиксели -- им нужен прежний путь.
+constexpr pcstr POST_FRAGMENT = R"(#version 450
+layout(location = 0) in vec2 dst;
+layout(location = 0) out vec4 color;
+layout(input_attachment_index = 0, set = 0, binding = 0) uniform subpassInput frame;
+layout(set = 0, binding = 1) uniform sampler2D noise;
+layout(push_constant) uniform Params { vec4 m; vec2 t; vec2 pad; vec4 base; vec4 gray; vec4 add; } p;
+void main()
+{
+    vec3 image = subpassLoad(frame).rgb;
+    image = mix(vec3(dot(image, p.gray.rgb)), image, p.gray.w);
+    if (p.base.w < 1.0)
+    {
+        vec2 uv = vec2(dot(p.m.xy, dst), dot(p.m.zw, dst)) + p.t;
+        image = mix(image * textureLod(noise, uv, 0.0).rgb * 2.0, image, p.base.w);
+    }
+    color = vec4((image * p.base.rgb + p.add.rgb) * 2.0, 1.0);
+}
+)";
+
+// Формула -- та же, что в проходе вывода (PRESENT_FRAGMENT).
+constexpr pcstr GAMMA_FRAGMENT = R"(#version 450
+layout(location = 0) in vec2 dst;
+layout(location = 0) out vec4 color;
+layout(input_attachment_index = 0, set = 0, binding = 0) uniform subpassInput frame;
+layout(push_constant) uniform Params { vec4 gamma; vec4 balance; } p;
+void main()
+{
+    vec3 c = subpassLoad(frame).rgb;
+    c = (p.gamma.y + 0.5) * pow(max(c, vec3(0.0)), vec3(p.gamma.x)) + (p.gamma.z - 0.5) * 0.5 - p.gamma.y * 0.5 + 0.25;
+    color = vec4(clamp(c * p.balance.rgb, 0.0, 1.0), 1.0);
+}
+)";
+constexpr u32 FINISH_CONSTANTS = sizeof(float) * 20;
+
+static bool finish_prepare()
+{
+    vk_backend_data::direct_screen::finish_pass& f = B().direct.finish;
+    if (f.ready)
+        return true;
+    if (B().direct.fetchFailed)
+        return false;
+    VkDescriptorSetLayoutBinding bindings[2]{};
+    for (u32 i = 0; i < 2; ++i)
+    {
+        bindings[i].binding = i;
+        bindings[i].descriptorType = i ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER : VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
+        bindings[i].descriptorCount = 1;
+        bindings[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    }
+    VkDescriptorSetLayoutCreateInfo layoutInfo{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
+    layoutInfo.bindingCount = 2;
+    layoutInfo.pBindings = bindings;
+    if (!vk_ok(vkCreateDescriptorSetLayout(HW.device, &layoutInfo, nullptr, &f.setLayout), "set layout (чтение пикселя)"))
+        return fetch_failed("раскладка набора"), false;
+    const VkPushConstantRange range{ VK_SHADER_STAGE_FRAGMENT_BIT, 0, FINISH_CONSTANTS };
+    VkPipelineLayoutCreateInfo pipelineLayout{ VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
+    pipelineLayout.setLayoutCount = 1;
+    pipelineLayout.pSetLayouts = &f.setLayout;
+    pipelineLayout.pushConstantRangeCount = 1;
+    pipelineLayout.pPushConstantRanges = &range;
+    if (!vk_ok(vkCreatePipelineLayout(HW.device, &pipelineLayout, nullptr, &f.layout), "pipeline layout (чтение пикселя)"))
+        return fetch_failed("раскладка конвейера"), false;
+    const VkDescriptorPoolSize sizes[2] = { { VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, CHW::FRAMES_IN_FLIGHT },
+        { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, CHW::FRAMES_IN_FLIGHT } };
+    VkDescriptorPoolCreateInfo poolInfo{ VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
+    poolInfo.maxSets = CHW::FRAMES_IN_FLIGHT;
+    poolInfo.poolSizeCount = 2;
+    poolInfo.pPoolSizes = sizes;
+    if (!vk_ok(vkCreateDescriptorPool(HW.device, &poolInfo, nullptr, &f.pool), "descriptor pool (чтение пикселя)"))
+        return fetch_failed("запас наборов"), false;
+    for (VkDescriptorSet& set : f.sets)
+    {
+        VkDescriptorSetAllocateInfo allocInfo{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
+        allocInfo.descriptorPool = f.pool;
+        allocInfo.descriptorSetCount = 1;
+        allocInfo.pSetLayouts = &f.setLayout;
+        if (!vk_ok(vkAllocateDescriptorSets(HW.device, &allocInfo, &set), "descriptor set (чтение пикселя)"))
+            return fetch_failed("набор"), false;
+    }
+    VkSamplerCreateInfo samplerInfo{ VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
+    samplerInfo.magFilter = samplerInfo.minFilter = VK_FILTER_LINEAR;
+    samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    samplerInfo.addressModeU = samplerInfo.addressModeV = samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    if (!vk_ok(vkCreateSampler(HW.device, &samplerInfo, nullptr, &f.sampler), "sampler (чтение пикселя)"))
+        return fetch_failed("сэмплер"), false;
+    f.ready = true;
+    Msg("* Vulkan: проход в экран читает свой пиксель -- гамма и пост-обработка без отдельного прохода");
+    return true;
+}
+
+static VkPipeline finish_pipeline(u32 kind, bool scene)
+{
+    vk_backend_data::direct_screen& d = B().direct;
+    vk_backend_data::direct_screen::finish_pass& f = d.finish;
+    // Проходы пересобраны под другой формат -- прежние конвейеры к ним не подходят.
+    if (f.format != d.format || (scene && f.depthFormat != d.sceneDepthFormat))
+    {
+        bool idle = false;
+        for (auto& pair : f.pipeline)
+            for (VkPipeline& pipeline : pair)
+                if (pipeline)
+                {
+                    if (!idle)
+                        vk_device_wait_idle();
+                    idle = true;
+                    vkDestroyPipeline(HW.device, pipeline, nullptr);
+                    pipeline = VK_NULL_HANDLE;
+                }
+        f.format = d.format;
+        if (scene)
+            f.depthFormat = d.sceneDepthFormat;
+    }
+    VkPipeline& result = f.pipeline[kind][scene ? 1 : 0];
+    if (result)
+        return result;
+    xr_vector<u32> vertexCode, fragmentCode;
+    if (!vk_compile_internal(kind ? "gamma" : "post", PRESENT_VERTEX, kind ? GAMMA_FRAGMENT : POST_FRAGMENT, vertexCode,
+            fragmentCode))
+        return fetch_failed("шейдеры"), VkPipeline(VK_NULL_HANDLE);
+    const VkShaderModule vertex = shader_module(vertexCode);
+    const VkShaderModule fragment = shader_module(fragmentCode);
+    if (vertex && fragment)
+    {
+        VkPipelineShaderStageCreateInfo stages[2]{};
+        stages[0] = { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO };
+        stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+        stages[0].module = vertex;
+        stages[0].pName = "main";
+        stages[1] = { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO };
+        stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+        stages[1].module = fragment;
+        stages[1].pName = "main";
+        const VkPipelineVertexInputStateCreateInfo vertexInput{ VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
+        VkPipelineInputAssemblyStateCreateInfo assembly{ VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO };
+        assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+        VkPipelineViewportStateCreateInfo viewport{ VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO };
+        viewport.viewportCount = 1;
+        viewport.scissorCount = 1;
+        VkPipelineRasterizationStateCreateInfo raster{ VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO };
+        raster.polygonMode = VK_POLYGON_MODE_FILL;
+        raster.cullMode = VK_CULL_MODE_NONE;
+        raster.lineWidth = 1.f;
+        VkPipelineMultisampleStateCreateInfo multisample{ VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO };
+        multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+        const VkPipelineDepthStencilStateCreateInfo depthStencil{ VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO };
+        VkPipelineColorBlendAttachmentState blend{};
+        blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
+            VK_COLOR_COMPONENT_A_BIT;
+        VkPipelineColorBlendStateCreateInfo colorBlend{ VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO };
+        colorBlend.attachmentCount = 1;
+        colorBlend.pAttachments = &blend;
+        static const VkDynamicState dynamicStates[] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
+        VkPipelineDynamicStateCreateInfo dynamic{ VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO };
+        dynamic.dynamicStateCount = u32(std::size(dynamicStates));
+        dynamic.pDynamicStates = dynamicStates;
+        VkGraphicsPipelineCreateInfo info{ VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO };
+        info.stageCount = 2;
+        info.pStages = stages;
+        info.pVertexInputState = &vertexInput;
+        info.pInputAssemblyState = &assembly;
+        info.pViewportState = &viewport;
+        info.pRasterizationState = &raster;
+        info.pMultisampleState = &multisample;
+        info.pDepthStencilState = &depthStencil;
+        info.pColorBlendState = &colorBlend;
+        info.pDynamicState = &dynamic;
+        info.layout = f.layout;
+        info.renderPass = scene ? d.sceneLoad[1] : d.passLoad[1];
+        if (!vk_ok(vkCreateGraphicsPipelines(HW.device, B().pipelineCache, 1, &info, nullptr, &result),
+                "vkCreateGraphicsPipelines (чтение пикселя)"))
+            result = VK_NULL_HANDLE;
+    }
+    if (vertex)
+        vkDestroyShaderModule(HW.device, vertex, nullptr);
+    if (fragment)
+        vkDestroyShaderModule(HW.device, fragment, nullptr);
+    if (!result)
+        fetch_failed("конвейер");
+    return result;
+}
+
+// kind: 0 -- пост-обработка, 1 -- гамма. Проход в экран открыт или открывается заново в цель target.
+static bool finish_draw(u32 kind, GLuint target, const float (&params)[20], const vk_texture* noise)
+{
+    vk_backend_data& b = B();
+    vk_backend_data::direct_screen& d = b.direct;
+    vk_backend_data::direct_screen::finish_pass& f = d.finish;
+    if (!d.active || !d.fetch || !f.ready)
+        return false;
+    vk_context& c = imm();
+    imm_sync();
+    const VkCommandBuffer cmd = context_begin(c);
+    if (!cmd)
+        return false;
+    if (!c.passOpen || !c.passDirect || c.passHeat)
+    {
+        pending_flush(c, "чтение пикселя");
+        pass_end(c, "чтение пикселя");
+        d.sceneArmed = false;
+        d.armed = true;
+        const GLuint colors[COLOR_SLOTS] = { target };
+        if (!pass_apply(c, colors, 0) || !c.passDirect)
+            return false;
+    }
+    const VkPipeline pipeline = finish_pipeline(kind, c.passScene);
+    if (!pipeline)
+        return false;
+
+    const VkDescriptorSet set = f.sets[HW.frameSlot];
+    if (!f.written)
+    {
+        const VkDescriptorImageInfo frame{ VK_NULL_HANDLE, HW.swapchainViews[d.imageIndex], VK_IMAGE_LAYOUT_GENERAL };
+        const VkDescriptorImageInfo image{ f.sampler, noise ? noise->view : VkImageView(VK_NULL_HANDLE),
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+        VkWriteDescriptorSet writes[2]{};
+        for (u32 i = 0; i < 2; ++i)
+        {
+            writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[i].dstSet = set;
+            writes[i].dstBinding = i;
+            writes[i].descriptorCount = 1;
+            writes[i].descriptorType = i ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER : VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
+            writes[i].pImageInfo = i ? &image : &frame;
+        }
+        vkUpdateDescriptorSets(HW.device, noise ? 2 : 1, writes, 0, nullptr);
+        f.written = true;
+    }
+
+    // Всё нарисованное в этом проходе раньше -- видно чтению (зависимость прохода от самого себя, FETCH_DEPENDENCY).
+    VkMemoryBarrier barrier{ VK_STRUCTURE_TYPE_MEMORY_BARRIER };
+    barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_INPUT_ATTACHMENT_READ_BIT;
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+        VK_DEPENDENCY_BY_REGION_BIT, 1, &barrier, 0, nullptr, 0, nullptr);
+
+    // С поворотом драйвером координаты -- до поворота (размер цели), иначе -- картинки экрана.
+    const VkExtent2D extent = HW.hasRenderPassTransform ? VkExtent2D{ c.passWidth, c.passHeight } : HW.swapchainExtent;
+    const VkViewport viewport{ 0.f, 0.f, float(extent.width), float(extent.height), 0.f, 1.f };
+    const VkRect2D scissor{ { 0, 0 }, extent };
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+    vkCmdSetViewport(cmd, 0, 1, &viewport);
+    vkCmdSetScissor(cmd, 0, 1, &scissor);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, f.layout, 0, 1, &set, 0, nullptr);
+    vkCmdPushConstants(cmd, f.layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(params), params);
+    vkCmdDraw(cmd, 3, 1, 0, 0);
+
+    // Наш конвейер сбил привязки контекста: следующая отрисовка ставит всё заново.
+    c.boundPipeline = VK_NULL_HANDLE;
+    c.boundLayout = VK_NULL_HANDLE;
+    c.boundSet = VK_NULL_HANDLE;
+    c.setCached = VK_NULL_HANDLE;
+    c.boundOffset = u32(-1);
+    c.lastInputs = vk_context::draw_inputs{};
+    c.state_cache.fresh = true;
+    return true;
+}
+
+static void finish_gamma(GLuint presentTarget)
+{
+    float params[20]{};
+    std::memcpy(params, g_vk_gamma, sizeof(g_vk_gamma));
+    finish_draw(1, presentTarget, params, nullptr);
+}
+
+bool vk_backend_post_possible(GLuint rt, GLuint noise)
+{
+    vk_backend_data::direct_screen& d = B().direct;
+    vk_texture target, texture;
+    return g_vk_direct_scene && fetch_possible() && rt && rt == d.target && vk_texture_info(rt, target) && target.image &&
+        direct_eligible(target) && noise && vk_texture_info(noise, texture) && texture.view &&
+        texture.layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+}
+
+bool vk_backend_post(const vk_post_params& p, GLuint noise)
+{
+    vk_backend_data::direct_screen& d = B().direct;
+    vk_texture texture;
+    if (!d.sceneActive || !vk_texture_info(noise, texture) || !texture.view ||
+        texture.layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+        return false;
+    // Координаты картинки экрана -> координаты цели (как в проходе вывода) -> координаты шума.
+    float m[8];
+    present_transform(HW.hasRenderPassTransform ? VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR : HW.swapchainTransform, m);
+    const float du = p.noise1[0] - p.noise0[0], dv = p.noise1[1] - p.noise0[1];
+    const float params[20] = { m[0] * du, m[1] * du, m[2] * dv, m[3] * dv, p.noise0[0] + m[4] * du, p.noise0[1] + m[5] * dv,
+        0.f, 0.f, p.base[0], p.base[1], p.base[2], p.base[3], p.gray[0], p.gray[1], p.gray[2], p.gray[3], p.add[0], p.add[1],
+        p.add[2], 0.f };
+    return finish_draw(0, d.sceneRt, params, &texture);
+}
 
 // Путь движка -- с обратными косыми, а fopen их не понимает: без замены на Android файл получал литеральное имя с
 // обратными косыми и лежал в рабочей папке, а не в _appdata_.
@@ -7115,6 +8771,8 @@ void vk_backend_shutdown()
             vkDestroyShaderModule(HW.device, runtime->vertex, nullptr);
         if (runtime->fragment)
             vkDestroyShaderModule(HW.device, runtime->fragment, nullptr);
+        if (runtime->fragmentSolid)
+            vkDestroyShaderModule(HW.device, runtime->fragmentSolid, nullptr);
         if (runtime->layout)
             vkDestroyPipelineLayout(HW.device, runtime->layout, nullptr);
         if (runtime->setLayout)
@@ -7124,6 +8782,11 @@ void vk_backend_shutdown()
     b.programs.clear();
     g_vk_programs_generation.fetch_add(1);
     collect(true);
+
+    if (g_spareCommands.pool)
+        vkDestroyCommandPool(HW.device, g_spareCommands.pool, nullptr);
+    g_spareCommands = {};
+    g_spareReady.store(true);
 
     for (vk_context& context : b.contexts)
     {
@@ -7147,6 +8810,7 @@ void vk_backend_shutdown()
         context.keptPools.clear();
         context.keptPool = 0;
         context.setCache.clear();
+        context.materials.clear();
 
         for (vk_context::frame_commands& commands : context.commands)
         {
@@ -7203,11 +8867,17 @@ void vk_backend_crumbs_report()
         if (!f)
             continue;
         const u32 count = f == crumbs::frame ? crumbs::index : crumbs::PASSES;
-        for (u32 i = 0; i < count && crumbs::labels[slot][i][0]; ++i)
+        for (u32 i = 0; i < count && crumbs::labels[slot][i].why; ++i)
         {
             const bool hung = f == frame && i == done;
+            const crumbs::label& l = crumbs::labels[slot][i];
+            vk_texture info;
+            pcstr target = l.target && vk_texture_info(l.target, info) && info.name.c_str() ? info.name.c_str() :
+                l.direct ? "экран" : l.depth ? "только глубина" : "?";
+            string256 text;
+            xr_sprintf(text, "%s, целей %u%s, конец: %s", target, u32(l.colors), l.depth ? " + глубина" : "", l.why);
             Msg("!   кадр %u, проход %u%s: %s", f, i + 1, hung ? " <- НЕ ЗАКОНЧЕН" : (f == frame && i < done ? " (готов)" : ""),
-                crumbs::labels[slot][i]);
+                text);
         }
     }
 }

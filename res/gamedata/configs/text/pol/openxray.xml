@@ -138,6 +138,15 @@
 	<string id="ui_mm_r1p_wet">
 		<text>Mokre powierzchnie</text>
 	</string>
+	<string id="ui_mm_r1p_wet_dist">
+		<text>Zasiêg ka³u¿</text>
+	</string>
+	<string id="ui_mm_r1p_refl_world">
+		<text>Œwiat w odbiciach</text>
+	</string>
+	<string id="ui_mm_r1p_ssr">
+		<text>Odbicia ekranowe</text>
+	</string>
 	<string id="ui_mm_r1p_parallax">
 		<text>G³êbia reliefu</text>
 	</string>

@@ -23,9 +23,9 @@ float2 	unpack_tc_base	(float2 tc, float du, float dv)		{
 float2 	unpack_tc_lmap	(float2 tc)	{ return tc*(1.0/32768.0);	} // [-1  .. +1 ]
 
 
-uniform highp half4		L_dynamic_props;	// per object, xyz=sun,w=hemi
-uniform highp half4		L_dynamic_color;	// dynamic light color (rgb1)	- spot/point
-uniform highp half4		L_dynamic_pos;		// dynamic light pos+1/range(w) - spot/point
+uniform XR_MP half4		L_dynamic_props;	// per object, xyz=sun,w=hemi
+uniform XR_MP half4		L_dynamic_color;	// dynamic light color (rgb1)	- spot/point
+uniform highp half4		L_dynamic_pos;		// dynamic light pos+1/(2*range)(w) - spot/point
 uniform highp float4x4 	L_dynamic_xform;
 
 uniform highp float4x4	m_plmap_xform;
@@ -88,6 +88,9 @@ float	calc_specular	(half3 norm_w, half3 view_dir, half3 light_dir, half power, 
 	return	intensity * n_dot_l * spec;
 }
 
+// Блеск материала из карты bump (канал R): ставит unpack_bump_normal.
+half	r1p_gloss	= half(0.25);
+
 #ifdef R1_PS
 // Мировая пер-пиксельная нормаль из TBN, переданного из вершинного шейдера.
 // tan_w.xyz -- мировая касательная, tan_w.w -- знак ориентации TBN.
@@ -126,7 +129,18 @@ half3	r1p_dynamic_color	(half3 N, half3 light_dir, half3 pos_w)	{
 	half2	dt	= calc_detail(pos_w);
 	c		= c * dt.x + dt.y;
 #endif
-	return	saturate(c);
+	return	min(max(c, 0.0), 2.0);	// яркие лампы -- без среза на единице
+}
+
+// Затухание точечного источника -- формула R2 (plight_local в lmodel.h).
+half	r1p_point_att	(float3 pos_w)	{
+	float3	d	= (pos_w - L_dynamic_pos.xyz) * (L_dynamic_pos.w * 2.0);	// w = 1 / (2 * радиус)
+	return	saturate(1.0 - dot(d, d));
+}
+
+// Мягкий срез яркости: у самой лампы свет не выбеливает поверхность, вдали -- почти как есть.
+half3	r1p_light_tone	(half3 c)	{
+	return	c * 1.25 / (1.0 + 0.45 * c);
 }
 
 // ---- Карта теней солнца (CRender::render_r1p_sun_shadow).
@@ -134,27 +148,50 @@ uniform sampler2DShadow	s_smap;
 uniform highp float4x4	m_shadow;	// мир -> координаты карты (xyz -- 0..1)
 uniform highp float4	r1p_shadow;	// x=карта есть (0/1), y=1/размер, z=смещение по нормали (м), w=смещение глубины
 
-// Доля солнца в точке: 1 -- освещена, 0 -- в тени. За краем карты, без солнца и пока карты нет -- 1.
+uniform highp float4	r1p_shadow_near;	// ближняя карта: xy*x + yz дальней; x=0 -- её нет
+
+// Четыре выборки одной карты атласа; tile: 0 -- дальняя (левая половина), 1 -- ближняя. Ядро то же, что у ламп.
+half	r1p_sun_pcf	(float2 uv, float z, float tile)	{
+	float2	c	= float2((uv.x + tile) * 0.5, uv.y);
+	float2	d	= float2(r1p_shadow.y * 0.375, r1p_shadow.y * 0.75);
+	half	s	= textureLod(s_smap, float3(c + float2(-d.x, -d.y), z), 0.0);
+	s		+= textureLod(s_smap, float3(c + float2( d.x, -d.y), z), 0.0);
+	s		+= textureLod(s_smap, float3(c + float2(-d.x,  d.y), z), 0.0);
+	s		+= textureLod(s_smap, float3(c + float2( d.x,  d.y), z), 0.0);
+	return	s * 0.25;
+}
+
+// Доля солнца в точке; known -- запасное значение за краем карты, без солнца и пока карты нет.
 // Гасить ею можно только солнечную часть (рассеянную и блик): небо, карта света и ambient остаются.
-half	r1p_sun_shadow	(half3 pos_w, half3 geom_n)	{
+half	r1p_sun_mask	(half3 pos_w, half3 geom_n, half known)	{
 	if (r1p_shadow.x < 0.5)
-		return 1.0;
+		return known;
 	// Сдвиг вдоль нормали тем больше, чем положе свет к поверхности: убирает «рябь» самозатенения.
 	half3	Ng	= normalize(geom_n);
 	half	ndl	= saturate(dot(Ng, -L_sun_dir_w));
-	float3	p	= pos_w + Ng * (r1p_shadow.z * (1.25 - ndl));
-	float3	tc	= mul(m_shadow, float4(p, 1.0)).xyz;	// проекция ортогональная, w = 1
+	float	slope	= r1p_shadow.z * (1.25 - ndl);
+	half	near	= 0.0;	// доля ближней карты
+	half	s_near	= 1.0;
+	if (r1p_shadow_near.x > 0.0) {
+		float3	n	= mul(m_shadow, float4(pos_w + Ng * (slope / r1p_shadow_near.x), 1.0)).xyz;
+		n.xy		= n.xy * r1p_shadow_near.x + r1p_shadow_near.yz;
+		float2	en	= abs(n.xy * 2.0 - 1.0);
+		near		= 1.0 - smoothstep(0.8, 0.98, max(en.x, en.y));
+		if (near > 0.0)
+			s_near	= r1p_sun_pcf(n.xy, n.z - r1p_shadow.w * 0.5, 1.0);
+		if (near >= 1.0)
+			return	s_near;
+	}
+	float3	tc	= mul(m_shadow, float4(pos_w + Ng * slope, 1.0)).xyz;	// проекция ортогональная, w = 1
 	float2	e	= abs(tc.xy * 2.0 - 1.0);
 	float	edge	= max(e.x, e.y);
 	if (edge >= 0.98 || tc.z <= 0.0 || tc.z >= 1.0)
-		return 1.0;
-	tc.z		-= r1p_shadow.w;
-	float	d	= r1p_shadow.y * 0.75;
-	half	s	= textureLod(s_smap, float3(tc.xy + float2(-d, -d), tc.z), 0.0);
-	s		+= textureLod(s_smap, float3(tc.xy + float2( d, -d), tc.z), 0.0);
-	s		+= textureLod(s_smap, float3(tc.xy + float2(-d,  d), tc.z), 0.0);
-	s		+= textureLod(s_smap, float3(tc.xy + float2( d,  d), tc.z), 0.0);
-	return	mix(s * 0.25, 1.0, smoothstep(0.85, 0.98, edge));
+		return known;
+	half	s	= mix(r1p_sun_pcf(tc.xy, tc.z - r1p_shadow.w, 0.0), known, smoothstep(0.85, 0.98, edge));
+	return	mix(s, s_near, near);
+}
+half	r1p_sun_shadow	(half3 pos_w, half3 geom_n)	{
+	return	r1p_sun_mask(pos_w, geom_n, 1.0);
 }
 
 // ---- Мокрые поверхности (CRender::update_r1p_wetness).
@@ -162,6 +199,12 @@ uniform highp float4	r1p_wet;	// x=влажность под открытым н
 uniform highp float4	r1p_wet_sky;	// xyz=цвет неба, w=доля второй текстуры
 uniform samplerCube	s_wsky0;
 uniform samplerCube	s_wsky1;
+// Отражения (R1P_Reflection.cpp)
+uniform highp float4	r1p_refl;	// x=дальность луж (м), y=карта мира есть, z=шагов по экрану (0 -- нет), w=дальность карты (м)
+uniform highp float4	r1p_refl_pos;	// откуда снята карта мира
+uniform highp float4x4	m_r1p_ssr;	// мир -> координаты прошлого кадра (xy*w, w -- глубина)
+uniform sampler2D	s_wrefl;	// шесть граней 3x2; альфа: 1 минус расстояние в долях дальности, 0 -- небо
+uniform highp sampler2D	s_wssr;		// прошлый кадр вполовину, альфа -- глубина (м)
 
 float	r1p_hash	(float2 p)	{
 	float3	h	= frac(p.xyx * 0.1031);
@@ -176,22 +219,82 @@ float	r1p_noise	(float2 p)	{
 			mix(r1p_hash(i + float2(0.0, 1.0)), r1p_hash(i + float2(1.0, 1.0)), f.x), f.y);
 }
 
+// Сила блика: у материалов -- по карте блеска, мокрая плёнка блестит и на матовом. Грунт -- прежние числа.
+half	r1p_spec_power	(half wet)	{ return mix(32.0, 96.0, wet); }
+half	r1p_spec_int	(half wet)	{
+#ifdef R1P_TERRAIN
+	return	mix(0.6, 1.4, wet);
+#else
+	return	mix(0.35 + r1p_gloss, 1.8 + 2.0 * r1p_gloss, wet);
+#endif
+}
+
+// Потёки на стенах и склонах: x -- сила в точке, y -- наклон поперёк струйки, zw -- ось «поперёк» в плоскости xz.
+// Считает r1p_wetness_at, читают r1p_wet_normal, r1p_wet_dark и r1p_wet_reflect.
+half4	r1p_drip	= half4(0.0);
+
+// Вода прозрачная: видна по изгибу нормали, потемнению и блеску под углом. Координата поперёк -- ближайшая мировая ось
+// (касательная от нормали дала бы разрывы на кривых поверхностях).
+void	r1p_drips	(half3 n, float3 pos_w, half amount)	{
+	bool	along_x	= abs(n.z) > abs(n.x);
+	half2	axis	= along_x ? half2(1.0, 0.0) : half2(0.0, 1.0);
+	float	u	= along_x ? pos_w.x : pos_w.z;
+	float	v	= pos_w.y;
+	float	t	= r1p_wet.z;
+	// Ручейки: извилистые жилки, которые сходятся и расходятся, по ним бежит рябь.
+	float	m	= r1p_noise(float2(u * 5.0 + r1p_noise(float2(u * 3.0, v * 2.0)) * 1.6, v * 0.8));
+	half	side	= (m - 0.5) * 17.0;		// -1..1 поперёк жилки
+	half	a	= saturate(1.0 - side * side);
+	half	run	= r1p_noise(float2(u * 30.0, v * 7.0 + t * 5.0));
+	a		*= (0.45 + 0.55 * run) * 0.8 * (1.0 - smoothstep(8.0, 18.0, distance(pos_w, eye_position)));
+	half	x	= side + (run - 0.5) * 1.2;
+	// Мелкие струйки: столбцы по 3 см, только вблизи -- дальше они тоньше пикселя.
+	half	near	= 1.0 - smoothstep(5.0, 10.0, distance(pos_w, eye_position));
+	if (near > 0.0) {
+		float	c	= u * 32.0 + (r1p_noise(float2(u * 9.0, v * 6.0)) - 0.5) * 1.6;
+		float	col	= floor(c);
+		half	h	= r1p_hash(float2(col, 3.0));
+		half	h2	= r1p_hash(float2(col, 11.0));
+		float	ph	= frac(v * (1.0 + 1.6 * h2) + t * (0.25 + 0.6 * h) + h2 * 7.0);	// 0 -- капля, 1 -- конец следа
+		half	fx	= (c - col - 0.5) / mix(0.42, 0.2, saturate(ph * 5.0));
+		half	f	= saturate(1.0 - fx * fx) * smoothstep(0.0, 0.04, ph) * (1.0 - ph) * step(h, 0.7) * near;
+		if (f > a) {
+			a	= f;
+			x	= fx;
+		}
+	}
+	r1p_drip	= half4(a * amount, x, axis);
+}
+
 // x -- влажность точки, y -- доля лужи. sky -- запечённая видимость неба: под крышей и в помещении сухо.
 half2	r1p_wetness_at	(half sky, half3 geom_n, float3 pos_w)	{
 	if (r1p_wet.x < 0.004)
 		return half2(0.0);
-	half	open	= smoothstep(0.25, 0.5, sky);
-	if (open <= 0.0)
-		return half2(0.0);
 	half	up	= normalize(geom_n).y;
-	half	w	= r1p_wet.x * open * (0.4 + 0.6 * saturate(up * 1.5));
+	half	open_s	= smoothstep(0.05, 0.13, sky);	// отвесная стена видит не больше половины неба
+	if (open_s <= 0.0)
+		return half2(0.0);
+	half	lie	= saturate(up * 1.2);
+	half	open	= smoothstep(mix(0.05, 0.25, lie), mix(0.15, 0.5, lie), sky);
+	half	w	= r1p_wet.x * open * (0.65 + 0.35 * saturate(up * 1.5)) * smoothstep(-0.6, -0.1, up);
+	half	slope	= (1.0 - smoothstep(0.82, 0.92, up)) * smoothstep(-0.5, -0.2, up)
+			* (1.0 - smoothstep(14.0, 24.0, distance(pos_w, eye_position)));
+	if (slope > 0.0)
+		r1p_drips(geom_n, pos_w, slope * open_s * smoothstep(0.25, 0.7, r1p_wet.x));
 	half	flat_n	= smoothstep(0.955, 0.985, up);	// лужи -- только на ровном
 	half	p	= 0.0;
-	if (flat_n > 0.0) {
+	float	far_p	= 1.0 - smoothstep(0.7, 1.0, distance(pos_w, eye_position) / r1p_refl.x);	// вдали луж нет
+	if (flat_n * far_p > 0.0) {
 		float	n	= r1p_noise(pos_w.xz * 0.35) * 0.7 + r1p_noise(pos_w.xz * 1.3 + 17.0) * 0.3;
-		p	= smoothstep(0.57, 0.63, n) * flat_n * open * smoothstep(0.35, 0.8, r1p_wet.x);
+		p	= smoothstep(0.57, 0.63, n) * flat_n * far_p * open * smoothstep(0.35, 0.8, r1p_wet.x);
 	}
 	return	half2(w, p);
+}
+
+// Динамические предметы: доля открытого неба -- у всего предмета одна.
+half2	r1p_model_wet	(half3 geom_n)	{
+	half	up	= normalize(geom_n).y;
+	return	half2(r1p_wet.x * smoothstep(0.12, 0.28, L_dynamic_props.w) * (0.45 + 0.35 * saturate(up)) * smoothstep(-0.6, -0.1, up), 0.0);
 }
 
 // Плёнка воды сглаживает рельеф, лужа закрывает его целиком; в дождь по ней идут круги от капель.
@@ -212,11 +315,15 @@ half3	r1p_wet_normal	(half3 N, half3 geom_n, half2 wet, float3 pos_w)	{
 		float	a	= sin(clamp(ring * 40.0, -3.14159, 3.14159)) * (1.0 - frac(t)) * 0.22 * rings;
 		n.xz		+= d / max(r, 0.001) * a;
 	}
+	if (r1p_drip.x > 0.0) {
+		n	= mix(n, Ng, r1p_drip.x * 0.7);
+		n.xz	+= r1p_drip.zw * (r1p_drip.y * r1p_drip.x * 1.5);	// выпуклая струйка
+	}
 	return	normalize(n);
 }
 
 // Мокрое темнее: вода заполняет поры и рассеивает меньше света.
-half	r1p_wet_dark	(half2 wet)	{ return 1.0 - 0.28 * wet.x - 0.27 * wet.y; }
+half	r1p_wet_dark	(half2 wet)	{ return 1.0 - 0.28 * wet.x - 0.27 * wet.y - r1p_drip.x * (0.2 - 0.75 * r1p_drip.y); }	// у струйки один край светлее: выпуклая
 
 // Цвет неба по направлению. Куб натянут на верхнюю полусферу (hbox_verts в dxEnvironmentRender.cpp): боковые грани
 // занимают высоту от горизонта до 45 градусов.
@@ -230,15 +337,103 @@ half3	r1p_sky	(half3 d)	{
 	return	mix(texture(s_wsky0, l).rgb, texture(s_wsky1, l).rgb, r1p_wet_sky.w) * r1p_wet_sky.rgb;
 }
 
-// Отражение неба: у мокрой плёнки -- слабый блеск под острым углом, в луже -- само небо с облаками.
-half3	r1p_wet_reflect	(half3 N, half3 view_dir, half2 wet)	{
+// Карта мира: rgb, a -- доля (0 -- там небо). Снята она из одной точки, а отражает лужа из другой: точка попадания
+// уточняется по расстоянию из альфы.
+half4	r1p_world_refl	(float3 pos_w, float3 R)	{
+	if (r1p_refl.y < 0.5)
+		return half4(0.0);
+	float3	o	= pos_w - r1p_refl_pos.xyz;
+	float	t	= 10.0;
+	half4	s	= half4(0.0);
+	for (int i = 0; i < 3; i++) {
+		float3	v	= o + R * t;
+		float3	a	= abs(v);
+		float	m;
+		float2	st;
+		float2	face;
+		if (a.x >= a.y && a.x >= a.z) {
+			m = a.x; st = float2(v.x > 0.0 ? -v.z : v.z, v.y); face = float2(v.x > 0.0 ? 0.0 : 1.0, 0.0);
+		} else if (a.y >= a.z) {
+			m = a.y; st = float2(v.x, v.y > 0.0 ? -v.z : v.z); face = v.y > 0.0 ? float2(2.0, 0.0) : float2(0.0, 1.0);
+		} else {
+			m = a.z; st = float2(v.z > 0.0 ? v.x : -v.x, v.y); face = float2(v.z > 0.0 ? 1.0 : 2.0, 1.0);
+		}
+		st	= clamp(0.5 + 0.5 * st / max(m, 0.001), 0.003, 0.997);
+		s	= textureLod(s_wrefl, (face + st) / float2(3.0, 2.0), 0.0);
+		if (s.a < 0.01)
+			t	= r1p_refl.w;	// небо: смотрим вдаль
+		else
+			t	= max(dot(normalize(v) * ((1.0 - s.a) * r1p_refl.w) - o, R), 0.3);
+	}
+	return	half4(s.rgb, saturate(s.a * 6.0));	// у дальнего края карта тает в небо
+}
+
+// Прошлый кадр: луч короткий, шаги растут; к краям экрана и к концу луча -- затухание.
+half4	r1p_screen_refl	(float3 pos_w, float3 R)	{
+	int	steps	= int(r1p_refl.z);
+	float	prev	= 0.0;
+	for (int i = 1; i <= steps; i++) {
+		float	k	= float(i) / float(steps);
+		float	t	= 25.0 * k * k;
+		float4	h	= mul(m_r1p_ssr, float4(pos_w + R * t, 1.0));
+		if (h.w < 0.2)
+			break;
+		float2	uv	= h.xy / h.w;
+		if (any(lessThan(uv, float2(0.0))) || any(greaterThan(uv, float2(1.0))))
+			break;
+		float	d	= textureLod(s_wssr, uv, 0.0).a;
+		if (h.w > d + 0.03 && d > 1.2) {	// ближе -- оружие в руках
+			if (h.w - d > (t - prev) + 0.4)
+				break;	// луч ушёл за предмет: что там -- не видно
+			float	mid	= 0.5 * (t + prev);	// одно уточнение
+			float4	h2	= mul(m_r1p_ssr, float4(pos_w + R * mid, 1.0));
+			float2	uv2	= h2.xy / h2.w;
+			float4	s2	= textureLod(s_wssr, uv2, 0.0);
+			if (h2.w <= s2.a + 0.03 || s2.a <= 1.2) {
+				uv2	= uv;
+				s2	= textureLod(s_wssr, uv, 0.0);
+			}
+			float2	e	= saturate(min(uv2, 1.0 - uv2) * 8.0);
+			return	half4(s2.rgb, e.x * e.y * saturate(3.0 - 3.0 * k));
+		}
+		prev	= t;
+	}
+	return	half4(0.0);
+}
+
+// Что видно в воде по направлению R: небо, поверх -- мир вокруг, поверх -- прошлый кадр.
+half3	r1p_reflect	(float3 pos_w, float3 R)	{
+	half4	scr	= r1p_refl.z > 0.5 ? r1p_screen_refl(pos_w, R) : half4(0.0);
+	if (scr.a > 0.99)
+		return scr.rgb;
+	half4	wrl	= r1p_world_refl(pos_w, R);
+	half3	c	= wrl.a > 0.99 ? wrl.rgb : mix(r1p_sky(R), wrl.rgb, wrl.a);
+	return	mix(c, scr.rgb, scr.a);
+}
+
+// Отражение: у мокрой плёнки -- слабый блеск под острым углом, в луже -- само небо с облаками.
+half3	r1p_wet_reflect	(half3 N, half3 view_dir, half2 wet, float3 pos_w)	{
 	if (wet.x <= 0.0)
 		return half3(0.0);
 	half	k	= 1.0 - saturate(dot(N, view_dir));
 	half3	c	= fog_color.rgb * ((0.02 + 0.98 * k * k * k * k * k) * 0.3 * wet.x * (1.0 - wet.y));
+#ifndef R1P_TERRAIN
+	// Небо сверху -- тоже источник: в пасмурную погоду блик на мокром материале даёт оно.
+	half	h	= saturate(dot(N, normalize(view_dir + half3(0.0, 0.8, 0.0))));
+	h		*= h; h *= h;
+	c		+= L_hemi_color.rgb * (h * h * (0.2 + 1.2 * r1p_gloss) * wet.x * (1.0 - wet.y) * (1.0 - r1p_drip.x));
+#endif
+	if (r1p_drip.x > 0.0)
+		c	+= r1p_sky(reflect(-view_dir, N)) * ((0.07 + 0.35 * k * k * k) * r1p_drip.x * (1.0 - 0.6 * abs(r1p_drip.y)));
 	if (wet.y > 0.0)
-		c	+= r1p_sky(reflect(-view_dir, N)) * ((0.12 + 0.88 * k * k * k) * wet.y);
+		c	+= r1p_reflect(pos_w, reflect(-view_dir, N)) * ((0.12 + 0.88 * k * k * k) * wet.y);
 	return	c;
+}
+
+// Свет вдоль поверхности: наклонённая bump-картой нормаль ловит его и там, где сама стена к лампе почти ребром, --
+// россыпь ярких точек. Гасится по геометрической нормали.
+half	r1p_grazing	(half3 geom_n, half3 light_dir)	{
+	return	smoothstep(0.0, 0.2, dot(normalize(geom_n), normalize(light_dir)));
 }
 
 // ---- Атлас теней фонаря и ближайших ламп (CRender::render_r1p_light_shadows).
@@ -299,27 +494,27 @@ half	r1p_light_shadow	(float3 pos_w, half3 geom_n, half3 light_dir)	{
 #endif // R1_PS
 #endif // R1P
 
-float4	calc_spot 	(out float4 tc_lmap, out float2 tc_att, float4 w_pos, float3 w_norm)	{
+XR_MP float4	calc_spot 	(out float4 tc_lmap, out float2 tc_att, float4 w_pos, float3 w_norm)	{
 	float4 	s_pos	= mul	(L_dynamic_xform, w_pos);
 	tc_lmap		= s_pos.xyww;			// projected in ps/ttf
 	tc_att 		= float2(s_pos.z);		// z=distance * (1/range)
 	float3 	L_dir_n = normalize	(w_pos.xyz - L_dynamic_pos.xyz);
-	float 	L_scale	= dot(w_norm,-L_dir_n);
+	XR_MP float 	L_scale	= dot(w_norm,-L_dir_n);
 	return 	L_dynamic_color*L_scale*saturate(calc_fogging(w_pos));
 }
-float4	calc_point 	(out float2 tc_att0, out float2 tc_att1, float4 w_pos, float3 w_norm)	{
+XR_MP float4	calc_point 	(out float2 tc_att0, out float2 tc_att1, float4 w_pos, float3 w_norm)	{
 	float3 	L_dir_n = normalize	(w_pos.xyz - L_dynamic_pos.xyz);
-	float 	L_scale	= dot		(w_norm,-L_dir_n);
+	XR_MP float 	L_scale	= dot		(w_norm,-L_dir_n);
 	float3	L_tc 	= (w_pos.xyz - L_dynamic_pos.xyz) * L_dynamic_pos.w + 0.5;	// tc coords
 	tc_att0		= L_tc.xz;
 	tc_att1		= L_tc.xy;
 	return 	L_dynamic_color*L_scale*saturate(calc_fogging(w_pos));
 }
-float3	calc_sun		(float3 norm_w)	{ return L_sun_color*max(dot((norm_w),-L_sun_dir_w),0.0); 		}
-float3 	calc_model_hemi 	(float3 norm_w)	{ return (norm_w.y*0.5+0.5)*L_dynamic_props.w*L_hemi_color.rgb; }
-float3	calc_model_lq_lighting	(float3 norm_w) { return calc_model_hemi(norm_w) + L_ambient.rgb + L_dynamic_props.xyz*calc_sun(norm_w); 	}
-float3 	_calc_model_hemi 	(float3 norm_w)	{ return max(0.0,norm_w.y)*0.2*L_hemi_color.rgb; 				}
-float3	_calc_model_lq_lighting	(float3 norm_w) { return calc_model_hemi(norm_w) + L_ambient.rgb + 0.5*calc_sun(norm_w); 	}
+XR_MP float3	calc_sun		(float3 norm_w)	{ return L_sun_color*max(dot((norm_w),-L_sun_dir_w),0.0); 		}
+XR_MP float3 	calc_model_hemi 	(float3 norm_w)	{ return (norm_w.y*0.5+0.5)*L_dynamic_props.w*L_hemi_color.rgb; }
+XR_MP float3	calc_model_lq_lighting	(float3 norm_w) { return calc_model_hemi(norm_w) + L_ambient.rgb + L_dynamic_props.xyz*calc_sun(norm_w); 	}
+XR_MP float3 	_calc_model_hemi 	(float3 norm_w)	{ return max(0.0,norm_w.y)*0.2*L_hemi_color.rgb; 				}
+XR_MP float3	_calc_model_lq_lighting	(float3 norm_w) { return calc_model_hemi(norm_w) + L_ambient.rgb + 0.5*calc_sun(norm_w); 	}
 float4 	calc_model_lmap 	(float3 pos_w)	{
 	float3  pos_wc	= clamp		(pos_w,m_plmap_clamp[0].xyz,m_plmap_clamp[1].xyz);	// clamp to BBox
 	float4 	pos_w4c	= float4	(pos_wc,1.0);
@@ -424,6 +619,7 @@ half4	r1p_tex	(sampler2D s, float2 tc, float2 scale)	{
 // R = gloss, G = normal.z, B = normal.y, A = normal.x, каналы 0.5 + 0.5*n.
 half3	unpack_bump_normal	(half2 tc)	{
 	half4	Nu	= r1p_tex(s_bump, tc, float2(1.0));
+	r1p_gloss	= Nu.x;
 	half3	n	= 2.0 * Nu.wzy - 1.0;
 	n.xy		*= 1.15;	// рельеф заметнее, но без «чернового» перепада и наложения щелей
 	n.z		*= 0.55;	// умеренный контраст: чуть мягче, чем 1.35/0.5
@@ -556,10 +752,10 @@ float2	r1p_parallax_shift	(float2 tc, float3 pos_w, half3 geom_n, half4 tan_w)	{
 
 #define def_distort	half(0.05)	// we get -0.5 .. 0.5 range, this is -512 .. 512 for 1024, so scale it
 
-float3	v_hemi 		(float3 n)		{	return L_hemi_color.rgb/* *(.5f + .5f*n.y) */; 		}
-float3	v_hemi_wrap	(float3 n, float w)	{	return L_hemi_color.rgb/* *(w + (1-w)*n.y) */; 		}
-float3 	v_sun 		(float3 n)		{	return L_sun_color*max(0.0,dot(n,-L_sun_dir_w));		}
-float3 	v_sun_wrap	(float3 n, float w)	{	return L_sun_color*(w+(1.0-w)*dot(n,-L_sun_dir_w));	}
+XR_MP float3	v_hemi 		(float3 n)		{	return L_hemi_color.rgb/* *(.5f + .5f*n.y) */; 		}
+XR_MP float3	v_hemi_wrap	(float3 n, float w)	{	return L_hemi_color.rgb/* *(w + (1-w)*n.y) */; 		}
+XR_MP float3 	v_sun 		(float3 n)		{	return L_sun_color*max(0.0,dot(n,-L_sun_dir_w));		}
+XR_MP float3 	v_sun_wrap	(float3 n, float w)	{	return L_sun_color*(w+(1.0-w)*dot(n,-L_sun_dir_w));	}
 half3	p_hemi		(float2 tc) 	{
 	half4	t_lmh 	= tex2D		(s_hemi, tc);
 #ifdef R1_SOC
@@ -593,9 +789,15 @@ vec4	r1_pad	(vec4 v)	{ return v; }
 // фиксированный конвейер. fog -- множитель из вершинного шейдера (1 -- без
 // тумана), как oFog; тест пропускает альфу строго больше порога (D3DCMP_GREATER).
 #ifdef R1_PS
-vec4	r1_ps_final	(vec4 c, float fog)
+// Туман прохода известен при сборке конвейера (1 -- есть, 2 -- нет): ветвления на пиксель не остаётся.
+#ifdef VULKAN
+layout(constant_id = 204) const uint r1_fog_known = 0u;
+#else
+const uint r1_fog_known = 0u;
+#endif
+XR_MP vec4	r1_ps_final	(XR_MP vec4 c, XR_MP float fog)
 {
-	if (r1_ffp.y > 0.5)
+	if (r1_fog_known == 1u || (r1_fog_known == 0u && r1_ffp.y > 0.5))
 		c.rgb	= mix(fog_color.rgb, c.rgb, saturate(fog));
 	if (c.a <= r1_ffp.x)
 		discard;

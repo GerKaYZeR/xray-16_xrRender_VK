@@ -82,8 +82,18 @@ extern ECORE_API float ps_r1_lmodel_lerp;
 extern ECORE_API int ps_r1_shadows;
 extern ECORE_API int ps_r1_distort_rg;
 extern ECORE_API int ps_r1_sky_last;
+extern ECORE_API int ps_r2_lamp_fast;
+extern ECORE_API int ps_r2_lamp_frame;
+extern ECORE_API int ps_r2_lamp_cull;
+extern ECORE_API int ps_r2_bloom_half;
+extern ECORE_API int ps_r2_distort_local;
+extern ECORE_API int ps_r__part_planes;
+extern ECORE_API int ps_r__solid_first;
 extern ECORE_API int ps_r1_ros_debug;
 extern ECORE_API int ps_r1_proj_debug;
+extern ECORE_API int ps_r__part_bake;
+extern ECORE_API int ps_r__part_fold;
+extern ECORE_API int ps_r1_heat_local;
 extern ECORE_API int ps_r1_distort;
 extern ECORE_API float ps_r1_dlights_clip;
 #if defined(XR_PLATFORM_ANDROID)
@@ -133,6 +143,9 @@ extern ECORE_API float ps_r2_gmaterial; // r2-only
 extern ECORE_API int ps_r2_phase_profile;
 extern ECORE_API int ps_r2_sun_cascade_period;
 extern ECORE_API int ps_r2_sun_cascade_window;
+extern ECORE_API int ps_r2_sun_smart;
+extern ECORE_API int ps_r2_sun_direct;
+extern ECORE_API int ps_r2_lamp_onepass;
 extern ECORE_API float ps_r__render_scale;
 extern ECORE_API int ps_r__grass_shadow;
 // Трава в карте теней солнца: на Android -- «Тень от травы» (r__grass_shadow), иначе флаг r2_sun_details.
@@ -143,10 +156,14 @@ extern ECORE_API int ps_r__grass_shadow;
 #endif
 extern ECORE_API int ps_vk_sun_combine;
 extern ECORE_API int ps_vk_sky_skip;
-extern ECORE_API int ps_r1_zfill;
 extern ECORE_API int ps_r1p_sun_shadow;
 extern ECORE_API float ps_r1p_sun_dist;
 extern ECORE_API int ps_r1p_sun_period;
+extern ECORE_API float ps_r1p_sun_near;
+extern ECORE_API int ps_r1p_world_lights;
+extern ECORE_API int ps_r1_spot_merge;
+extern ECORE_API int ps_r1_spot_models;
+extern ECORE_API int ps_r1_light_cull;
 extern ECORE_API int ps_r1p_torch_shadow;
 extern ECORE_API u32 ps_r1p_lamp_shadows;
 extern ECORE_API u32 ps_r1p_parallax;
@@ -158,10 +175,15 @@ inline float upscale_sharpness(bool rcas)
     return float(ps_r_upscale_sharp) / (rcas ? 100.f : 87.f) + (rcas ? 0.f : 1.f);
 }
 extern ECORE_API int ps_r1p_wet;
-extern ECORE_API int ps_r2_front_to_back;
+extern ECORE_API float ps_r1p_wet_dist;
+extern ECORE_API int ps_r1p_refl_world;
+extern ECORE_API float ps_r1p_refl_dist;
+extern ECORE_API u32 ps_r_ssr_mode;
+extern ECORE_API const xr_token qr_ssr_mode_token[];
 extern ECORE_API int ps_r1_vbsplit;
 extern ECORE_API int ps_r1_meshopt;
-extern ECORE_API float ps_r1_zfill_ssa;
+extern ECORE_API int ps_r1_fp16;
+extern ECORE_API int ps_r2_fp16;
 extern ECORE_API int ps_r2_extra_passes;
 extern ECORE_API int ps_r2_extra_progs;
 extern ECORE_API int ps_r2_extra_uniforms;

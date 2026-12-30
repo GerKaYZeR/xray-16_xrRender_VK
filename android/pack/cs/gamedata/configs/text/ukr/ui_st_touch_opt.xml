@@ -16,6 +16,15 @@
 	<string id="ui_mm_r1p_wet">
 		<text>Мокрі поверхні</text>
 	</string>
+	<string id="ui_mm_r1p_wet_dist">
+		<text>Дальність калюж</text>
+	</string>
+	<string id="ui_mm_r1p_refl_world">
+		<text>Світ у відбиттях</text>
+	</string>
+	<string id="ui_mm_r1p_ssr">
+		<text>Відбиття з екрана</text>
+	</string>
 	<string id="ui_mm_r1p_parallax">
 		<text>Об'ємний рельєф</text>
 	</string>

@@ -38,7 +38,12 @@ void cl_light_C::setup(CBackend& cmd_list, R_constant* constant)
 {
     Fcolor color = RImplementation.r1_dlight_light->color;
     color.mul_rgb(RImplementation.r1_dlight_scale);
+    // w -- запас отсева треугольников вне света (r1_dynlight_io.h): 1 -- отсев работает.
+#if defined(XR_PLATFORM_ANDROID)
+    RCache.set_c(constant, color.r, color.g, color.b, ps_r1_light_cull ? 1.f : 1000.f);
+#else
     RCache.set_c(constant, color.r, color.g, color.b, 1.f);
+#endif
 }
 void cl_light_XFORM::setup(CBackend& cmd_list, R_constant* C) { RCache.set_c(C, RImplementation.r1_dlight_tcgen); }
 //////////////////////////////////////////////////////////////////////////
@@ -152,28 +157,40 @@ void CLightR_Manager::render_point  ()
 */
 
 #if defined(XR_PLATFORM_ANDROID)
-// Прямоугольник экрана, который может осветить источник: проекция куба вокруг
-// его сферы. Дополнительный проход света закрашивал каждый пиксель каждого
-// освещаемого объекта (крупные куски земли -- целиком), хотя свет доходит
-// лишь до этого прямоугольника. 1 -- прямоугольник в out, 0 -- ножницы не
-// нужны (камера рядом/внутри), -1 -- источник целиком вне экрана.
-static int r1_light_scissor(const Fsphere& S, Irect& out)
+// Прямоугольник экрана, который может осветить источник: проекция объёма света -- куба вокруг точечного
+// источника или пирамиды прожектора (8 вершин, у прожектора четыре сходятся в источнике). Дополнительный проход
+// света закрашивал каждый пиксель каждого освещаемого объекта (крупные куски земли -- целиком), хотя свет доходит
+// лишь до этого прямоугольника. Часть объёма за камерой отрезается ближней плоскостью: проекция выпуклого тела --
+// это проекции его вершин и точек пересечения рёбер с плоскостью (берём все пары вершин -- лишние лежат внутри).
+// 1 -- прямоугольник в out, -1 -- источник целиком вне экрана.
+static int r1_light_scissor(const Fvector (&P)[8], Irect& out)
 {
     const Fmatrix& M = Device.mFullTransform;
+    constexpr float W0 = 0.05f; // ближе ближней плоскости камеры: видимых пикселей там нет
     float x0 = flt_max, y0 = flt_max, x1 = -flt_max, y1 = -flt_max;
+    Fvector Q[8]; // x, y, w до деления
     for (u32 i = 0; i < 8; ++i)
-    {
-        const Fvector p = { S.P.x + ((i & 1) ? S.R : -S.R), S.P.y + ((i & 2) ? S.R : -S.R),
-            S.P.z + ((i & 4) ? S.R : -S.R) };
-        const float w = p.x * M._14 + p.y * M._24 + p.z * M._34 + M._44;
-        if (w < 0.1f)
-            return 0;
-        const float x = (p.x * M._11 + p.y * M._21 + p.z * M._31 + M._41) / w;
-        const float y = (p.x * M._12 + p.y * M._22 + p.z * M._32 + M._42) / w;
+        Q[i].set(P[i].x * M._11 + P[i].y * M._21 + P[i].z * M._31 + M._41,
+            P[i].x * M._12 + P[i].y * M._22 + P[i].z * M._32 + M._42,
+            P[i].x * M._14 + P[i].y * M._24 + P[i].z * M._34 + M._44);
+    const auto add = [&](float x, float y, float w) {
+        x /= w;
+        y /= w;
         x0 = std::min(x0, x); x1 = std::max(x1, x);
         y0 = std::min(y0, y); y1 = std::max(y1, y);
+    };
+    for (u32 i = 0; i < 8; ++i)
+    {
+        if (Q[i].z >= W0)
+            add(Q[i].x, Q[i].y, Q[i].z);
+        for (u32 k = i + 1; k < 8; ++k)
+            if ((Q[i].z < W0) != (Q[k].z < W0))
+            {
+                const float t = (W0 - Q[i].z) / (Q[k].z - Q[i].z);
+                add(Q[i].x + (Q[k].x - Q[i].x) * t, Q[i].y + (Q[k].y - Q[i].y) * t, W0);
+            }
     }
-    if (x1 < -1.f || x0 > 1.f || y1 < -1.f || y0 > 1.f)
+    if (x0 > x1 || x1 < -1.f || x0 > 1.f || y1 < -1.f || y0 > 1.f)
         return -1;
     x0 = std::max(x0, -1.f); x1 = std::min(x1, 1.f);
     y0 = std::max(y0, -1.f); y1 = std::min(y1, 1.f);
@@ -194,6 +211,12 @@ static int r1_light_scissor(const Fsphere& S, Irect& out)
     out.top += dy;
     out.bottom += dy;
     return out.right > out.left && out.bottom > out.top ? 1 : -1;
+}
+
+static void r1_light_box(const Fvector& C, float R, Fvector (&P)[8])
+{
+    for (u32 i = 0; i < 8; ++i)
+        P[i].set(C.x + ((i & 1) ? R : -R), C.y + ((i & 2) ? R : -R), C.z + ((i & 4) ? R : -R));
 }
 #endif
 
@@ -219,7 +242,9 @@ void CLightR_Manager::render_point(u32 _priority)
 
 #if defined(XR_PLATFORM_ANDROID)
         Irect l_scissor{};
-        const int l_scissor_kind = ps_r1_dlight_scissor ? r1_light_scissor(L->spatial.sphere, l_scissor) : 0;
+        Fvector l_volume[8];
+        r1_light_box(L->position, L->range, l_volume);
+        const int l_scissor_kind = ps_r1_dlight_scissor ? r1_light_scissor(l_volume, l_scissor) : 0;
         if (l_scissor_kind < 0)
             continue; // свет не попадает на экран
 #endif
@@ -255,6 +280,17 @@ void CLightR_Manager::render_point(u32 _priority)
         RImplementation.r1_dlight_scale = clampr(lc_scale, 0.f, 1.f);
         RImplementation.r1_dlight_tcgen = L_texgen;
 
+        // Матрица выше -- пирамида в 2 градуса вниз от лампы: предметы сбоку в неё не попадали и света не получали.
+        // У R1P отбор -- по кубу вокруг источника.
+        if (ps_r1p)
+        {
+            L_pos.mad(L->position, L_dir, -L->range);
+            L_view.build_camera_dir(L_pos, L_dir, L_up);
+            L_project.build_projection_ortho(2.f * L->range, 2.f * L->range, 0.f, 2.f * L->range);
+            L_combine.mul(L_project, L_view);
+            L_pos.set(L->position);
+        }
+
         // 3. Calculate visibility for light + build soring tree
         VERIFY(L->spatial.sector_id != IRender_Sector::INVALID_SECTOR_ID);
         if (_priority == 1)
@@ -278,8 +314,10 @@ void CLightR_Manager::render_point(u32 _priority)
         dsgraph.o.xform = L_combine;
         dsgraph.o.view_frustum.CreateFromMatrix(L_combine, FRUSTUM_P_ALL & (~FRUSTUM_P_NEAR));
         dsgraph.o.precise_portals = true;
+        dsgraph.o.camera_frustum = ps_r1p ? &RImplementation.ViewBase : nullptr;
 
         dsgraph.build_subspace();
+        dsgraph.o.camera_frustum = nullptr;
 
         if (_priority == 1)
             dsgraph.r_pmask(true, true);
@@ -295,7 +333,8 @@ void CLightR_Manager::render_point(u32 _priority)
         if (bHUD && _priority == 0)
             g_pGameLevel->pHUD->Render_Last(dsgraph.context_id);
 #if defined(XR_PLATFORM_ANDROID)
-        const bool l_use_scissor = l_scissor_kind > 0 && !bHUD;
+        // Оружие в руках рисуется ниже своей очередью, без ножниц: миру они годятся и вблизи источника.
+        const bool l_use_scissor = l_scissor_kind > 0 && (ps_r1_light_cull || !bHUD);
         if (l_use_scissor)
             RCache.set_Scissor(&l_scissor);
 #endif
@@ -310,6 +349,71 @@ void CLightR_Manager::render_point(u32 _priority)
         RImplementation.BasicStats.Lights.End();
     }
     // ??? grass ???
+}
+
+// Фонарик игрока -- прожектор у самой камеры. Рисовать под ним всё ещё раз -- 3-4 мс кадра на Adreno 610; вместо этого
+// предметы его сектора берут шейдер «мир + фонарик» (fl_*), а render_spot их пропускает. Модели, оружие, листва и соседние
+// секторы -- прежним путём. Матрицы те же, что в render_spot.
+void CRender::r1_spot_pick()
+{
+    r1_spot.on = r1_spot.sector = r1_spot.dynamic = r1_spot.hud = false;
+    r1_spot.count = r1_spot.models = 0;
+#if defined(USE_VK)
+    if (!ps_r1_spot_merge || ps_r1p || o.ffp || !ps_r1_flags.test(R1FLAG_DLIGHTS))
+        return;
+    static xr_vector<ISpatial*> found;
+    found.clear();
+    g_pGamePersistent->SpatialSpace.q_sphere(found, 0, STYPE_LIGHTSOURCE, Device.vCameraPosition, 1.f);
+    auto& dsgraph = get_imm_context();
+    light* best = nullptr;
+    float best_dist = 1.5f;
+    for (ISpatial* spatial : found)
+    {
+        light* L = (light*)spatial->dcast_Light();
+        if (!L || L->flags.type != IRender_Light::SPOT || L->flags.bStatic || L->range < 0.1f)
+            continue;
+        const float dist = L->position.distance_to(Device.vCameraPosition);
+        if (dist >= best_dist || !ViewBase.testSphere_dirty(L->spatial.sphere.P, L->spatial.sphere.R))
+            continue;
+        best = L;
+        best_dist = dist;
+    }
+    if (!best)
+        return;
+    if (best->spatial.type & STYPEFLAG_INVALIDSECTOR)
+        best->spatial_updatesector(dsgraph.detect_sector(best->spatial_sector_point()));
+    if (best->spatial.sector_id == IRender_Sector::INVALID_SECTOR_ID || best->spatial.sector_id >= dsgraph.Sectors.size())
+        return;
+    const float scale = 1 - (Device.vCameraPosition.distance_to(best->spatial.sphere.P) - best->spatial.sphere.R) / ps_r1_dlights_clip;
+    if (scale < EPS)
+        return;
+
+    Fvector dir, up, right;
+    Fmatrix view, project, combine;
+    dir.set(best->direction);
+    dir.normalize();
+    up.set(0, 1, 0);
+    if (_abs(up.dotproduct(dir)) > .99f)
+        up.set(0, 0, 1);
+    right.crossproduct(up, dir);
+    right.normalize();
+    up.crossproduct(dir, right);
+    up.normalize();
+    view.build_camera_dir(best->position, dir, up);
+    project.build_projection(best->cone, 1.f, SSM_near_plane, best->range + EPS_S);
+    combine.mul(project, view);
+    const float texel = .5f / SSM_tex_size;
+    Fmatrix adjust = {0.5f, 0.0f, 0.0f, 0.0f, 0.0f, -0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 1.f / best->range, 0.0f,
+        0.5f + texel, 0.5f + texel, 0.f, 1.0f};
+    r1_spot.tcgen.mul(adjust, combine);
+    r1_spot.frustum.CreateFromMatrix(combine, FRUSTUM_P_ALL & (~FRUSTUM_P_NEAR));
+    CFrustum hud_test; // то же условие, что для рук в render_spot
+    hud_test.CreateFromMatrix(combine, FRUSTUM_P_ALL);
+    r1_spot.hud = hud_test.testSphere_dirty(Device.vCameraPosition, 2.f);
+    r1_spot.scale = clampr(scale, 0.f, 1.f);
+    r1_spot.L = best;
+    r1_spot.on = true;
+#endif
 }
 
 void CLightR_Manager::render_spot(u32 _priority)
@@ -333,7 +437,32 @@ void CLightR_Manager::render_spot(u32 _priority)
 
 #if defined(XR_PLATFORM_ANDROID)
         Irect l_scissor{};
-        const int l_scissor_kind = ps_r1_dlight_scissor ? r1_light_scissor(L->spatial.sphere, l_scissor) : 0;
+        Fvector l_volume[8];
+        if (ps_r1_light_cull)
+        {
+            // Пирамида прожектора: направление и угол -- как у матрицы проекции ниже, край -- с малым запасом.
+            Fvector d, u, r;
+            d.set(L->direction);
+            d.normalize();
+            u.set(0, 1, 0);
+            if (_abs(u.dotproduct(d)) > .99f)
+                u.set(0, 0, 1);
+            r.crossproduct(u, d);
+            r.normalize();
+            u.crossproduct(d, r);
+            u.normalize();
+            const float far_dist = L->range * 1.01f + EPS_S, h = far_dist * tanf(L->cone * .5f) * 1.01f;
+            for (u32 i = 0; i < 4; ++i)
+            {
+                l_volume[i].set(L->position);
+                l_volume[i + 4].mad(L->position, d, far_dist);
+                l_volume[i + 4].mad(r, (i & 1) ? h : -h);
+                l_volume[i + 4].mad(u, (i & 2) ? h : -h);
+            }
+        }
+        else
+            r1_light_box(L->spatial.sphere.P, L->spatial.sphere.R, l_volume);
+        const int l_scissor_kind = ps_r1_dlight_scissor ? r1_light_scissor(l_volume, l_scissor) : 0;
         if (l_scissor_kind < 0)
             continue; // свет не попадает на экран
 #endif
@@ -393,8 +522,10 @@ void CLightR_Manager::render_spot(u32 _priority)
         dsgraph.o.xform = L_combine;
         dsgraph.o.view_frustum.CreateFromMatrix(L_combine, FRUSTUM_P_ALL & (~FRUSTUM_P_NEAR));
         dsgraph.o.precise_portals = true;
+        dsgraph.o.camera_frustum = ps_r1p ? &RImplementation.ViewBase : nullptr;
 
         dsgraph.build_subspace();
+        dsgraph.o.camera_frustum = nullptr;
 
         if (_priority == 1)
             dsgraph.r_pmask(true, true);
@@ -412,7 +543,8 @@ void CLightR_Manager::render_spot(u32 _priority)
         if (bHUD && _priority == 0)
             g_pGameLevel->pHUD->Render_Last(dsgraph.context_id);
 #if defined(XR_PLATFORM_ANDROID)
-        const bool l_use_scissor = l_scissor_kind > 0 && !bHUD;
+        // Оружие в руках рисуется ниже своей очередью, без ножниц: миру они годятся и вблизи источника.
+        const bool l_use_scissor = l_scissor_kind > 0 && (ps_r1_light_cull || !bHUD);
         if (l_use_scissor)
             RCache.set_Scissor(&l_scissor);
 #endif

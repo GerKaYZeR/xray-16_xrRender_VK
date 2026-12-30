@@ -16,6 +16,15 @@
 	<string id="ui_mm_r1p_wet">
 		<text>Мокрые поверхности</text>
 	</string>
+	<string id="ui_mm_r1p_wet_dist">
+		<text>Дальность луж</text>
+	</string>
+	<string id="ui_mm_r1p_refl_world">
+		<text>Мир в отражениях</text>
+	</string>
+	<string id="ui_mm_r1p_ssr">
+		<text>Отражения с экрана</text>
+	</string>
 	<string id="ui_mm_r1p_parallax">
 		<text>Объёмный рельеф</text>
 	</string>

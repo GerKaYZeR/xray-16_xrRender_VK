@@ -182,6 +182,15 @@ public:
         // Поток движка тем временем стоит, ничего не рисуя; если Java-сторона
         // по какой-то причине не сработала, выходим сами.
         Console->Execute("cfg_save");
+        // Выход из меню -- не вылет драйвера: с отметкой сборки конвейеров (vkBackend.cpp) следующий запуск выбросил бы их кэш.
+        {
+            string_path mark;
+            FS.update_path(mark, "$app_data_root$", "vk_pipeline_building.mark");
+            for (char* c = mark; *c; ++c)
+                if (*c == 0x5c)
+                    *c = '/';
+            remove(mark);
+        }
         // Фоновое сохранение и снимок дописываем до синхронизации и до смерти процесса.
         android_flush_pending();
         android_appdata_sync(true);
@@ -674,50 +683,6 @@ public:
 };
 #endif
 
-#if defined(XR_PLATFORM_ANDROID)
-// «Своё разрешение» (9.11): пункт списка vid_mode с ключом строки ui_mm_vid_custom и номером 1000. Ширину и высоту
-// игрок вводит в два поля под списком (vid_custom_w, vid_custom_h); значения кратны четырём (половинные цели
-// рендера делятся на два дважды) и не меньше 200. Значение 0 -- взять текущий размер кадра.
-ENGINE_API int g_vid_custom_w = 0;
-ENGINE_API int g_vid_custom_h = 0;
-// Окно настроек: выбран ли пункт «Своё разрешение» (для показа полей) и менялись ли ширина/высота после открытия
-// (тогда выбор считается изменением даже без смены пункта, и видео перезапускается).
-ENGINE_API int g_vid_custom_ui = 0;
-ENGINE_API int g_vid_custom_dirty = 0;
-
-class CCC_VidCustom final : public CCC_Integer
-{
-public:
-    CCC_VidCustom(pcstr N, int* V) : CCC_Integer(N, V, 0, 16384) {}
-
-    void Execute(pcstr args) override
-    {
-        const int before = *value;
-        CCC_Integer::Execute(args);
-        if (*value != before)
-            g_vid_custom_dirty = 1;
-    }
-};
-
-// Состояние окна настроек в user.ltx не хранится.
-class CCC_UiFlag final : public CCC_Integer
-{
-public:
-    CCC_UiFlag(pcstr N, int* V) : CCC_Integer(N, V, 0, 1) {}
-    void Save(IWriter*) override {}
-};
-
-static void vid_custom_clamp(u32& w, u32& h)
-{
-    w = g_vid_custom_w > 0 ? u32(g_vid_custom_w) : psDeviceMode.Width;
-    h = g_vid_custom_h > 0 ? u32(g_vid_custom_h) : psDeviceMode.Height;
-    w = std::clamp<u32>(w, 200, 16384);
-    h = std::clamp<u32>(h, 200, 16384);
-    w = (w + 3) & ~3u;
-    h = (h + 3) & ~3u;
-}
-#endif
-
 class CCC_VidMode : public CCC_Token
 {
     u32 _dummy = 0;
@@ -727,19 +692,6 @@ public:
 
     void Execute(pcstr args) override
     {
-#if defined(XR_PLATFORM_ANDROID)
-        if (!xr_strcmp(args, "ui_mm_vid_custom"))
-        {
-            u32 cw, ch;
-            vid_custom_clamp(cw, ch);
-            psDeviceMode.Width = cw;
-            psDeviceMode.Height = ch;
-            g_vid_custom_w = int(cw);
-            g_vid_custom_h = int(ch);
-            g_vid_custom_dirty = 0;
-            return;
-        }
-#endif
         u32 w, h, r = 0;
         const int cnt = sscanf(args, "%ux%u (%uHz)", &w, &h, &r);
         if (cnt >= 2)
@@ -1985,9 +1937,6 @@ void CCC_Register()
     CMD1(CCC_MemPurge, "mem_purge");
 #endif
 #if defined(XR_PLATFORM_ANDROID)
-    CMD2(CCC_VidCustom, "vid_custom_w", &g_vid_custom_w);
-    CMD2(CCC_VidCustom, "vid_custom_h", &g_vid_custom_h);
-    CMD2(CCC_UiFlag, "vid_custom_ui", &g_vid_custom_ui);
 #endif
     CMD1(CCC_VidWindowMode, "vid_window_mode");
 

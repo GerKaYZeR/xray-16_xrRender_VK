@@ -301,7 +301,8 @@ bool CTorch::net_Spawn(CSE_Abstract* DC)
     if (!inherited::net_Spawn(DC))
         return (FALSE);
 
-    bool b_r2 = GEnv.Render->GenerationIsR2OrHigher();
+    // renderer_vk_r1p считает свет по формулам R2 -- и фонарь берёт его яркость и дальность.
+    const bool b_r2 = GEnv.Render->GenerationIsR2OrHigher() || g_r1_world_lights;
 
     IKinematics* K = smart_cast<IKinematics*>(Visual());
     CInifile* pUserData = K->LL_UserData();

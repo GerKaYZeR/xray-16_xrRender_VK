@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#include "xrEngine/PerfReport.h"
+#include "Layers/xrRender/ParticleBounds.h"
+#include "xrEngine/PS_instance.h"
 #include "Layers/xrRender/ParticleGroup.h"
 #include "xrEngine/profiler.h"
 #include "xrEngine/PS_instance.h"
@@ -33,11 +36,30 @@ ShaderElement* CRender::rimp_select_sh_dynamic(dxRender_Visual* pVisual, float /
     switch (phase)
     {
     case PHASE_NORMAL:
+#if defined(USE_VK)
+        if (r1_spot.dynamic)
+        {
+            const bool hq = RImplementation.L_Projector && RImplementation.L_Projector->shadowing();
+            ShaderElement* merged = pVisual->shader->E[hq ? SE_R1_NORMAL_SPOT : SE_R1_NORMAL_SPOT_LQ]._get();
+            if (merged && merged->passes.size() == 1 && merged->passes[0] &&
+                !strncmp(pass_program_name(*merged->passes[0]), "fl_model", 8))
+            {
+                pVisual->r1_spot_frame = Device.dwFrame;
+                ++r1_spot.models;
+                return merged;
+            }
+        }
+#endif
         // L_Projector может быть пуст (выгрузка/загрузка уровня): тогда берём облегчённый элемент.
         return ((RImplementation.L_Projector && RImplementation.L_Projector->shadowing()) ?
             pVisual->shader->E[SE_R1_NORMAL_HQ] : pVisual->shader->E[SE_R1_NORMAL_LQ])._get();
     case PHASE_POINT: return pVisual->shader->E[SE_R1_LPOINT]._get();
-    case PHASE_SPOT: return pVisual->shader->E[SE_R1_LSPOT]._get();
+    case PHASE_SPOT:
+#if defined(USE_VK)
+        if (r1_spot.on && r1_dlight_light == r1_spot.L && pVisual->r1_spot_frame == Device.dwFrame)
+            return nullptr; // свет уже лёг вместе с самим предметом
+#endif
+        return pVisual->shader->E[SE_R1_LSPOT]._get();
     case PHASE_SUN_SMAP: return pVisual->shader->E[SE_R1_SHADOW]._get();
     default: NODEFAULT;
     }
@@ -48,15 +70,43 @@ ShaderElement* CRender::rimp_select_sh_dynamic(dxRender_Visual* pVisual, float /
 //////////////////////////////////////////////////////////////////////////
 ShaderElement* CRender::rimp_select_sh_static(dxRender_Visual* pVisual, float cdist_sq, u32 phase)
 {
+#if defined(USE_VK)
+    // Проверка конуса -- по коробке, как в проходе света (add_static): по одному шару лишние предметы считали бы свет зря.
+    const auto in_spot = [&]
+    {
+        u32 planes = r1_spot.frustum.getMask();
+        vis_data& vis = pVisual->vis;
+        return r1_spot.frustum.testSAABB(vis.sphere.P, vis.sphere.R, vis.box.data(), planes) != fcvNone;
+    };
+#endif
     switch (phase)
     {
     case PHASE_NORMAL:
+#if defined(USE_VK)
+        if (r1_spot.sector && (_sqrt(cdist_sq) - pVisual->vis.sphere.R) < (ps_vk_lite > 1 ? 6 : (ps_vk_lite ? 15 : 44)) &&
+            in_spot())
+        {
+            ShaderElement* merged = pVisual->shader->E[SE_R1_NORMAL_SPOT]._get();
+            if (merged && merged->passes.size() == 1 && merged->passes[0] &&
+                !strncmp(pass_program_name(*merged->passes[0]), "fl_", 3))
+            {
+                pVisual->r1_spot_frame = Device.dwFrame;
+                ++r1_spot.count;
+                return merged;
+            }
+        }
+#endif
         // Вариант с детальной текстурой -- ближе 44 м; «Для слабых устройств» -- 15 м.
         return (((_sqrt(cdist_sq) - pVisual->vis.sphere.R) < (ps_vk_lite > 1 ? 6 : (ps_vk_lite ? 15 : 44))) ? pVisual->shader->E[SE_R1_NORMAL_HQ] :
                                                                    pVisual->shader->E[SE_R1_NORMAL_LQ])
             ._get();
     case PHASE_POINT: return pVisual->shader->E[SE_R1_LPOINT]._get();
-    case PHASE_SPOT: return pVisual->shader->E[SE_R1_LSPOT]._get();
+    case PHASE_SPOT:
+#if defined(USE_VK)
+        if (r1_spot.on && r1_dlight_light == r1_spot.L && pVisual->r1_spot_frame == Device.dwFrame)
+            return nullptr; // свет уже лёг вместе с самим предметом
+#endif
+        return pVisual->shader->E[SE_R1_LSPOT]._get();
     case PHASE_SUN_SMAP: return pVisual->shader->E[SE_R1_SHADOW]._get();
     default: NODEFAULT;
     }
@@ -90,6 +140,7 @@ void CRender::create()
     Resources->RegisterConstantSetup("L_dynamic_xform", &r1_dlight_binder_xform);
     Resources->RegisterConstantSetup("m_shadow", &r1p_shadow_binder_matrix);
     Resources->RegisterConstantSetup("r1p_shadow", &r1p_shadow_binder_params);
+    Resources->RegisterConstantSetup("r1p_shadow_near", &r1p_shadow_binder_near);
     Resources->RegisterConstantSetup("m_lshadow", &r1p_lshadow_binder_matrix);
     Resources->RegisterConstantSetup("r1p_lshadow", &r1p_lshadow_binder_params);
     Resources->RegisterConstantSetup("r1p_lsdepth", &r1p_lshadow_binder_depth);
@@ -97,6 +148,9 @@ void CRender::create()
     Resources->RegisterConstantSetup("r1p_wet", &r1p_wet_binder);
     Resources->RegisterConstantSetup("r1p_parallax", &r1p_parallax_binder);
     Resources->RegisterConstantSetup("r1p_wet_sky", &r1p_wet_sky_binder);
+    Resources->RegisterConstantSetup("r1p_refl", &r1p_refl_binder);
+    Resources->RegisterConstantSetup("r1p_refl_pos", &r1p_refl_pos_binder);
+    Resources->RegisterConstantSetup("m_r1p_ssr", &r1p_ssr_matrix_binder);
 
     // distortion
     u32 v_dev = CAP_VERSION(HW.Caps.raster_major, HW.Caps.raster_minor);
@@ -183,6 +237,7 @@ void CRender::reset_begin()
     xr_delete(Target);
     invalidate_r1p_sun_shadow(); // карта уничтожена вместе с целями
     invalidate_r1p_light_shadows();
+    invalidate_r1p_reflections();
     //HWOCC.occq_destroy();
 }
 
@@ -713,6 +768,7 @@ void CRender::Calculate()
 #endif
     }
     render_r1p_light_shadows(); // после HOM: закрытые лампы отсеиваются по нему
+    render_r1p_reflection_map();
 
     // Main process
     dsgraph.marker++;
@@ -725,18 +781,22 @@ void CRender::Calculate()
             CPortalTraverser::VQ_HOM + CPortalTraverser::VQ_SSA + CPortalTraverser::VQ_FADE);
 
         // Determine visibility for static geometry hierarchy
+        r1_spot_pick();
         if (psDeviceFlags.test(rsDrawStatic))
         {
             for (u32 s_it = 0; s_it < dsgraph.PortalTraverser.r_sectors.size(); s_it++)
             {
                 CSector* sector = (CSector*)dsgraph.PortalTraverser.r_sectors[s_it];
                 dxRender_Visual* root = sector->root();
+                r1_spot.sector = r1_spot.on && sector->unique_id == r1_spot.L->spatial.sector_id;
                 for (u32 v_it = 0; v_it < sector->r_frustums.size(); v_it++)
                 {
                     dsgraph.add_static_mt(root, sector->r_frustums[v_it], sector->r_frustums[v_it].getMask());
                 }
             }
         }
+
+        r1_spot.sector = false;
 
         // Traverse object database
         if (psDeviceFlags.test(rsDrawDynamic))
@@ -755,7 +815,9 @@ void CRender::Calculate()
             if (ps_r1_shadows && ps_r__common_flags.test(RFLAG_ACTOR_SHADOW)) // Actor Shadow (Sun + Light)
                 g_pGameLevel->pHUD->Render_First(dsgraph.context_id); // R1 shadows
 
+            r1_spot.dynamic = r1_spot.on && r1_spot.hud && ps_r1_spot_models;
             g_pGameLevel->pHUD->Render_Last(dsgraph.context_id);
+            r1_spot.dynamic = false;
 
             // Determine visibility for dynamic part of scene
             u32 uID_LTRACK = 0xffffffff;
@@ -839,7 +901,12 @@ void CRender::Calculate()
                             }
 
                             // Rendering
+                            // Условия -- как в проходе света (build_subspace): сектор лампы и её пирамида.
+                            r1_spot.dynamic = r1_spot.on && ps_r1_spot_models && sector_id == r1_spot.L->spatial.sector_id &&
+                                r1_spot.frustum.testSphere_dirty(
+                                    spatial->GetSpatialData().sphere.P, spatial->GetSpatialData().sphere.R);
                             renderable->renderable_Render(dsgraph.context_id, renderable);
+                            r1_spot.dynamic = false;
                         }
                         break; // exit loop on frustums
                     }
@@ -934,11 +1001,22 @@ void CRender::Render()
     Target->set_menu_frame(false);
 #endif
     // Begin
+#if defined(USE_VK)
+    Target->heat_prepare();
+    Target->post_prepare();
+    Target->bake.prepare(Target->bake_width(), Target->bake_height()); // до мира: своя малая цель
+#endif
     Target->Begin();
 #if defined(USE_VK)
     // Кадр без пост-обработки и без искажений: мир сразу в картинку экрана (бэкенд решает, возможно ли это).
-    if (!Target->Perform() && (!ps_r1_distort || get_imm_context().mapDistort.empty()))
-        vk_backend_scene_direct(Target->get_base_rt_id(), Target->get_base_zb_id());
+    // Искажения есть, но занимают малый участок (r1_heat_local) -- тоже сразу в экран, участок досводится в конце.
+    if (!Target->Perform() && (Target->heat_active() || !ps_r1_distort || get_imm_context().mapDistort.empty()))
+        vk_backend_scene_direct(Target->get_base_rt_id(), Target->get_base_zb_id(), Target->heat_visible(), Target->post_active());
+    else
+    {
+        Target->heat_cancel();
+        Target->post_cancel();
+    }
     // Небо и облака -- до мира, как у r2: мир ложится поверх. В DX9 r1
     // рисовал небо после мира с проверкой глубины (дальний диапазон
     // вьюпорта); на слое Vulkan небо так проходило поверх мира.
@@ -958,6 +1036,12 @@ void CRender::Render()
     auto& dsgraph = get_imm_context();
     dsgraph.o.phase = PHASE_NORMAL;
 START_PROFILE("r1/graph0")
+    if (r1_spot.on)
+    {
+        r1_dlight_light = r1_spot.L;
+        r1_dlight_scale = r1_spot.scale;
+        r1_dlight_tcgen = r1_spot.tcgen;
+    }
     dsgraph.render_hud(); // hud
     dsgraph.render_graph(0); // normal level
 STOP_PROFILE
@@ -1002,12 +1086,21 @@ STOP_PROFILE
     BasicStats.ShadowsRender.End();
     dsgraph.render_lods(false, true); // lods - FB
 START_PROFILE("r1/graph1")
+    if (r1_spot.on)
+    {
+        r1_dlight_light = r1_spot.L;
+        r1_dlight_scale = r1_spot.scale;
+        r1_dlight_tcgen = r1_spot.tcgen;
+    }
     dsgraph.render_graph(1); // normal level, secondary priority
     L_Dynamic->render(1); // additional light sources, secondary priority
 STOP_PROFILE
     dsgraph.PortalTraverser.fade_render(); // faded-portals
 START_PROFILE("r1/sorted")
     dsgraph.render_sorted(); // strict-sorted geoms
+#if defined(USE_VK)
+    Target->bake.draw_planes();
+#endif
 STOP_PROFILE
     BasicStats.Glows.Begin();
     if (L_Glows)
@@ -1015,6 +1108,7 @@ STOP_PROFILE
     BasicStats.Glows.End();
     if (g_render_fog_far <= 0.f) // в плотном тумане солнца не видно
         g_pGamePersistent->Environment().RenderFlares(); // lens-flares
+    copy_r1p_ssr(); // до капель дождя: в отражении они легли бы полосами
     g_pGamePersistent->Environment().RenderLast(); // rain/thunder-bolts
 
 #ifdef DEBUG

@@ -23,6 +23,10 @@ class cl_r1p_shadow_matrix final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override;
 };
+class cl_r1p_shadow_near final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
 class cl_r1p_shadow_params final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override;
@@ -48,6 +52,18 @@ class cl_r1p_wet final : public R_constant_setup
     void setup(CBackend& cmd_list, R_constant* C) override;
 };
 class cl_r1p_wet_sky final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
+class cl_r1p_refl final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
+class cl_r1p_refl_pos final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
+class cl_r1p_ssr_matrix final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override;
 };
@@ -114,6 +130,21 @@ public:
     Fmatrix r1_dlight_tcgen;
     light* r1_dlight_light;
     float r1_dlight_scale;
+    // Фонарик игрока, который рисуется вместе с миром (r1_spot_merge): выбирается до обхода сцены.
+    struct
+    {
+        light* L{};
+        CFrustum frustum;
+        Fmatrix tcgen;
+        float scale{};
+        bool on{};
+        bool sector{}; // обходится сектор фонарика: в соседние его свет идёт прежним путём, через порталы
+        bool dynamic{}; // сейчас собирается объект, на который фонарик светит (или руки с оружием)
+        bool hud{}; // свет достаёт до рук
+        u32 count{};
+        u32 models{};
+    } r1_spot;
+    void r1_spot_pick();
     cl_light_PR r1_dlight_binder_PR;
     cl_light_C r1_dlight_binder_color;
     cl_light_XFORM r1_dlight_binder_xform;
@@ -123,6 +154,8 @@ public:
     Fvector4 r1p_shadow_params{ 0.f, 0.f, 0.f, 0.f }; // x -- карта годна для чтения, остальное -- в common.h
     cl_r1p_shadow_matrix r1p_shadow_binder_matrix;
     cl_r1p_shadow_params r1p_shadow_binder_params;
+    Fvector4 r1p_shadow_near{ 0.f, 0.f, 0.f, 0.f }; // ближняя карта внутри дальней: xy*x + yz; x = 0 -- её нет
+    cl_r1p_shadow_near r1p_shadow_binder_near;
     Fvector r1p_sun_dir{ 0.f, 0.f, 0.f }; // направление, с которым построена карта
     u32 r1p_shadow_frame{};
 
@@ -148,6 +181,18 @@ public:
     cl_r1p_wet r1p_wet_binder;
     cl_r1p_parallax r1p_parallax_binder;
     cl_r1p_wet_sky r1p_wet_sky_binder;
+
+    // Отражения -- R1P_Reflection.cpp
+    Fvector r1p_refl_pos{}, r1p_refl_next_pos{}; // точка съёмки готовой карты мира и снимаемой
+    Fmatrix r1p_ssr_matrix{ Fidentity }; // мир -> координаты прошлого кадра
+    u32 r1p_refl_faces{}; // снято граней
+    u32 r1p_water_frame{}; // кадр, когда в списки попала вода
+    bool r1p_refl_ready{}, r1p_ssr_ready{};
+    bool r1p_refl_pass{}; // идёт съёмка карты мира
+    bool r1p_ssr_on{}; // решение на кадр: мир рисуется в свою цель, её копия нужна следующему
+    cl_r1p_refl r1p_refl_binder;
+    cl_r1p_refl_pos r1p_refl_pos_binder;
+    cl_r1p_ssr_matrix r1p_ssr_matrix_binder;
 
     IRender_Sector::sector_id_t largest_sector_id{ IRender_Sector::INVALID_SECTOR_ID }; // «улица»: с неё идёт обход солнца
     bool r1_in_scope_view{}; // Calculate вызван для второго вида оптики
@@ -180,6 +225,12 @@ public:
     void render_r1p_sun_shadow();
     void render_r1p_light_shadows();
     void update_r1p_wetness();
+    void render_r1p_reflection_map();
+    void copy_r1p_ssr();
+    void invalidate_r1p_reflections();
+    bool r1p_reflections_wanted() const;
+    void r1p_refl_copy(ref_shader& shader, const ref_rt& target, float x, float y, float w, float h, const Fvector4& depth,
+        const Fvector4& region);
     void render_r1p_light_slot(u32 index, const light& L);
     const r1p_light_slot* r1p_current_light_slot() const;
     void invalidate_r1p_light_shadows();

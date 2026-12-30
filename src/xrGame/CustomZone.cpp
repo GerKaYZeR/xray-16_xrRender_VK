@@ -371,7 +371,7 @@ bool CCustomZone::net_Spawn(CSE_Abstract* DC)
 
     //добавить источники света
     const bool br1 = GEnv.Render->GenerationIsR1();
-    const bool render_ver_allowed = !br1 || (br1 && m_zone_flags.test(eIdleLightR1));
+    const bool render_ver_allowed = !br1 || g_r1_world_lights || m_zone_flags.test(eIdleLightR1);
 
     if (m_zone_flags.test(eIdleLight) && render_ver_allowed)
     {

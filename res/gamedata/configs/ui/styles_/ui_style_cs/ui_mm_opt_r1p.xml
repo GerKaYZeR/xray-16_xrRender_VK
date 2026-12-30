@@ -38,6 +38,30 @@
         <check_wet x="194" y="0" width="30" height="21">
             <options_item entry="r1p_wet" group="mm_opt_video_adv"/>
         </check_wet>
+        <cap_wet_dist x="20" y="0" width="143" height="21">
+            <text font="letterica16" color="ui_6">ui_mm_r1p_wet_dist</text>
+        </cap_wet_dist>
+        <track_wet_dist x="194" y="0" width="245" height="21" step="5">
+            <options_item entry="r1p_wet_dist" group="mm_opt_video_adv"/>
+        </track_wet_dist>
+        <cap_refl_world x="20" y="0" width="143" height="21">
+            <text font="letterica16" color="ui_6">ui_mm_r1p_refl_world</text>
+        </cap_refl_world>
+        <check_refl_world x="194" y="0" width="30" height="21">
+            <options_item entry="r1p_refl_world" group="mm_opt_video_adv"/>
+        </check_refl_world>
+        <cap_ssr x="20" y="0" width="143" height="21">
+            <text font="letterica16" color="ui_6">ui_mm_r1p_ssr</text>
+        </cap_ssr>
+        <combo_ssr x="194" y="0" width="245" height="21" list_length="3">
+            <options_item entry="r_ssr_mode" group="mm_opt_video_adv"/>
+            <text_color>
+                <e r="216" g="186" b="140"/>
+                <d color="ui_gray"/>
+            </text_color>
+            <list_font_s r="240" g="217" b="182"/>
+            <list_font r="216" g="186" b="140" font="letterica16"/>
+        </combo_ssr>
         <cap_parallax x="20" y="0" width="143" height="21">
             <text font="letterica16" color="ui_6">ui_mm_r1p_parallax</text>
         </cap_parallax>

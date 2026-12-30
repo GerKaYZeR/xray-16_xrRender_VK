@@ -1121,12 +1121,6 @@
 	<string id="dead_character_use_or_drag_touch">
 		<text>Perquisisci il cadavere\nTrascina il cadavere (Tieni premuto)</text>
 	</string>
-	<string id="ui_mm_vid_custom">
-		<text>Risoluzione personalizzata</text>
-	</string>
-	<string id="ui_mm_vid_custom_wh">
-		<text>Dimensione</text>
-	</string>
 	<string id="ui_mm_zone_master">
 		<text>Mod “Zone Master”</text>
 	</string>
@@ -1216,6 +1210,15 @@
 	</string>
 	<string id="ui_mm_r1p_wet">
 		<text>Superfici bagnate</text>
+	</string>
+	<string id="ui_mm_r1p_wet_dist">
+		<text>Distanza pozzanghere</text>
+	</string>
+	<string id="ui_mm_r1p_refl_world">
+		<text>Mondo nei riflessi</text>
+	</string>
+	<string id="ui_mm_r1p_ssr">
+		<text>Riflessi dello schermo</text>
 	</string>
 	<string id="ui_mm_r1p_parallax">
 		<text>Profondità del rilievo</text>

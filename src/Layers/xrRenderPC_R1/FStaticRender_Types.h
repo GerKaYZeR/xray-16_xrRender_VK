@@ -24,6 +24,11 @@ namespace xray::render::RENDER_NAMESPACE
 #define r1p_RT_smap_depth "$user$smap_depth"
 // R1P: атлас глубины фонаря и ламп
 #define r1p_RT_lsmap "$user$r1p_lsmap"
+#define r1p_RT_refl "$user$r1p_refl" // карта мира для отражений: 3x2 грани
+#define r1p_RT_face "$user$r1p_face"
+#define r1p_RT_face_zb "$user$r1p_face_zb"
+#define r1p_RT_ssr "$user$r1p_ssr" // прошлый кадр вполовину, в альфе -- глубина
+#define R1P_REFL_FACE 256
 
 #define r1_RT_async_ss "$user$async_ss" // surface
 

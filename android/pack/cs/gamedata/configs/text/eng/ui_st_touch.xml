@@ -1115,12 +1115,6 @@
 	<string id="ui_touch_editor_aim_nolook">
 		<text>Don't move the camera when pressing</text>
 	</string>
-	<string id="ui_mm_vid_custom">
-		<text>Custom resolution</text>
-	</string>
-	<string id="ui_mm_vid_custom_wh">
-		<text>Size</text>
-	</string>
 	<string id="ui_mm_zone_master">
 		<text>Mod “Zone Master”</text>
 	</string>

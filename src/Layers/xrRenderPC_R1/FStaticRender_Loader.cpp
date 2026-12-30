@@ -173,6 +173,7 @@ void CRender::level_Unload()
     invalidate_r1p_sun_shadow();
     r1p_wetness = -1.f;
     invalidate_r1p_light_shadows();
+    invalidate_r1p_reflections();
     vLastCameraPos.set(flt_max, flt_max, flt_max);
     uLastLTRACK = 0;
 

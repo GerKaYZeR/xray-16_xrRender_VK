@@ -75,7 +75,7 @@ void R_dsgraph_structure::insert_dynamic(IRenderable* root, dxRender_Visual* pVi
 
 #if RENDER == R_R1
     // accept_frame -- «виден камерой в этом кадре»; кастеры теней могут быть вне её, их не отсекаем и не помечаем
-    if (!sun_smap)
+    if (!sun_smap && !RI.r1p_refl_pass)
     {
         if (RI.o.vis_intersect && (pVisual->vis.accept_frame != Device.dwFrame))
             return;
@@ -215,7 +215,7 @@ void R_dsgraph_structure::insert_static(dxRender_Visual* pVisual)
 
 #if RENDER == R_R1
     // accept_frame -- «виден камерой в этом кадре»; кастеры теней могут быть вне её, их не отсекаем и не помечаем
-    if (!sun_smap)
+    if (!sun_smap && !RI.r1p_refl_pass)
     {
         if (RI.o.vis_intersect && (pVisual->vis.accept_frame != Device.dwFrame))
             return;
@@ -254,6 +254,10 @@ void R_dsgraph_structure::insert_static(dxRender_Visual* pVisual)
         if (RImplementation.o.distortion && sh_d && sh_d->flags.bDistort && o.pmask[sh_d->flags.iPriority / 2])
         {
             mapDistort.insert_anyway(distSQ, _MatrixItemS({ SSA, nullptr, pVisual, Fidentity, sh_d })); // sh_d -> L_special
+#if RENDER == R_R1
+            if (!RI.r1p_refl_pass)
+                RI.r1p_water_frame = Device.dwFrame;
+#endif
         }
     }
 
@@ -906,6 +910,24 @@ void R_dsgraph_structure::build_subspace()
 #endif
     // Traverse sector/portal structure
     PortalTraverser.traverse(Sectors[o.sector_id], o.view_frustum, o.view_pos, o.xform, o.portal_traverse_flags);
+
+    // Плоскости камеры -- уже после обхода: сам портал может быть за спиной, а свет через него -- в кадре.
+    if (o.camera_frustum)
+    {
+        for (CSector* sector : PortalTraverser.r_sectors)
+        {
+            for (CFrustum& view : sector->r_frustums)
+            {
+                if (view.p_count + o.camera_frustum->p_count > FRUSTUM_MAXPLANES)
+                    continue;
+                for (size_t i = 0; i < o.camera_frustum->p_count; ++i)
+                {
+                    Fplane plane = o.camera_frustum->planes[i];
+                    view._add(plane);
+                }
+            }
+        }
+    }
 
     // Determine visibility for static geometry hierarchy
 #if 0

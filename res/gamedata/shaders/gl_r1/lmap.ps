@@ -1,5 +1,9 @@
 #define R1P_PARALLAX
 #include "common.h"
+#include "mip_dither.h"
+#ifdef R1_FL
+#include "r1_flashlight.h"
+#endif
 
 struct 	v2p
 {
@@ -41,7 +45,10 @@ half4 _main(v2p I)
 #ifdef R1P
 	half4	t_base 	= r1p_tex(s_base, I.tc0, float2(1.0));
 #else
-	half4	t_base 	= tex2D(s_base,I.tc0);
+	half4	t_base 	= tex2Dm(s_base, I.tc0.xy);
+#endif
+#ifdef R1_FL
+	r1_fl_base	= t_base;
 #endif
 	half4	t_lmap 	= tex2D(s_lmap,I.tc1);
 
@@ -61,8 +68,8 @@ half4 _main(v2p I)
 	relief	= mix(relief, 1.0, wet.y);
 
 	// Солнце пересчитываем по пер-пиксельной нормали с сохранением маски t_lmap.a.
-	half	sh	= r1p_sun_shadow(I.pos_w.xyz, I.norm_w.xyz);	// тень солнца
-	half	sun_mask = t_lmap.a * sh;
+	half	sh	= r1p_sun_mask(I.pos_w.xyz, I.norm_w.xyz, t_lmap.a);	// тень солнца; вдали -- из карты света
+	half	sun_mask = sh;
 	l_sun	= L_sun_color * max(dot(N, -L_sun_dir_w), 0.0) * sun_mask;
 
 	// Рельеф также модулирует ambient/hemi и статическую карту: иначе в тени
@@ -72,18 +79,18 @@ half4 _main(v2p I)
 	// Спекуляр от солнца, замаскированный картой света.
 	half3	view_dir  = normalize(eye_position - I.pos_w.xyz);
 	half3	light_dir = normalize(-L_sun_dir_w);
-	half	spec	  = calc_specular(N, view_dir, light_dir, mix(32.0, 96.0, wet.x), mix(0.6, 1.4, wet.x));
+	half	spec	  = calc_specular(N, view_dir, light_dir, r1p_spec_power(wet.x), r1p_spec_int(wet.x));
 	light	+= L_sun_color * (spec * sun_mask);
 #endif
 
 	// final-color
-	half3	final 	= light*t_base.rgb*2.0;
+	half3	final 	= (light*2.0)*t_base.rgb;
 #ifdef T_DETAILS
 	// calc D-texture
 #ifdef R1P
 	half4	t_dt 	= r1p_tex(s_detail, I.tcd, dt_params.xy);
 #else
-	half4	t_dt 	= tex2D(s_detail,I.tcd);
+	half4	t_dt 	= tex2Dm(s_detail, I.tcd.xy);
 #endif
 	// Детальная текстура рельефа без затухания по расстоянию (просьба игрока 23.10: «мыло» вдали, даже в
 	// бинокль). Вдали её мип-уровни сами сходятся к серому 0.5, ряби нет.
@@ -92,7 +99,8 @@ half4 _main(v2p I)
 #endif
 	
 #ifdef R1P
-	final	= final * r1p_wet_dark(wet) + r1p_wet_reflect(N, view_dir, wet);
+	final	= final * r1p_wet_dark(wet) + r1p_wet_reflect(N, view_dir, wet, I.pos_w.xyz)
+		+ L_sun_color * (spec * sun_mask * 0.4 * wet.x);	// блик плёнки не красится материалом
 #endif
 	// out
 	return half4(final.rgb,t_base.a);
@@ -149,4 +157,7 @@ void main()
 	I.tan_w = r1_v_TEXCOORD6;
 #endif
 	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);
+#ifdef R1_FL
+	SV_Target = r1_fl_add(SV_Target);
+#endif
 }

@@ -1,6 +1,9 @@
 #pragma once
 
 #include "Layers/xrRender/ColorMapManager.h"
+#if defined(USE_VK)
+#include "Layers/xrRender/ParticleBake.h"
+#endif
 
 namespace xray::render::RENDER_NAMESPACE
 {
@@ -75,10 +78,27 @@ private:
     Fvector param_color_add{};
 
     u32 frame_distort;
+#if defined(USE_VK)
+    bool heat_local{};
+    static constexpr u32 HEAT_RECTS = 6;
+    Irect heat_rects[HEAT_RECTS]{}; // пиксели цели, отсчёт снизу
+    u32 heat_count{};
+    xr_vector<Irect> heat_parts; // рабочий список, чтобы не выделять каждый кадр
+    float heat_bounds(); // доля экрана под участками; < 0 -- неизвестно
+    void phase_heat();
+    // Пост-обработка этого кадра -- отрисовкой в проходе мира (vk_backend_post), без отдельной цели.
+    bool post_local{};
+    ref_texture t_noise;
+    bool post_possible();
+    void phase_post();
+#endif
 
 public:
     ref_rt rt_temp_zb;
     ref_rt rt_r1p_lsmap; // R1P: атлас глубины фонаря и ламп ($user$r1p_lsmap)
+    ref_rt rt_r1p_refl, rt_r1p_face, rt_r1p_face_zb, rt_r1p_ssr; // R1P: отражения (R1P_Reflection.cpp)
+    ref_shader s_r1p_copy_face, s_r1p_copy_frame;
+    ref_geom g_r1p_copy;
     ref_rt rt_smap_depth; // R1P: карта глубины солнца ($user$smap_depth)
     // Второй вид оптики (Gunslinger): мир с узким полем зрения, из него линза сложится в кадре
     ref_rt rt_scope;
@@ -139,6 +159,7 @@ public:
     u32 get_width(CBackend& /*cmd_list*/) { return curWidth; }
     u32 get_height(CBackend& /*cmd_list*/) { return curHeight; }
     u32 get_rtwidth() const { return rtWidth; }
+    const ref_rt& world_color() const { return rt_Generic; }
 #if defined(USE_VK)
     // Мир мельче экрана. На ПК цель бывает и крупнее (r__supersample) -- это другой путь.
     bool scaled_world() const { return !menu_frame && (rtWidth < Device.dwWidth || rtHeight < Device.dwHeight); }
@@ -154,6 +175,19 @@ public:
     u32 get_rtheight() const { return rtHeight; }
 
     void phase_distortion();
+#if defined(USE_VK)
+    // Искажения только участком вокруг источника (r1_heat_local): решение -- до Begin().
+    bool heat_prepare();
+    bool heat_active() const { return heat_local; }
+    bool heat_visible() const { return heat_local && heat_count; }
+    void heat_cancel() { heat_local = false; }
+    void post_prepare(); // после heat_prepare: чем накладывать пост-обработку кадра
+    bool post_active() const { return post_local; }
+    void post_cancel() { post_local = false; }
+    PS::particle_bake bake; // большие полупрозрачные спрайты (пыль, туман) -- одним слоем
+    u32 bake_width() const { return region_width(); }
+    u32 bake_height() const { return region_height(); }
+#endif
     void phase_combine(bool bDistort, bool bCMap);
     bool phase_upscale(bool bDistort, bool bPlain, u32 p_color);
     void upscale_quad(ref_shader& shader, u32 color, float u0, float v0, float u1, float v1, const Fvector4& src,

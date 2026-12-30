@@ -16,6 +16,15 @@
 	<string id="ui_mm_r1p_wet">
 		<text>Superficies mojadas</text>
 	</string>
+	<string id="ui_mm_r1p_wet_dist">
+		<text>Distancia de charcos</text>
+	</string>
+	<string id="ui_mm_r1p_refl_world">
+		<text>Mundo en los reflejos</text>
+	</string>
+	<string id="ui_mm_r1p_ssr">
+		<text>Reflejos de pantalla</text>
+	</string>
 	<string id="ui_mm_r1p_parallax">
 		<text>Profundidad del relieve</text>
 	</string>

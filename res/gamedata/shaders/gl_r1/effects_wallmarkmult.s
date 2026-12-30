@@ -9,34 +9,5 @@ function normal		(shader, t_base, t_second, t_detail)
 	shader:sampler	("s_base")      :texture	(t_base)
 end
 
-
-function l_spot    (shader, t_base, t_second, t_detail)
-  	shader:begin	("wmark_spot","add_spot")
-	  		: fog		(false)
-			: zb 		(true,false)
-			: blend		(true,blend.srcalpha,blend.one)
-			: aref 		(true,aref or 0)
-	shader:sampler	("s_base")    	:texture	(t_base)
-	shader:sampler	("s_lmap")    	:texture	("internal\\internal_light_att")
-			: clamp		()
-			: f_linear 	()
-			: project   	(true)
-	shader:sampler	("s_att")    	:texture	("internal\\internal_light_attclip")
-			: clamp		()
-			: f_linear	()
-end
-
-function l_point  (shader, t_base, t_second, t_detail)
-	shader:begin	("wmark_point","add_point")
-	  		: fog		(false)
-			: zb 		(true,false)
-			: blend		(true,blend.srcalpha,blend.one)
-			: aref 		(true,aref or 0)
-	shader:sampler	("s_base")    	:texture	(t_base)
-	shader:sampler	("s_lmap")    	:texture	(t_point_att)
-			: clamp		()
-			: f_linear 	()
-	shader:sampler	("s_att")    	:texture	(t_point_att)
-			: clamp		()
-			: f_linear	()
-end
+-- Проходов света (l_spot, l_point) нет намеренно: декаль умножается на уже освещённую поверхность (sorting 2).
+-- Отдельным проходом её нейтральный серый прибавлялся бы к свету -- белое пятно под фонарём и лампой.

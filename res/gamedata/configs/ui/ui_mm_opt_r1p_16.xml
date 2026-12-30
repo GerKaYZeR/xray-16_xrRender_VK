@@ -40,6 +40,30 @@
             <texture>ui_inGame2_checkbox</texture>
             <options_item entry="r1p_wet" group="mm_opt_video_adv"/>
         </check_wet>
+        <cap_wet_dist x="16" y="3" width="108" height="24">
+            <text r="170" g="170" b="170" font="letterica16" align="r" vert_align="c">ui_mm_r1p_wet_dist</text>
+        </cap_wet_dist>
+        <track_wet_dist x="144" y="6" width="188" height="16" step="5">
+            <options_item entry="r1p_wet_dist" group="mm_opt_video_adv"/>
+        </track_wet_dist>
+        <cap_refl_world x="16" y="3" width="108" height="24">
+            <text r="170" g="170" b="170" font="letterica16" align="r" vert_align="c">ui_mm_r1p_refl_world</text>
+        </cap_refl_world>
+        <check_refl_world x="133" y="0" width="35" stretch="1" height="29">
+            <texture>ui_inGame2_checkbox</texture>
+            <options_item entry="r1p_refl_world" group="mm_opt_video_adv"/>
+        </check_refl_world>
+        <cap_ssr x="16" y="3" width="108" height="24">
+            <text r="170" g="170" b="170" font="letterica16" align="r" vert_align="c">ui_mm_r1p_ssr</text>
+        </cap_ssr>
+        <combo_ssr x="144" y="0" width="188" height="20" list_length="3">
+            <options_item entry="r_ssr_mode" group="mm_opt_video_adv"/>
+            <list_font r="170" g="170" b="170" font="letterica16"/>
+            <text_color>
+                <e r="170" g="170" b="170"/>
+                <d r="70" g="70" b="70"/>
+            </text_color>
+        </combo_ssr>
         <cap_parallax x="16" y="3" width="108" height="24">
             <text r="170" g="170" b="170" font="letterica16" align="r" vert_align="c">ui_mm_r1p_parallax</text>
         </cap_parallax>

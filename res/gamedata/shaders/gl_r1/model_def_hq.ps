@@ -1,4 +1,8 @@
 #include "common.h"
+#include "mip_dither.h"
+#ifdef R1_FL
+#include "r1_flashlight.h"
+#endif
 
 struct 	v2p
 {
@@ -25,7 +29,10 @@ struct 	v2p
 // Pixel
 half4 _main(v2p I)
 {
-	half4 t_base 	= tex2D(s_base,I.tc0);
+	half4 t_base 	= tex2Dm(s_base, I.tc0.xy);
+#ifdef R1_FL
+	r1_fl_base	= t_base;
+#endif
 	// Проектор (освещение модели снизу, вид сверху на 7 м вниз) видит сквозь щели между досками пола воду и
 	// грунт под домом: тонкая тёмная линия в ячейке ложилась на персонажа полосой во весь рост (Лебедев на базе
 	// «Чистого неба», сваи над болотом). Максимум из соседних текселей убирает линии в 1-2 текселя; широкие тени
@@ -46,6 +53,7 @@ half4 _main(v2p I)
 	// статическую карту и LQ-часть модулируем рельефом нормали.
 	half3	bump_n	= unpack_bump_normal(I.tc0);
 	half3	N	= r1p_world_normal(I.norm_w.xyz, I.tan_w, bump_n);
+	half2	wet	= r1p_model_wet(I.norm_w.xyz);
 	half	relief	= r1p_bump_relief(N, I.norm_w.xyz);
 	half	sh	= r1p_sun_shadow(I.pos_w.xyz, I.norm_w.xyz);	// тень солнца
 	half	sun_mask = t_lmap.a * sh;
@@ -60,19 +68,22 @@ half4 _main(v2p I)
 	// Спекуляр от солнца, затухающий вместе с солнечным членом при переходе на LQ.
 	half3	view_dir  = normalize(eye_position - I.pos_w.xyz);
 	half3	light_dir = normalize(-L_sun_dir_w);
-	half	spec	  = calc_specular(N, view_dir, light_dir, 32.0, 0.6);
+	half	spec	  = calc_specular(N, view_dir, light_dir, r1p_spec_power(wet.x), r1p_spec_int(wet.x));
 	light		  += L_sun_color * (spec * sun_mask * (1.0 - I.c1.w));
 #endif
 
 	// final-color
-	half3 final 	= light*t_base.rgb*2.0;
+	half3 final 	= (light*2.0)*t_base.rgb;
 
 #ifdef T_DETAILS
 	// calc D-texture
-	half3 detail 	= tex2D(s_detail,I.tcd).xyz;
+	half3 detail 	= tex2Dm(s_detail, I.tcd.xy).xyz;
 		  final    *= detail*2.0;
 #endif
 	
+#ifdef R1P
+	final	= final * r1p_wet_dark(wet) + r1p_wet_reflect(N, view_dir, wet, I.pos_w.xyz);
+#endif
 	// out
 	return half4(final,t_base.a);
 }
@@ -123,4 +134,7 @@ void main()
 	I.c0 = r1_v_COLOR0.xyz;
 	I.c1 = r1_v_COLOR1;
 	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);
+#ifdef R1_FL
+	SV_Target = r1_fl_add(SV_Target);
+#endif
 }

@@ -302,13 +302,30 @@ end
 
 -- Игрок ушёл давать доступ: когда вернётся с разрешением, моды включаются
 -- сами (проверка раз в полсекунды, пока ждём).
--- Опции > Видео, под всеми ползунками (решение пользователя 21.10):
+-- Опции > Видео (решение пользователя 21.10, 30.12). На месте списка «Разрешение» (кадр на телефоне всегда в родном:
+-- в меньшем портились текст и меню):
 --  «Разрешение рендеринга» -- ползунок 1-100 % (vid_render_scale; мир меньше экрана, интерфейс в полный размер;
---  действует по «Применить», с перезапуском видео) и число справа;
+--  действует по «Применить», с перезапуском видео), число справа, чем растягивать (r__upscale) и резкость;
+-- под всеми ползунками:
 --  «Ограничение FPS» -- флажок (rs_fps_cap) и поле с числом кадров (rs_fps_cap_value), применяются сразу.
 -- Строки встают под последним элементом вкладки, а по x -- как ползунок яркости: разметка у ТЧ, ЧН, ЗП и модов разная.
+-- Сдвинуть на dy то, что начинается между from и to.
+local function move_rows(self, from, to, dy)
+	local far = 100000
+	self:ShiftChildrenBelow(to, far)
+	self:ShiftChildrenBelow(from, dy)
+	self:ShiftChildrenBelow(far / 2, -far - dy)
+end
+
 function add_video_rows(self, xml, handler)
-	local bottom = self:ChildrenBottom(300)
+	-- Строка «Разрешение»: подпись из разметки (скрытая копия) говорит, где она стоит.
+	local y1 = xml:InitStatic("tab_video:cap_resolution", self):GetWndPos().y
+	if y1 > 0 then
+		move_rows(self, y1 - 3, y1 + 25, 10000)
+		move_rows(self, y1 + 25, 300, 58) -- вместо одной строки (30) -- три высотой 88
+	else
+		y1 = self:ChildrenBottom(300) + 8 -- вкладка мода без разрешения: в конец
+	end
 	-- Где у вкладки подпись и ползунок: те же узлы разметки, скрытые копии.
 	local cap_probe = xml:InitStatic("tab_video:cap_brightness", self)
 	local track_probe = xml:InitTrackBar("tab_video:track_brightness", self)
@@ -316,6 +333,7 @@ function add_video_rows(self, xml, handler)
 	track_probe:Show(false)
 	local cx, tx = cap_probe:GetWndPos().x, track_probe:GetWndPos().x
 	local tw = track_probe:GetWidth()
+	local cw = cap_probe:GetWidth() -- подписи прижаты вправо: ширина та же, что у подписей вкладки
 
 	local txml = CScriptXmlInit()
 	txml:ParseFile("ui_mm_opt_touch.xml")
@@ -326,10 +344,9 @@ function add_video_rows(self, xml, handler)
 		end
 		return wnd
 	end
-	local y1 = bottom + 8
 	-- Цвет подписи -- как у подписей самой вкладки («Тип рендера»): у ТЧ, ЧН и ЗП он разный (22.10).
 	local cap_color = cap_probe:GetTextColor()
-	local cap_scale = at(txml:InitStatic("video_mobile:cap_render_scale", self), cx, y1 - 4) -- в две строки, если не входит
+	local cap_scale = at(txml:InitStatic("video_mobile:cap_render_scale", self), cx, y1 - 4, cw) -- в две строки, если не входит
 	cap_scale:TextControl():SetTextColor(cap_color)
 	-- Бегунок встаёт по ширине ползунка (CUITrackBar::SetWndSize): 100 % -- его правый край, до поля 6 (22.10).
 	local track = at(txml:InitTrackBar("video_mobile:track_render_scale", self), tx, y1 + 4, tw - 62)
@@ -353,20 +370,20 @@ function add_video_rows(self, xml, handler)
 
 	-- Чем растягивать мир, если рендеринг мельче экрана: обычно, SGSR 1 или FSR 1 (r__upscale); действует сразу.
 	local yu = y1 + 36
-	at(txml:InitStatic("video_mobile:cap_upscale", self), cx, yu):TextControl():SetTextColor(cap_color)
+	at(txml:InitStatic("video_mobile:cap_upscale", self), cx, yu, cw):TextControl():SetTextColor(cap_color)
 	at(txml:InitComboBox("video_mobile:list_upscale", self), tx, yu + 2)
 
 	-- Резкость растяжки (r__upscale_sharp), общая для SGSR 1 и FSR 1.
 	local ys = yu + 26
-	at(txml:InitStatic("video_mobile:cap_upscale_sharp", self), cx, ys):TextControl():SetTextColor(cap_color)
+	at(txml:InitStatic("video_mobile:cap_upscale_sharp", self), cx, ys, cw):TextControl():SetTextColor(cap_color)
 	local sharp = at(txml:InitTrackBar("video_mobile:track_upscale_sharp", self), tx, ys + 4, tw - 62)
 	local sharp_box = ui_touch_numbox.add(self, txml, "video_mobile:edit_upscale_sharp", sharp, "r__upscale_sharp", 0, 100, 0)
 	at(sharp_box.edit, tx + tw - 56, ys + 1)
 	ui_touch_numbox.hook(handler, sharp_box, "edit_upscale_sharp")
 	table.insert(self.mobile_numboxes, sharp_box)
 
-	local y2 = ys + 26
-	at(txml:InitStatic("video_mobile:cap_fps_cap", self), cx, y2):TextControl():SetTextColor(cap_color)
+	local y2 = self:ChildrenBottom(300) + 4
+	at(txml:InitStatic("video_mobile:cap_fps_cap", self), cx, y2, cw):TextControl():SetTextColor(cap_color)
 	local check = at(txml:InitCheck("video_mobile:check_fps_cap", self), tx, y2 + 1)
 	local edit = at(txml:InitEditBox("video_mobile:edit_fps_cap", self), tx + check:GetWidth() + 10, y2 + 1)
 	local function refresh()
@@ -395,73 +412,6 @@ function add_video_rows(self, xml, handler)
 		end
 		refresh()
 	end, handler)
-
-	-- Поля своего разрешения -- отдельной строкой в самом низу, под остальными: раньше они вставлялись под списком разрешений и
-	-- сдвигали вниз все ползунки (гамма, контраст, разрешение рендеринга и др.), стоило выбрать или снять пункт (14.11).
-	add_custom_resolution(self, xml, txml, handler, at, cap_color, cx, tx, tw, y2 + 26)
-end
-
--- «Своё разрешение» (9.11): последний пункт списка разрешений (ключ ui_mm_vid_custom) открывает под списком два поля --
--- ширину и высоту (не меньше 200, кратно четырём). Поля встают в строку под списком, а гамма, контраст и всё ниже
--- сдвигаются вниз, пока пункт выбран (флаг vid_custom_ui выставляет сам список, sync_custom_resolution следит за ним).
-function add_custom_resolution(self, xml, txml, handler, at, cap_color, cx, tx, tw, y3)
-	local ry = y3
-	-- Поле рисуется шире заданного (~1,2 раза): две ширины по 90 с зазором 8 умещаются под список.
-	local ew = 84
-	local cap = at(txml:InitStatic("video_mobile:cap_custom_res", self), cx, ry)
-	cap:TextControl():SetTextColor(cap_color)
-	local edit_w = at(txml:InitEditBox("video_mobile:edit_custom_w", self), tx, ry + 1, ew)
-	local edit_h = at(txml:InitEditBox("video_mobile:edit_custom_h", self), tx + math.floor(ew * 1.2) + 8, ry + 1, ew)
-	cap:Show(false)
-	edit_w:Show(false)
-	edit_h:Show(false)
-	self.custom = { y = ry, on = false, cap = cap, edit_w = edit_w, edit_h = edit_h }
-
-	handler:Register(edit_w, "edit_custom_w")
-	handler:Register(edit_h, "edit_custom_h")
-	local function commit(edit, cvar)
-		local v = tonumber(edit:GetText())
-		if v ~= nil then
-			v = math.floor(v + 0.5)
-			if v < 200 then v = 200 elseif v > 16384 then v = 16384 end
-			v = v + (4 - v % 4) % 4
-			get_console():execute(cvar .. " " .. v)
-		end
-		show_custom_values(self.custom)
-	end
-	handler:AddCallback("edit_custom_w", ui_events.EDIT_TEXT_COMMIT, function() commit(edit_w, "vid_custom_w") end, handler)
-	handler:AddCallback("edit_custom_h", ui_events.EDIT_TEXT_COMMIT, function() commit(edit_h, "vid_custom_h") end, handler)
-end
-
--- Ширина и высота в полях: заданные игроком, а пока не заданы -- нынешний размер кадра (vid_mode: «1528x672 (60Hz)»).
-function show_custom_values(c)
-	local w = get_console():get_integer("vid_custom_w")
-	local h = get_console():get_integer("vid_custom_h")
-	if w <= 0 or h <= 0 then
-		local cw, ch = string.match(get_console():get_string("vid_mode"), "(%d+)x(%d+)")
-		if w <= 0 then w = tonumber(cw) or 0 end
-		if h <= 0 then h = tonumber(ch) or 0 end
-	end
-	c.edit_w:SetText(tostring(w))
-	c.edit_h:SetText(tostring(h))
-end
-
-function sync_custom_resolution(tab)
-	if tab == nil or tab.custom == nil then
-		return
-	end
-	local c = tab.custom
-	local on = get_console():get_integer("vid_custom_ui") == 1
-	if on == c.on then
-		return
-	end
-	c.on = on
-	if on then
-		show_custom_values(c)
-	end
-	c.cap:Show(on)
-	c.edit_w:Show(on)
-	c.edit_h:Show(on)
 end
 
 -- Число у ползунка «Разрешения рендеринга» следит за ним (из Update окна опций).
@@ -483,7 +433,6 @@ end
 
 function update(handler)
 	sync_video_rows(video_tab)
-	sync_custom_resolution(video_tab)
 	refresh_install(handler)
 	if not handler.mods_pending or handler.mods_check == nil then
 		return

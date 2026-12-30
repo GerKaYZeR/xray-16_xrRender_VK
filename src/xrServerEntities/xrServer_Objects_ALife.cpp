@@ -24,6 +24,7 @@
 LPCSTR GAME_CONFIG = "game.ltx";
 #else // XRGAME_EXPORTS
 #include "xrEngine/Render.h"
+#include "xrEngine/ShadersExternalData.h"
 #endif // XRGAME_EXPORTS
 
 #ifndef MASTER_GOLD
@@ -135,7 +136,14 @@ void SFillPropData::load()
     // level names/ids
     VERIFY(level_ids.empty());
     for (int k = 0; Ini->r_line("levels", k, &N, &V); ++k)
+    {
+        if (!Ini->line_exist(N, "caption"))
+        {
+            Msg("! Section[%s] in game.ltx[%s] is missing 'caption' line", N, Ini->fname());
+            continue;
+        }
         level_ids.push_back(Ini->r_string_wb(N, "caption"));
+    }
 
     // story names
     {
@@ -1401,8 +1409,8 @@ bool CSE_ALifeObjectHangingLamp::match_configuration() const /* noexcept */
 {
     R_ASSERT3(flags.test(flR1) || flags.test(flR2), "no renderer type set for hanging-lamp ", name_replace());
 #ifdef XRGAME_EXPORTS
-    return (flags.test(flR1) && GEnv.Render->GenerationIsR1())
-        || (flags.test(flR2) && GEnv.Render->GenerationIsR2OrHigher());
+    const bool r2_lights = GEnv.Render->GenerationIsR2OrHigher() || g_r1_world_lights;
+    return flags.test(r2_lights ? flR2 : flR1);
 #else
     return (true);
 #endif

@@ -138,6 +138,15 @@
 	<string id="ui_mm_r1p_wet">
 		<text>Nasse Oberflächen</text>
 	</string>
+	<string id="ui_mm_r1p_wet_dist">
+		<text>Pfützenreichweite</text>
+	</string>
+	<string id="ui_mm_r1p_refl_world">
+		<text>Welt in Spiegelungen</text>
+	</string>
+	<string id="ui_mm_r1p_ssr">
+		<text>Bildschirmspiegelungen</text>
+	</string>
 	<string id="ui_mm_r1p_parallax">
 		<text>Relieftiefe</text>
 	</string>

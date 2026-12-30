@@ -24,6 +24,7 @@ target_sources(xrRender_VK_R1 PRIVATE
     LightShadows.cpp
     LightShadows.h
     R1P_LightShadow.cpp
+    R1P_Reflection.cpp
     R1P_SunShadow.cpp
     stdafx.cpp
     stdafx.h
@@ -138,6 +139,8 @@ target_sources(xrRender_VK_R1 PRIVATE
     ../xrRender/occRasterizer_core.cpp
     ../xrRender/occRasterizer.cpp
     ../xrRender/occRasterizer.h
+    ../xrRender/ParticleBake.cpp
+    ../xrRender/ParticleBake.h
     ../xrRender/ParticleEffect.cpp
     ../xrRender/ParticleEffectDef.cpp
     ../xrRender/ParticleEffectDef.h

@@ -5,6 +5,10 @@
 #include "Layers/xrRender/blenders/Blender_Screen_GRAY.h"
 
 #include "xrEngine/IGame_Persistent.h"
+#include "xrEngine/PerfReport.h"
+#include "xrEngine/IRenderable.h"
+#include "Layers/xrRender/ParticleEffect.h"
+#include "Layers/xrRender/ParticleBounds.h"
 
 namespace xray::render::RENDER_NAMESPACE
 {
@@ -104,14 +108,28 @@ CRenderTarget::CRenderTarget()
         rt_Depth = rt_Base_Depth;
     }
 
+#if defined(USE_VK)
+    bake.create(texWidth, texHeight, 3);
+#endif
+
     // Temp ZB, used by some of the shadowing code
     rt_temp_zb.create(rt_RT_temp_zb, 512, 512, HW.Caps.fDepth, 0, { CRT::CreateSurface });
     if (ps_r1p)
     {
-        rt_smap_depth.create(r1p_RT_smap_depth, 1024, 1024, HW.Caps.fDepth, 0, { CRT::CreateSurface });
+        rt_smap_depth.create(r1p_RT_smap_depth, 2048, 1024, HW.Caps.fDepth, 0, { CRT::CreateSurface });
         rt_r1p_lsmap.create(r1p_RT_lsmap, 1536, 1536, HW.Caps.fDepth, 0, { CRT::CreateSurface }); // раскладка -- R1P_LightShadow.cpp
+        // Отражения: шейдеры ссылаются на эти цели всегда, поэтому есть и при выключенных настройках.
+        rt_r1p_refl.create(r1p_RT_refl, R1P_REFL_FACE * 3, R1P_REFL_FACE * 2, D3DFMT_A8R8G8B8);
+        rt_r1p_face.create(r1p_RT_face, R1P_REFL_FACE, R1P_REFL_FACE, HW.Caps.fTarget);
+        rt_r1p_face_zb.create(r1p_RT_face_zb, R1P_REFL_FACE, R1P_REFL_FACE, HW.Caps.fDepth, 0, { CRT::CreateSurface });
+        rt_r1p_ssr.create(r1p_RT_ssr, std::max(rtWidth / 2, 64u), std::max(rtHeight / 2, 64u), D3DFMT_A16B16G16R16F);
+        g_r1p_copy.create(FVF::F_TL, RImplementation.Vertex.Buffer(), RImplementation.QuadIB);
+        s_r1p_copy_face.create("r1p_copy", r1p_RT_face "," r1p_RT_face_zb);
+        const xr_string frame = xr_string(r1_RT_generic) + "," + rt_Depth->cName.c_str();
+        s_r1p_copy_frame.create("r1p_copy", frame.c_str());
     }
     g_torch_shadow_supported = ps_r1p != 0;
+    g_r1_world_lights = ps_r1p && ps_r1p_world_lights;
 
     // Второй вид оптики: квадрат, линза его целиком кладёт на свой диск ($user$scope)
     rt_scope.create("$user$scope", 1024, 1024, HW.Caps.fTarget);
@@ -311,7 +329,18 @@ bool CRenderTarget::Perform() const
 #else
     const bool supersample = scaled_world() || ps_r__Supersample > 1;
 #endif
-    return Available() && ((RImplementation.m_bMakeAsyncSS) || NeedPostProcess() || supersample ||
+#if defined(USE_VK)
+    const bool post = NeedPostProcess() && !post_local;
+#else
+    const bool post = NeedPostProcess();
+#endif
+#if defined(USE_VK)
+    // Отражениям с экрана нужны цвет и глубина мира в своих целях.
+    const bool ssr = RImplementation.r1p_ssr_on && !menu_frame;
+#else
+    const bool ssr = false;
+#endif
+    return Available() && ((RImplementation.m_bMakeAsyncSS) || post || supersample || ssr ||
                               (frame_distort == (Device.dwFrame - 1)));
 }
 
@@ -375,6 +404,17 @@ void CRenderTarget::End()
     bool bDistort = RImplementation.o.distortion && ps_r1_distort;
     const bool bCMap = NeedColorMapping();
 
+#if defined(USE_VK)
+    if (heat_local)
+    {
+        phase_heat();
+        phase_post();
+        return;
+    }
+    // Без искажений список всё равно освобождаем: иначе он копился бы от кадра к кадру вместе со старыми визуалами.
+    if (!bDistort)
+        dsgraph.mapDistort.clear();
+#endif
     if (dsgraph.mapDistort.empty())
         bDistort = FALSE;
     if (bDistort)
@@ -395,7 +435,12 @@ void CRenderTarget::End()
 #endif
 
     if (!bPerform)
+    {
+#if defined(USE_VK)
+        phase_post();
+#endif
         return;
+    }
 
     phase_combine(bDistort, bCMap);
 }
@@ -702,6 +747,214 @@ void CRenderTarget::phase_combine_fpp(u32 p_color, u32 p_gray, u32 p_alpha,
         RCache.Render(D3DPT_TRIANGLELIST, Offset + 0, 0, 4, 0, 2);
     }
 }
+
+#if defined(USE_VK)
+namespace
+{
+using PS::screen_bounds;
+
+float rect_area(const Irect& r) { return float(r.x2 - r.x1) * float(r.y2 - r.y1); }
+Irect rect_join(const Irect& a, const Irect& b)
+{
+    Irect r;
+    r.set(std::min(a.x1, b.x1), std::min(a.y1, b.y1), std::max(a.x2, b.x2), std::max(a.y2, b.y2));
+    return r;
+}
+} // namespace
+
+// Участки экрана, которые могут задеть искажения этого кадра. Костёр и далёкие аномалии -- порознь: один общий
+// прямоугольник (`_z30`) занимал 35 % экрана при 10 % у самого костра.
+float CRenderTarget::heat_bounds()
+{
+    auto& map = RImplementation.get_imm_context().mapDistort;
+    const int W = int(Device.dwWidth), H = int(Device.dwHeight);
+    const float full = float(W) * float(H);
+    xr_vector<Irect>& rects = heat_parts;
+    rects.clear();
+    heat_count = 0;
+
+    for (auto* it = map.begin(); it != map.end(); ++it)
+    {
+        const auto& item = it->second;
+        dxRender_Visual* visual = item.pVisual;
+        screen_bounds b;
+        if (visual->Type == MT_PARTICLE_EFFECT)
+        {
+            if (!static_cast<PS::CParticleEffect*>(visual)->ForEachBounds(
+                    [&](const Fvector& c, const Fvector& t, const Fvector& r) { b.quad(c, t, r); },
+                    [&](const Fvector& c, float r) { b.sphere(c, r); },
+                    // Сила искажения -- цвет частицы (particle_distort.ps): погасшая картинку не меняет.
+                    [](u32 color) { return PS::CParticleEffect::Faint(PS::CPEDef::faintColor, color); }))
+                return -1.f;
+        }
+        else
+        {
+            const bool skinned = visual->Type == MT_SKELETON_GEOMDEF_ST || visual->Type == MT_SKELETON_GEOMDEF_PM;
+            if (skinned)
+            {
+                // Габарит детали -- в исходной позе; берём габарит всей модели.
+                IRenderVisual* root = item.pObject ? item.pObject->GetRenderData().visual : nullptr;
+                if (!root)
+                    return -1.f;
+                visual = static_cast<dxRender_Visual*>(root);
+            }
+            Fvector center;
+            item.Matrix.transform_tiny(center, visual->vis.sphere.P);
+            const float scale =
+                std::max({ item.Matrix.i.magnitude(), item.Matrix.j.magnitude(), item.Matrix.k.magnitude() });
+            b.sphere(center, visual->vis.sphere.R * scale * (skinned ? 1.3f : 1.f));
+        }
+        if (b.area() <= 0.f)
+            continue;
+        Irect r;
+        r.set(std::max(iFloor((std::max(b.x0, -1.f) * .5f + .5f) * W) - 4, 0),
+            std::max(iFloor((std::max(b.y0, -1.f) * .5f + .5f) * H) - 4, 0),
+            std::min(iCeil((std::min(b.x1, 1.f) * .5f + .5f) * W) + 4, W),
+            std::min(iCeil((std::min(b.y1, 1.f) * .5f + .5f) * H) + 4, H));
+        rects.push_back(r);
+    }
+
+    // Слияние: участки с запасом выборки (2,5 % и шаг области чипа) не должны пересекаться; остальные сливаем, пока
+    // лишняя площадь дешевле отдельного прохода (принят за 2 % экрана) и пока их больше, чем помещается.
+    const int mx = iCeil(W * 0.0255f) + 20, my = iCeil(H * 0.0255f) + 20;
+    while (rects.size() > 1)
+    {
+        size_t bestA = 0, bestB = 0;
+        float best = flt_max;
+        for (size_t a = 0; a < rects.size(); ++a)
+        {
+            for (size_t c = a + 1; c < rects.size(); ++c)
+            {
+                const Irect &p = rects[a], &q = rects[c];
+                const bool touch = p.x1 - mx < q.x2 + mx && q.x1 - mx < p.x2 + mx && p.y1 - my < q.y2 + my &&
+                    q.y1 - my < p.y2 + my;
+                const float cost = touch ? -1.f : rect_area(rect_join(p, q)) - rect_area(p) - rect_area(q);
+                if (cost < best)
+                {
+                    best = cost;
+                    bestA = a;
+                    bestB = c;
+                }
+            }
+        }
+        if (best > full * .02f && rects.size() <= HEAT_RECTS)
+            break;
+        rects[bestA] = rect_join(rects[bestA], rects[bestB]);
+        rects[bestB] = rects.back();
+        rects.pop_back();
+    }
+
+    float sum = 0.f;
+    for (const Irect& r : rects)
+    {
+        heat_rects[heat_count++] = r;
+        sum += rect_area(r);
+    }
+    return sum / full;
+}
+
+bool CRenderTarget::heat_prepare()
+{
+    heat_local = false;
+    auto& map = RImplementation.get_imm_context().mapDistort;
+    if (!ps_r1_heat_local || !ps_r1_distort || !RImplementation.o.distortion || map.empty() || !Available() ||
+        (NeedPostProcess() && !post_possible()) || !vk_backend_heat_possible(get_base_rt()))
+        return false;
+#if defined(XR_PLATFORM_ANDROID)
+    if (scaled_world())
+        return false;
+#endif
+    const float area = heat_bounds();
+    // Почти весь экран (вода у ног): проходы по участку дороже одного общего.
+    if (area < 0.f || area > .75f)
+        return false;
+    frame_distort = 0; // прежний путь прошлого кадра не должен удержать мир в отдельной цели (Perform)
+    heat_local = true;
+    return true;
+}
+
+// Шум, серость, цвет и яркость зависят только от своего пикселя -- их считает отрисовка внутри прохода мира. Двоение и
+// размытие читают соседние пиксели, цветовая таблица -- свои текстуры: им нужна готовая картинка, путь прежний.
+bool CRenderTarget::post_possible()
+{
+    if (!Available() || param_blur > 0.001f || param_duality_h > 0.001f || param_duality_v > 0.001f || NeedColorMapping() ||
+        (g_pGamePersistent && g_pGamePersistent->OnRenderPPUI_query()))
+        return false;
+#if defined(XR_PLATFORM_ANDROID)
+    if (scaled_world())
+        return false;
+#endif
+    if (!t_noise)
+        t_noise.create("fx\\fx_noise2");
+    if (!t_noise->surface_get())
+        t_noise->Load();
+    return vk_backend_post_possible(get_base_rt(), t_noise->surface_get());
+}
+
+void CRenderTarget::post_prepare()
+{
+    post_local = false;
+    if (!NeedPostProcess())
+        return;
+    const bool distort = ps_r1_distort && RImplementation.o.distortion && !RImplementation.get_imm_context().mapDistort.empty();
+    if (post_possible() && (heat_local || !distort))
+    {
+        post_local = true;
+        if (Perform()) // мир всё равно идёт в свою цель (первый кадр после искажений на весь экран, снимок)
+            post_local = false;
+    }
+}
+
+void CRenderTarget::phase_post()
+{
+    if (!post_local)
+        return;
+    post_local = false;
+    if (!vk_backend_scene_direct_active())
+        return;
+    Fvector2 n0, n1;
+    calc_tc_noise(n0, n1);
+    // Доли округляются до 1/255, как в цвете вершин phase_combine.
+    const int gblend = clampr(iFloor((1 - param_gray) * 255.f), 0, 255);
+    const int nblend = clampr(iFloor((1 - param_noise) * 255.f), 0, 255);
+    const vk_post_params params = { { n0.x, n0.y }, { n1.x, n1.y },
+        { color_get_R(param_color_base) / 255.f, color_get_G(param_color_base) / 255.f, color_get_B(param_color_base) / 255.f,
+            nblend / 255.f },
+        { color_get_R(param_color_gray) / 255.f, color_get_G(param_color_gray) / 255.f, color_get_B(param_color_gray) / 255.f,
+            gblend / 255.f },
+        { param_color_add.x, param_color_add.y, param_color_add.z, 0.f } };
+    vk_backend_post(params, t_noise->surface_get());
+}
+
+void CRenderTarget::phase_heat()
+{
+    auto& dsgraph = RImplementation.get_imm_context();
+    heat_local = false;
+    if (heat_count && vk_backend_scene_direct_active())
+    {
+        RCache.set_RT(rt_distort->pRT);
+        RCache.set_ZB(get_base_zb());
+        RCache.SetViewport({ 0, 0, float(Device.dwWidth), float(Device.dwHeight), 0.f, 1.f });
+        RCache.set_CullMode(CULL_CCW);
+        RCache.set_ColorWriteEnable();
+        for (u32 i = 0; i < heat_count; ++i)
+        {
+            const Irect& r = heat_rects[i];
+            if (!vk_backend_heat_begin(rt_distort->pRT, get_base_zb(), r.x1, r.y1, r.x2 - r.x1, r.y2 - r.y1))
+                break;
+            dsgraph.render_distort(false);
+        }
+        vk_backend_heat_compose();
+    }
+    dsgraph.mapDistort.clear();
+    RCache.set_RT(get_base_rt());
+    RCache.set_ZB(get_base_zb());
+    curWidth = Device.dwWidth;
+    curHeight = Device.dwHeight;
+    RCache.SetViewport({ 0, 0, float(curWidth), float(curHeight), 0.f, 1.f });
+}
+
+#endif
 
 void CRenderTarget::phase_distortion()
 {

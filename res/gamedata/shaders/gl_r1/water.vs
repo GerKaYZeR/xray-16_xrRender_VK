@@ -9,6 +9,9 @@ struct vf
 	float3	tenv;	// TEXCOORD1
 	float4	c0;	// COLOR0	// c0=all lighting, c0.a = refl amount
 	float	fog;	// FOG
+#ifdef R1P
+	float3	pos_w;	// TEXCOORD2
+#endif
 };
 
 vf _main (v_vert v)
@@ -27,11 +30,14 @@ vf _main (v_vert v)
 
 	o.tbase		= tc_base;
 	o.tenv		= tc_refl;
+#ifdef R1P
+	o.pos_w		= P.xyz;
+#endif
 
-	float3 	L_rgb 	= v.color.xyz;						// precalculated RGB lighting
-	float3 	L_hemi 	= v_hemi(N)*v.N.w;					// hemisphere
-	float3 	L_sun 	= v_sun(N)*v.color.w;					// sun
-	float3 	L_final	= L_rgb + L_hemi + L_sun + L_ambient.rgb;
+	XR_MP float3 	L_rgb 	= v.color.xyz;						// precalculated RGB lighting
+	XR_MP float3 	L_hemi 	= v_hemi(N)*v.N.w;					// hemisphere
+	XR_MP float3 	L_sun 	= v_sun(N)*v.color.w;					// sun
+	XR_MP float3 	L_final	= L_rgb + L_hemi + L_sun + L_ambient.rgb;
 
 	o.hpos 		= mul			(m_VP, P);			// xform, input in world coords
 	o.c0		= float4		(L_final,amount);
@@ -49,6 +55,9 @@ layout(location = COLOR0)	in vec4	r1_in_color;
 layout(location = TEXCOORD0)	in vec2	r1_in_uv0;
 layout(location = TEXCOORD0)	out vec4	r1_v_TEXCOORD0;
 layout(location = TEXCOORD1)	out vec4	r1_v_TEXCOORD1;
+#ifdef R1P
+layout(location = TEXCOORD2)	out vec4	r1_v_TEXCOORD2;
+#endif
 layout(location = COLOR0)	out vec4	r1_v_COLOR0;
 layout(location = FOG)	out vec4	r1_v_FOG;
 void r1_vs_out(vf o)
@@ -56,6 +65,9 @@ void r1_vs_out(vf o)
 	gl_Position = o.hpos;
 	r1_v_TEXCOORD0 = r1_pad(o.tbase);
 	r1_v_TEXCOORD1 = r1_pad(o.tenv);
+#ifdef R1P
+	r1_v_TEXCOORD2 = r1_pad(o.pos_w);
+#endif
 	r1_v_COLOR0 = saturate(r1_pad(o.c0));
 	r1_v_FOG = r1_pad(o.fog);
 }

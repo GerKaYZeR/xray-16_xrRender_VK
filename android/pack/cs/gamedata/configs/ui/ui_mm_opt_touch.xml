@@ -598,17 +598,6 @@
 			<texture>ui_linetext_e</texture>
 			<text x="3" font="letterica16" r="240" g="217" b="182"/>
 		</edit_fps_cap>
-		<cap_custom_res x="15" y="0" width="112" height="24">
-			<text r="170" g="170" b="170" font="letterica16" align="r" vert_align="c" complex_mode="1">ui_mm_vid_custom_wh</text>
-		</cap_custom_res>
-		<edit_custom_w x="175" y="0" width="84" height="22">
-			<texture>ui_inGame2_edit_box_1</texture>
-			<text x="3" r="170" g="170" b="170" font="letterica16" vert_align="c"/>
-		</edit_custom_w>
-		<edit_custom_h x="300" y="0" width="84" height="22">
-			<texture>ui_inGame2_edit_box_1</texture>
-			<text x="3" r="170" g="170" b="170" font="letterica16" vert_align="c"/>
-		</edit_custom_h>
 	</video_mobile>
 	<!-- Опции > Видео > Расширенные: строки в конце прокрутки, ставит ui_mm_opt_mobile.add_video_adv_rows (24.10).
 	     Внутри строки вкладки (templ_item), места -- как у «Тени солнца»; цвет подписи -- от подписей вкладки. -->

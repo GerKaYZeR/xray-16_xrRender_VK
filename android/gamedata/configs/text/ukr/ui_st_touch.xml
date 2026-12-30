@@ -1121,12 +1121,6 @@
 	<string id="dead_character_use_or_drag_touch">
 		<text>Обшукати труп\nТягнути труп (Затиснути)</text>
 	</string>
-	<string id="ui_mm_vid_custom">
-		<text>Своя роздільна здатність</text>
-	</string>
-	<string id="ui_mm_vid_custom_wh">
-		<text>Розмір</text>
-	</string>
 	<string id="ui_mm_zone_master">
 		<text>Mod “Zone Master”</text>
 	</string>

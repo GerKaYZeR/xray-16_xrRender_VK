@@ -16,6 +16,15 @@
 	<string id="ui_mm_r1p_wet">
 		<text>Surfaces mouillées</text>
 	</string>
+	<string id="ui_mm_r1p_wet_dist">
+		<text>Portée des flaques</text>
+	</string>
+	<string id="ui_mm_r1p_refl_world">
+		<text>Monde dans les reflets</text>
+	</string>
+	<string id="ui_mm_r1p_ssr">
+		<text>Reflets de l'écran</text>
+	</string>
 	<string id="ui_mm_r1p_parallax">
 		<text>Relief en profondeur</text>
 	</string>
