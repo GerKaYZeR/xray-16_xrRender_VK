@@ -15,7 +15,7 @@ No game files are included. You need your own licensed copy.
 
 | Platform | File | Release |
 | :--- | :--- | :--- |
-| Android 9+, arm64 | `OpenXrayMobile-1.6.02.002.27OBT-43-android-arm64.apk` | [1.6.02.002.27OBT](https://github.com/GerKaYZeR/xray-16_xrRender_VK/releases/tag/v1.6.02.002.27OBT) |
+| Android 9+, arm64 | `OpenXrayMobile-1.6.02.002.28OBT-44-android-arm64.apk` | [1.6.02.002.28OBT](https://github.com/GerKaYZeR/xray-16_xrRender_VK/releases/tag/v1.6.02.002.28OBT) |
 | Linux, x86_64 | `xray-16-xrRender_VK-1.6.02.002.25-linux-x86_64.tar.gz` | [1.6.02.002.25](https://github.com/GerKaYZeR/xray-16_xrRender_VK/releases/tag/v1.6.02.002.25) |
 
 The prebuilt Linux version does not have `renderer_vk_r1p` yet. To use it, build the engine from source.
@@ -51,6 +51,37 @@ Choose a renderer in Options → Video or with the console command `renderer <na
 | `renderer_vk3`, `renderer_vk_r3`, `renderer_vk_r4` | enhanced dynamic lighting (R3 and R4) |
 
 OpenGL versions are also available on PC: `renderer_r1` … `renderer_r4`.
+
+## What's new in 1.6.02.002.28OBT
+
+**`renderer_vk_r1p`**
+
+- Puddles and water reflect the surrounding world, not just the sky. Screen-space reflections (SSR) are available for powerful devices and are off by default.
+- Wet walls, metal and objects catch highlights from the sun, lamps and sky, and water trickles down them.
+- Puddle distance, world reflections and screen-space reflections can be set in Options → Video → Advanced.
+- Light and shadows from the sun, flashlight and lamps behave the same in all three games.
+
+**Upscaling**
+
+- The world can be rendered below screen resolution and upscaled with SGSR 1 or FSR 1, with a sharpness slider.
+- Android: render resolution replaces screen resolution in the options, so text and menus stay sharp. An old reduced resolution is converted automatically.
+
+**Launcher**
+
+- New look based on the Clear Sky PDA, with Game, Updates and About tabs.
+- A game whose files were not found is shown in black and white.
+
+**Engine**
+
+- Levels load faster: Jupiter on Snapdragon 865 takes 6.5 s instead of 8.4 s.
+- Video and audio through ffmpeg: mp4, avi, webm, mp3 and other formats, with a player available to scripts.
+- Community fixes for the engine, sound and renderers.
+
+**Fixes**
+
+- Clear Sky: the new game intro showed all frames at once.
+- Call of Pripyat: crash on loading when the game's own archives were next to a mod.
+- A broken or empty sound file no longer crashes the game.
 
 ## What's new in 1.6.02.002.27OBT
 
