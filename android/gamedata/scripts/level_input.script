@@ -1,0 +1,6 @@
+-- Движок (Level_input.cpp) зовёт это на каждую клавишу в игре; true -- клавиша дальше не идёт. Сенсорная кнопка «Отладка»
+-- жмёт F13 (клавиша действия dbg_menu из ui_keybinding.xml): на F1 у телефона быстрый слот.
+function on_key_press(key, action)
+	ui_dbg_menu.HOTKEY = DIK_keys.DIK_F13
+	return ui_dbg_menu.on_key(key)
+end

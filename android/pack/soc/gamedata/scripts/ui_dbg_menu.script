@@ -1,0 +1,132 @@
+-- Отладочное меню («Тень Чернобыля»): погода, время, бессмертие, SSR. Выбросов в этой игре по расписанию нет, они сюжетные.
+HOTKEY = DIK_keys.DIK_F1	-- клавиша меню (level_input.script); на телефоне -- кнопка «Отладка»
+local hot = nil
+local forced = nil		-- выбранная погода; nil -- погодой управляет игра
+local wanted = nil		-- погода, которую просила игра
+local set = nil			-- настоящая level.set_weather
+
+local WEATHER = {
+	{ "Обычная", "default" }, { "Дождь", "rain" }, { "Янтарь", "yantar" }, { "Припять", "pripyat" },
+	{ "Как в игре", nil },
+}
+
+-- Отражения подвижных предметов в лужах: чтобы сравнивать FPS.
+function is_dyn() return get_console():get_string("r_ssr_mode") ~= "st_opt_off" end
+
+function is_god() return get_console():get_bool("g_god") end
+
+function set_god(on) get_console():execute("g_god " .. (on and "on" or "off")) end
+
+-- Игра меняет погоду сама. Пока выбрана наша, её просьбы только запоминаем.
+function set_weather(name)
+	if set == nil then
+		set = level.set_weather
+		wanted = level.get_weather()
+		level.set_weather = function(w, now)
+			wanted = w
+			if forced == nil then set(w, now) end
+		end
+	end
+	forced = name
+	set(name or wanted, true)
+end
+
+function skip_time(mins)
+	level.change_game_time(0, math.floor(mins / 60), mins % 60)
+	set_weather(forced) -- сразу погода нового часа, без долгого перехода
+end
+
+function to_hour(h)
+	local d = (h * 60 - level.get_time_hours() * 60 - level.get_time_minutes()) % 1440
+	skip_time(d == 0 and 1440 or d)
+end
+
+class "dbg_menu" (CUIScriptWnd)
+
+function dbg_menu:__init(owner) super()
+	self.owner = owner
+	self.note = ""
+	self:SetWndRect(Frect():set(0, 0, 1024, 768))
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_dbg_menu.xml")
+	self.xml = xml
+	xml:InitStatic("background", self)
+	xml:InitStatic("title", self)
+	self.status = xml:InitStatic("status", self)
+	self.n = 0
+	self:head("Погода", 1)
+	for i, v in ipairs(WEATHER) do self:button(v[1], 1, i, function(s) set_weather(v[2]) end) end
+	self:head("Время", 2)
+	self:button("+1 час", 2, 1, function(s) skip_time(60) end)
+	self:button("+6 часов", 2, 2, function(s) skip_time(360) end)
+	self:button("Утро, 7:00", 2, 3, function(s) to_hour(7) end)
+	self:button("День, 13:00", 2, 4, function(s) to_hour(13) end)
+	self:button("Вечер, 19:00", 2, 5, function(s) to_hour(19) end)
+	self:button("Ночь, 0:00", 2, 6, function(s) to_hour(0) end)
+	self:head("Бессмертие", 3)
+	self.god = self:button("", 3, 1, function(s) set_god(not is_god()) end)
+	self:head("SSR в лужах", 3, 2)
+	self.dyn = self:button("", 3, 3, function(s) get_console():execute("r_ssr_mode " .. (is_dyn() and "st_opt_off" or "st_opt_high")) end)
+	self:button("Назад", 1, 8.3, function(s) s:back() end)
+	self:button("В игру", 3, 8.3, function(s)
+		local from_menu = s.owner ~= nil
+		s:back()
+		if from_menu then get_console():execute("main_menu off") end
+	end)
+	self:refresh()
+end
+
+function dbg_menu:head(text, col, row)
+	local h = self.xml:InitStatic("head", self)
+	h:SetWndPos(vector2():set(287 + (col - 1) * 156, 262 + (row or 0) * 32))
+	h:TextControl():SetText(text)
+end
+
+function dbg_menu:button(text, col, row, action)
+	self.n = self.n + 1
+	local name = "dbg_" .. self.n
+	local b = self.xml:Init3tButton("btn", self)
+	b:SetWndPos(vector2():set(287 + (col - 1) * 156, 252 + row * 32))
+	b:TextControl():SetText(text)
+	self:Register(b, name)
+	self:AddCallback(name, ui_events.BUTTON_CLICKED, function(s)
+		if db.actor == nil then return end
+		s.note = action(s) or ""
+		s:refresh()
+	end, self)
+	return b
+end
+
+function dbg_menu:refresh()
+	if db.actor == nil then return end
+	local w = "как в игре"
+	for _, v in ipairs(WEATHER) do if forced and v[2] == forced then w = v[1] end end
+	self.status:TextControl():SetText(string.format("%02d:%02d   Погода: %s\\n%s", level.get_time_hours(),
+		level.get_time_minutes(), w, self.note))
+	self.god:TextControl():SetText(is_god() and "Включено" or "Выключено")
+	self.dyn:TextControl():SetText(is_dyn() and "Включено" or "Выключено")
+end
+
+function dbg_menu:back()
+	if self.owner == nil then -- открыто клавишей прямо в игре
+		self:HideDialog()
+		return
+	end
+	self.owner:ShowDialog(true)
+	self:HideDialog()
+	self.owner:Show(true)
+end
+
+function dbg_menu:OnKeyboard(dik, action)
+	CUIScriptWnd.OnKeyboard(self, dik, action)
+	if action == ui_events.WINDOW_KEY_PRESSED and (dik == DIK_keys.DIK_ESCAPE or (self.owner == nil and dik == HOTKEY)) then self:back() end
+	return true
+end
+
+-- Клавиша в игре: true -- забираем её себе, быстрый слот на ней не сработает.
+function on_key(key)
+	if key ~= HOTKEY or db.actor == nil or not db.actor:alive() then return false end
+	hot = dbg_menu(nil)
+	hot:ShowDialog(true)
+	return true
+end

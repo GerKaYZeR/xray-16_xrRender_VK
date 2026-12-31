@@ -1,0 +1,18 @@
+<w>
+	<background x="262" y="170" width="500" height="430" stretch="1">
+		<texture>ui_frame_error</texture>
+	</background>
+	<title x="262" y="186" width="500" height="24">
+		<text font="graffiti22" r="216" g="186" b="140" align="c">Отладка</text>
+	</title>
+	<status x="282" y="214" width="460" height="40" complex_mode="1">
+		<text font="letterica16" r="216" g="186" b="140" align="c"/>
+	</status>
+	<head x="0" y="0" width="140" height="20">
+		<text font="letterica18" r="216" g="186" b="140" align="c"/>
+	</head>
+	<btn x="0" y="0" width="140" height="30">
+		<text font="letterica16" r="216" g="186" b="140" align="c"/>
+		<texture>ui_button_ordinary</texture>
+	</btn>
+</w>
