@@ -142,6 +142,7 @@ int g_vk_exp = 0;
 string64 g_vk_skip = "-";
 int g_vk_r1_fog = 1; // R1: туман прохода -- константой шейдера, без ветвления на пиксель
 int g_vk_r1_solid = 1; // R1: сплошное -- шейдером без discard
+int g_vk_r1_lite = 1; // R1P: мир в зеркале луж и воды -- упрощённой закраской (r1p_lite в common.h)
 // 23.12, PLAN 16.5 [≈], решение пользователя: анизотропия растительности (деревья со стволами, трава) не выше этого значения;
 // 0 -- как у остального мира (r__tf_aniso). Почти каждый пиксель листвы прозрачный и выбрасывается, а выборка 16x оплачена.
 // SD685, динамика: 2 вместо 16 -- −2,7 мс (два замера).
@@ -224,7 +225,7 @@ struct vk_pipeline_key
     u32 fsConst; // константа 202 пиксельного шейдера: combine_1 -- один кубмап окружения, трава в тенях -- только прозрачность
     u32 directRotate; // 22.12, PLAN 4.11: поворот в вершинном шейдере итогового прохода в экран (0 / 1 -- 90° / 2 -- 270°); бит 4 -- проход, читающий свой пиксель (direct_screen::fetch)
     u32 solid;        // R1: шейдер без discard (vk_program_runtime::fragmentSolid)
-    u32 r1Fog;        // R1: туман известен заранее (константа 204): 1 -- есть, 2 -- нет
+    u32 r1Fog;        // R1: известное о проходе (константа 204): 1 -- туман есть, 2 -- нет; 4 -- съёмка мира в зеркало; 8 -- в лужах только зеркало
     u32 mipOne;       // константа 205: читается один уровень текстуры, граница уровней размывается (mip_dither.h)
 };
 
@@ -736,7 +737,7 @@ struct vk_context
 
     // Метки времени видеочипа (vk_profile): что открыто, что в нём было, чем закрылось.
     string256 tsOpen{};
-    u32 tsPassDraws{};
+    u32 tsPassDraws{}, tsPassTris{};
     string512 tsPassProgs{};
     string256 tsEndWhy{};
     s32 occOpen{ -1 };
@@ -776,6 +777,7 @@ struct vk_context
     u32 passSamples{ 1 }; // MSAA: сэмплов у вложений прохода
     bool passSmap{}; // проход рисует карту теней (опыт vk_smap_cull)
     bool passProjector{}; // проход рисует атлас проектора R1 (vk_proj_cull)
+    bool passMirror{}; // проход снимает мир для отражений R1P
     GLuint passColor[COLOR_SLOTS]{};
     GLuint passDepth{};
     u64 frameTs{ u64(-1) }; // кадр, для которого сняты метки времени
@@ -1027,7 +1029,7 @@ struct vk_backend_data
         VkFormat stencilFormat{ VK_FORMAT_UNDEFINED };
         u32 samples{ 1 };
         u32 width{}, height{};
-        bool smap{}, projector{};
+        bool smap{}, projector{}, mirror{};
         // Запасной путь (классические проходы): буферы наследуют совместимый проход -- те же форматы.
         VkRenderPass legacyPass{};
     } secondaryPasses[2];
@@ -1222,11 +1224,13 @@ struct vk_backend_data
     VkQueryPool occPoolShaded{}; // запуски фрагментного шейдера (vk_exp 64)
     std::atomic<u32> occCount[CHW::FRAMES_IN_FLIGHT]{};
     s32 tsOccOf[CHW::FRAMES_IN_FLIGHT][TS_MAX]{};
+    u32 tsTris[CHW::FRAMES_IN_FLIGHT][TS_MAX]{}; // треугольников в отрезке
     struct ts_entry
     {
         xr_string label;
         double ms{};
         double samples{};
+        double tris{};
     };
     xr_vector<ts_entry> tsAcc;
     u32 tsFrames{};
@@ -1700,6 +1704,8 @@ void ts_write(vk_context& c, pcstr label)
         c.tsPassProgs, c.tsEndWhy, c.stZ, c.stBlend, c.stMask, c.stNoZW, c.stStencil);
     c.stZ = c.stBlend = c.stMask = c.stNoZW = c.stStencil = 0;
     b.tsOccOf[slot][n] = c.occDone;
+    b.tsTris[slot][n] = c.tsPassTris;
+    c.tsPassTris = 0;
     c.occDone = -1;
     c.tsEndWhy[0] = 0;
     c.tsPassDraws = 0;
@@ -1783,11 +1789,12 @@ void ts_collect(vk_context& c)
                 const double px = occ >= 0 && u32(occ) < occN ? double(samples[occ]) : 0.0;
                 auto it = std::find_if(b.tsAcc.begin(), b.tsAcc.end(), [&](const auto& e) { return e.label == label; });
                 if (it == b.tsAcc.end())
-                    b.tsAcc.push_back({ label, ms, px });
+                    b.tsAcc.push_back({ label, ms, px, double(b.tsTris[slot][order[i]]) });
                 else
                 {
                     it->ms += ms;
                     it->samples += px;
+                    it->tris += b.tsTris[slot][order[i]];
                 }
             }
             if (++b.tsFrames >= 30)
@@ -1799,7 +1806,8 @@ void ts_collect(vk_context& c)
                 for (const auto& e : b.tsAcc)
                 {
                     if (e.ms / b.tsFrames >= 0.05)
-                        Msg("*   %5.2f  %5.2fM  %s", e.ms / b.tsFrames, e.samples / b.tsFrames / 1e6, e.label.c_str());
+                        Msg("*   %5.2f  %5.2fM  %4.0fт  %s", e.ms / b.tsFrames, e.samples / b.tsFrames / 1e6,
+                            e.tris / b.tsFrames / 1e3, e.label.c_str());
                 }
                 b.tsAcc.clear();
                 b.tsFrames = 0;
@@ -1899,7 +1907,9 @@ VkCommandBuffer context_begin(vk_context& c)
         g_spareReady.load(std::memory_order_acquire))
     {
         std::swap(commands, g_spareCommands);
-        g_spareReady.store(false, std::memory_order_relaxed);
+        // Именно release: с relaxed поток показа мог увидеть флаг раньше обмена и сбросить пул, в который уже пишется кадр, --
+        // вылет в драйвере на первой же команде (Adreno 650, загрузка уровня, 31.12).
+        g_spareReady.store(false, std::memory_order_release);
         cleanPool = true;
     }
     if (!commands.pool)
@@ -1996,6 +2006,7 @@ VkCommandBuffer context_begin(vk_context& c)
         c.passHeight = sp.height;
         c.passSmap = sp.smap;
         c.passProjector = sp.projector;
+        c.passMirror = sp.mirror;
         c.boundPipeline = VK_NULL_HANDLE;
         c.boundVertexBuffer = VK_NULL_HANDLE;
         c.boundVertexBuffer2 = VK_NULL_HANDLE;
@@ -2027,7 +2038,8 @@ VkCommandBuffer context_begin(vk_context& c)
 
     VkCommandBufferBeginInfo beginInfo{ VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
     beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    vkBeginCommandBuffer(c.cmd, &beginInfo);
+    if (!vk_ok(vkBeginCommandBuffer(c.cmd, &beginInfo), "vkBeginCommandBuffer"))
+        return VK_NULL_HANDLE;
     c.touchedCount = 0;
     c.touchedOverflow = false;
 
@@ -3085,6 +3097,7 @@ bool pass_apply(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth,
         c.passSamples = 1;
         c.passSmap = false;
         c.passProjector = false;
+        c.passMirror = false;
         c.passVrs = false;
         c.passDirect = true;
         c.passScene = true;
@@ -3149,6 +3162,7 @@ bool pass_apply(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth,
         c.passSamples = 1;
         c.passSmap = false;
         c.passProjector = false;
+        c.passMirror = false;
         c.passVrs = false;
         c.passDirect = true;
         c.passScene = false;
@@ -3317,6 +3331,7 @@ bool pass_apply(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth,
     c.passSmap = hasDepth && depthTexture.name.c_str() && (0 == xr_strcmp(depthTexture.name.c_str(), "$user$smap_depth") ||
             0 == xr_strcmp(depthTexture.name.c_str(), "$user$smap_atlas"));
     c.passProjector = hasColor[0] && colorTexture[0].name.c_str() && 0 == xr_strcmp(colorTexture[0].name.c_str(), "$user$projector");
+    c.passMirror = hasColor[0] && colorTexture[0].name.c_str() && 0 == xr_strcmp(colorTexture[0].name.c_str(), "$user$r1p_face");
     // MSAA: сэмплы у всех вложений одного прохода одинаковые (так их создаёт движок).
     c.passSamples = 1;
     for (u32 i = 0; i < COLOR_SLOTS; ++i)
@@ -5246,7 +5261,10 @@ bool vk_backend_secondary_prepare(const GLuint color[3], GLuint depth, u32 set)
         height = std::min(height, t.height);
         any = true;
         if (i == 0)
+        {
             sp.projector = t.name.c_str() && 0 == xr_strcmp(t.name.c_str(), "$user$projector");
+            sp.mirror = t.name.c_str() && 0 == xr_strcmp(t.name.c_str(), "$user$r1p_face");
+        }
     }
     if (depth)
     {
@@ -5533,7 +5551,7 @@ void vk_backend_prog_report(double frames)
         return;
     std::sort(v.begin(), v.end(), [](const auto& a, const auto& b) { return a.second.second > b.second.second; });
     Msg("* Vulkan: программы -- отрисовок и тыс. треугольников на кадр:");
-    for (size_t i = 0; i < v.size() && i < 24; ++i)
+    for (size_t i = 0; i < v.size() && i < 32; ++i)
         Msg("*   %7.1f %8.1f  %s", double(v[i].second.first) / frames, double(v[i].second.second) / 3000.0 / frames,
             v[i].first.c_str());
 }
@@ -6090,7 +6108,7 @@ static void draw_one(const vk_draw_desc& draw, float flatDepth)
     key.mipOne = mipOne && runtime->mipDither && !(runtime->nameFlags & 512) && !(c.state && c.state->alphaTest) ? 1 : 0;
     key.solid = g_vk_r1_solid && runtime && runtime->fragmentSolid && c.state && !c.state->alphaTest ? 1 : 0;
 #if RENDER == R_R1
-    key.r1Fog = g_vk_r1_fog && c.state ? (c.state->fog ? 1 : 2) : 0;
+    key.r1Fog = (g_vk_r1_fog && c.state ? (c.state->fog ? 1 : 2) : 0) | (g_vk_r1_lite && c.passMirror ? 4 : 0) | (ps_r1p_refl_world == 1 ? 8 : 0);
 #endif
 
     u32 cullMode = draw.cullMode;
@@ -6693,8 +6711,14 @@ static void draw_one(const vk_draw_desc& draw, float flatDepth)
     if (g_vk_profile)
     {
         ++c.tsPassDraws;
+        c.tsPassTris += draw.count / 3;
         pcstr name = runtime->name.c_str() ? runtime->name.c_str() : "?";
-        vk_prof_prog_add(name, draw.count);
+        // Чей это проход: главный, зеркало, карта солнца или ламп -- в отчёте по программам они идут порознь.
+        pcstr pass = strstr(c.tsOpen, "r1p_face") ? "зеркало" : strstr(c.tsOpen, "lsmap") ? "лампы" :
+            strstr(c.tsOpen, "smap") ? "солнце" : strstr(c.tsOpen, "base_depth") ? "мир" : "прочее";
+        string256 passProg;
+        xr_sprintf(passProg, "%s %s", pass, name);
+        vk_prof_prog_add(passProg, draw.count);
         if (!strstr(c.tsPassProgs, name) && xr_strlen(c.tsPassProgs) + xr_strlen(name) < 400)
         {
             if (c.tsPassProgs[0])
@@ -6972,6 +6996,64 @@ void vk_backend_set_depth_area(u32 context, GLuint depth, u32 x, u32 y, u32 widt
     vk_context& c = C(context);
     c.areaTarget = depth;
     c.area = { { s32(x), s32(y) }, { width, height } };
+}
+
+void vk_backend_next_depth_area(GLuint depth, u32 x, u32 y, u32 width, u32 height)
+{
+    if (!B().initialized)
+        return;
+    vk_context& c = imm();
+    if (c.areaTarget)
+    {
+        if (c.clearPending && c.clearDepthTarget == c.areaTarget)
+            pending_flush(c, "другой участок глубины");
+        if (c.passOpen && c.passPart && c.passDepth == c.areaTarget)
+            pass_end(c, "другой участок глубины");
+    }
+    vk_backend_set_depth_area(CHW::IMM_CTX_ID, depth, x, y, width, height);
+}
+
+void vk_backend_copy_depth_areas(GLuint source, GLuint destination, const Irect* areas, u32 count)
+{
+    if (!B().initialized || !count)
+        return;
+
+    vk_context& c = imm();
+    imm_sync();
+    const VkCommandBuffer cmd = context_begin(c);
+    if (!cmd)
+        return;
+
+    vk_texture from;
+    vk_texture to;
+    if (!vk_texture_info(source, from) || !vk_texture_info(destination, to) || !from.image || !to.image ||
+        from.format != to.format || from.width != to.width || from.height != to.height)
+        return;
+
+    pending_flush(c, "копия участков глубины");
+    pass_end(c, "копия участков глубины");
+    vk_texture_barrier(cmd, source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+    vk_texture_barrier(cmd, destination, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+
+    VkImageCopy regions[16];
+    while (count)
+    {
+        const u32 part = std::min(count, u32(std::size(regions)));
+        for (u32 i = 0; i < part; ++i)
+        {
+            const Irect& r = areas[i];
+            VkImageCopy& region = regions[i];
+            region = {};
+            region.srcSubresource = { VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1 };
+            region.dstSubresource = region.srcSubresource;
+            region.srcOffset = region.dstOffset = { r.x1, r.y1, 0 };
+            region.extent = { u32(r.width()), u32(r.height()), 1 };
+        }
+        vkCmdCopyImage(cmd, from.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, to.image,
+            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, part, regions);
+        areas += part;
+        count -= part;
+    }
 }
 
 // То же для цели цвета с общей глубиной (карта искажений): вне участка содержимое не определено, читать его нельзя.
@@ -8206,7 +8288,7 @@ bool vk_backend_heat_begin(GLuint color, GLuint depth, s32 x, s32 y, s32 w, s32 
     c.passDepth = depth;
     c.passDepthFormat = d.sceneDepthFormat;
     c.passSamples = 1;
-    c.passSmap = c.passProjector = c.passVrs = false;
+    c.passSmap = c.passProjector = c.passMirror = c.passVrs = false;
     c.passDirect = c.passHeat = true;
     c.passScene = false;
     c.heatRect = { { x, y }, { u32(w), u32(h) } };

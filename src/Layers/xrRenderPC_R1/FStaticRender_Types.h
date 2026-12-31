@@ -24,12 +24,19 @@ namespace xray::render::RENDER_NAMESPACE
 #define r1p_RT_smap_depth "$user$smap_depth"
 // R1P: атлас глубины фонаря и ламп
 #define r1p_RT_lsmap "$user$r1p_lsmap"
+#define r1p_RT_smap_static "$user$r1p_smap_static" // неподвижное из карт солнца, раскладка та же
+#define r1p_RT_lsmap_static "$user$r1p_lsmap_static" // неподвижное вокруг ламп, раскладка как у $user$r1p_lsmap
 #define r1p_RT_refl "$user$r1p_refl" // карта мира для отражений: 3x2 грани
 #define r1p_RT_face "$user$r1p_face"
 #define r1p_RT_face_zb "$user$r1p_face_zb"
 #define r1p_RT_ssr "$user$r1p_ssr" // прошлый кадр вполовину, в альфе -- глубина
 #define r1p_RT_shafts "$user$r1p_shafts" // лучи солнца вполовину
 #define R1P_REFL_FACE 512
+#define R1P_WATER_CELL 4.f // клетка сетки уровня воды, м
+#define R1P_MIRROR_W 1024 // зеркало луж и воды: наибольший размер
+#define R1P_MIRROR_H 576
+#define R1P_REFL_DYNAMIC 8 // подвижных предметов в отражениях с экрана; столько же в common.h
+constexpr u32 R1P_GROUND_POINTS = 16; // точек вокруг игрока, по которым ищется высота земли для зеркала
 
 #define r1_RT_async_ss "$user$async_ss" // surface
 

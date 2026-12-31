@@ -34,6 +34,13 @@ struct 	v2p
 half4 _main(v2p I)
 {
 #ifdef R1P
+	if (r1p_lite) {
+		half4	b	= texture(s_base, I.tc0);
+		if (b.a <= r1_ffp.x)
+			return half4(0.0);
+		half3	l	= max(I.c0.xyz - I.sun * (1.0 - r1p_sun_lite(I.pos_w.xyz, I.norm_w.xyz, 1.0)), 0.0);
+		return	half4(b.rgb * (l * 2.0), b.a);
+	}
 	// Параллакс уровня; у деревьев и декалей признак меньше 1. Производные -- до ветвления.
 	float2	shift	= r1p_parallax_shift(I.tc0, I.pos_w.xyz, I.norm_w.xyz, I.tan_w) * step(0.5, I.sky);
 	I.tc0	+= shift;
@@ -51,9 +58,27 @@ half4 _main(v2p I)
 #endif
 	half3 light	= I.c0.xyz;
 #ifdef R1P
+	// Дерево (признак меньше 1, касательная есть): дальше 14 м рельефа и блика на листве не видно, а слоёв её в кадре
+	// больше, чем всего остального, -- хватает света вершины и одной выборки тени. С 9 м они плавно тают.
+	half	fine	= 1.0;
+	if (I.sky < 0.5 && abs(I.tan_w.w) >= 0.001) {
+		fine	= 1.0 - smoothstep(9.0, 14.0, distance(I.pos_w.xyz, eye_position));
+		if (fine <= 0.0) {
+			if (t_base.a <= r1_ffp.x)
+				return half4(0.0);
+			light	= max(light - I.sun * (1.0 - r1p_sun_lite(I.pos_w.xyz, I.norm_w.xyz, 1.0)), 0.0);
+			return	half4(t_base.rgb * (light * 2.0), t_base.a);
+		}
+	}
 	// Пер-пиксельная нормаль из карты bump (через TBN); вершинное освещение
 	// модулируем рельефом относительно геометрической нормали.
 	half3	bump_n	= unpack_bump_normal(I.tc0);
+#ifdef T_DETAILS
+	half3 t_dt 		= r1p_tex(s_detail, I.tcd, dt_params.xy).xyz;
+#endif
+	// Прозрачной точке листвы и сетки свет, тени и блик не нужны: отбросит её r1_ps_final. Выборки с производными -- выше.
+	if (t_base.a <= r1_ffp.x)
+		return half4(0.0);
 	if (abs(I.tan_w.w) < 0.001)
 		bump_n	= half3(0.0, 0.0, 1.0);	// декали (wmark*.vs): s_bump у них не привязан
 	half3	N	= r1p_world_normal(I.norm_w.xyz, I.tan_w, bump_n);
@@ -63,7 +88,7 @@ half4 _main(v2p I)
 	relief	= mix(relief, 1.0, wet.y);
 	half	sh	= r1p_sun_shadow(I.pos_w.xyz, I.norm_w.xyz);	// тень солнца
 	light		= max(light - I.sun * (1.0 - sh), 0.0);	// c0 -- весь свет вершины, солнце в нём отдельно в sun
-	light	       *= relief;
+	light	       *= mix(1.0, relief, fine);
 #endif
 	half3 final 	= t_base.rgb*(light*2.0);
 
@@ -72,15 +97,13 @@ half4 _main(v2p I)
 	// работает как маска (на неосвещённой стороне блика нет).
 	half3	view_dir  = normalize(eye_position - I.pos_w.xyz);
 	half3	light_dir = normalize(-L_sun_dir_w);
-	half	spec	  = calc_specular(N, view_dir, light_dir, r1p_spec_power(wet.x), r1p_spec_int(wet.x));
+	half	spec	  = calc_specular(N, view_dir, light_dir, r1p_spec_power(wet.x), r1p_spec_int(wet.x)) * fine;
 	half	lit	  = saturate(dot(I.c0.xyz, half3(0.3333333)));
 	final	+= L_sun_color * (spec * lit * sh) * t_base.rgb * 2.0;
 #endif
 
 #ifdef T_DETAILS
-#ifdef R1P
-	half3 t_dt 		= r1p_tex(s_detail, I.tcd, dt_params.xy).xyz;
-#else
+#ifndef R1P
 	half3 t_dt 		= tex2Dm(s_detail, I.tcd.xy).xyz;
 #endif
 	half3 detail	= t_dt*I.c0.w + I.c1.w;

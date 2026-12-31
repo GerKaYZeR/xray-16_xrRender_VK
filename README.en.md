@@ -47,9 +47,9 @@ Choose a renderer in Options → Video or with the console command `renderer <na
 | `renderer_vk_r1` | static lighting |
 | `renderer_vk_r1p` | enhanced static lighting: bump mapping, highlights, shadows |
 | `renderer_vk_r1pf` | full enhanced static lighting: adds puddles, wet surfaces, reflections, sun shafts and parallax, for powerful devices |
-| `renderer_vk_r2a` | object dynamic lighting |
-| `renderer_vk` | dynamic lighting (R2) |
-| `renderer_vk3`, `renderer_vk_r3`, `renderer_vk_r4` | enhanced dynamic lighting (R3 and R4) |
+| `renderer_vk_r2a` | object dynamic lighting (PC only) |
+| `renderer_vk` | dynamic lighting, R2 (PC only) |
+| `renderer_vk3`, `renderer_vk_r3`, `renderer_vk_r4` | enhanced dynamic lighting, R3 and R4 (PC only) |
 
 OpenGL versions are also available on PC: `renderer_r1` … `renderer_r4`.
 
@@ -58,16 +58,22 @@ OpenGL versions are also available on PC: `renderer_r1` … `renderer_r4`.
 `renderer_vk_r1p` and `renderer_vk_r1pf` are forward renderers with no G-buffer: shadows, relief, highlights, puddles and reflections are computed directly while the world is drawn.
 
 - The enhanced static renderer is now two renderers. The regular one (`renderer_vk_r1p`) keeps relief, highlights and shadows. Puddles, wet surfaces, reflections, sun shafts and parallax are now only in the full one (`renderer_vk_r1pf`). To get them, select the full renderer in Options → Video.
-- **Known issue, Snapdragon 865 with Turnip:** the full renderer (`renderer_vk_r1pf`) occasionally hangs the GPU and the game closes; in our tests this took anywhere from 20 seconds to several minutes of play. We are still looking for the cause. If it happens to you, try the regular enhanced renderer (`renderer_vk_r1p`): it has not hung for us, but it was only tested briefly.
+- **Known issue, Snapdragon 865 with Turnip:** the full renderer (`renderer_vk_r1pf`) occasionally hangs the GPU and the game closes; in our tests this took anywhere from 20 seconds to several minutes of play. With the stock Qualcomm driver there were no hangs in two 400-second runs, so on Snapdragon 865 it is the better choice for the full renderer. The fallback is the regular enhanced renderer (`renderer_vk_r1p`): it has not hung for us, but it was only tested briefly.
+- **Known issue, menus in Shadow of Chernobyl and Clear Sky:** the "Load game" window is sometimes drawn without its frame and buttons, or with noise spilling out of the preview screen. The buttons still work. This will be fixed in the next version.
+- **Known issue, Red Forest:** grass and bushes stay black in the flashlight beam. This will be fixed in the next version.
 - Lamps cost much less: each one now redraws only what it actually lights. On a Snapdragon 865, near the Clear Sky base with every lamp on, that means 45 FPS instead of 29. "Lamps in frame" in the advanced video settings sets how many lamps are shown; the default is 8 on phones and all of them on PC.
 - Up to 10 nearest lamps cast shadows instead of 3. Indoor light no longer leaks through walls near the player.
 - Doors, characters and objects are lit by the lamps around them and no longer pick up outdoor light indoors.
 - Sun shafts are now available, on phones too. The default is medium: on a Snapdragon 865 that means 26 FPS instead of 31 in Cordon.
 - Reflections are more transparent and their strength is adjustable. They no longer jitter while you move.
 - Rain streaks on walls are redone as a thin running film of water, like in the original renderer. They stop with the rain, and puddles dry up in 2–3 in-game hours.
-- On phones, puddles and water reflect only the static level geometry.
+- Reflections in puddles and water are now redrawn as you move, like a mirror: they no longer jump or double while running, and distant cranes, buildings and trees show up right away. Stalkers, mutants and items are reflected the same way unless "Screen reflections" is off: this is now a mirror too instead of a search through the frame, and it costs several times less.
+- Rings on puddles and streaks on walls appear only while it rains. Wind ripples now work on phones too.
+- On phones, dynamic lighting (R2 and above) is no longer in the renderer list: the full enhanced static renderer gives a similar picture without a G-buffer. Nothing changes on PC.
 - Water reflections near walls and walkways no longer smear into streaks.
 - Rain makes ripples on water, the shoreline is soft, and puddles no longer form under water.
+- The full renderer got faster: on Snapdragon 888 the GPU frame takes 17–18 ms instead of 29–30 in the rookie village and 20–23 ms instead of 27 at the stilt house in Clear Sky.
+- Fixed a rare crash when moving between levels (caught on Snapdragon 865 with the stock driver).
 - Fixed black rectangles above campfires on the stock Snapdragon 865 driver.
 - Shadow of Chernobyl: the sky in puddles is no longer half as bright as the real one.
 - Shadow of Chernobyl: the icon in news and dialogs no longer shows the whole icon sheet squeezed into one.
@@ -78,7 +84,7 @@ OpenGL versions are also available on PC: `renderer_r1` … `renderer_r4`.
 
 **`renderer_vk_r1p`**
 
-- Puddles and water reflect the surrounding world, not just the sky. Screen-space reflections (SSR) are available for powerful devices and are off by default.
+- Puddles and water reflect the surrounding world, not just the sky. Optional screen-space reflections (SSR) add moving objects only: stalkers, mutants, items. They are off by default.
 - Wet walls, metal and objects catch highlights from the sun, lamps and sky, and water trickles down them.
 - Puddle distance, world reflections and screen-space reflections can be set in Options → Video → Advanced.
 - Light and shadows from the sun, flashlight and lamps behave the same in all three games.

@@ -51,7 +51,8 @@ ShaderElement* CRender::rimp_select_sh_dynamic(dxRender_Visual* pVisual, float /
         }
 #endif
         // L_Projector может быть пуст (выгрузка/загрузка уровня): тогда берём облегчённый элемент.
-        return ((RImplementation.L_Projector && RImplementation.L_Projector->shadowing()) ?
+        // Зеркалу луж -- тоже: карты проектора этого кадра ещё нет.
+        return ((RImplementation.L_Projector && RImplementation.L_Projector->shadowing() && !RImplementation.r1p_refl_pass) ?
             pVisual->shader->E[SE_R1_NORMAL_HQ] : pVisual->shader->E[SE_R1_NORMAL_LQ])._get();
     case PHASE_POINT: return pVisual->shader->E[SE_R1_LPOINT]._get();
     case PHASE_SPOT:
@@ -155,6 +156,8 @@ void CRender::create()
     Resources->RegisterConstantSetup("r1p_refl_pos", &r1p_refl_pos_binder);
     Resources->RegisterConstantSetup("r1p_refl_prev", &r1p_refl_prev_binder);
     Resources->RegisterConstantSetup("m_r1p_ssr", &r1p_ssr_matrix_binder);
+    Resources->RegisterConstantSetup("r1p_refl_dyn", &r1p_refl_dyn_binder);
+    Resources->RegisterConstantSetup("m_r1p_mirror", &r1p_mirror_matrix_binder);
     Resources->RegisterConstantSetup("r1p_water_params", &r1p_water_binder);
     static constexpr pcstr shafts[] = { "r1p_shafts_pos", "r1p_shafts_right", "r1p_shafts_up", "r1p_shafts_dir", "r1p_shafts_color" };
     for (u32 i = 0; i < std::size(shafts); ++i)
@@ -526,7 +529,8 @@ void CRender::add_Visual(u32 context_id, IRenderable* root, IRenderVisual* V, Fm
 {
     // TODO: this whole function should be replaced by a list of renderables+xforms returned from `renderable_Render` call
     auto& dsgraph = get_context(context_id);
-    set_Object(root, dsgraph.o.phase);
+    if (!r1p_refl_pass) // тень под ногами и проектор собирает основной проход
+        set_Object(root, dsgraph.o.phase);
     dsgraph.add_leafs_dynamic(root, (dxRender_Visual*)V, m);
 }
 void CRender::add_StaticWallmark(ref_shader& S, const Fvector& P, float s, CDB::TRI* T, Fvector* verts)

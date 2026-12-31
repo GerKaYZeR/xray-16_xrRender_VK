@@ -94,10 +94,11 @@ function trim_video(wnd, rec)
 	hide(rec.controls["tab_video:cap_fullscreen"])
 end
 
--- Номера рендеров: r1p -4, lite2 -3, lite -2, r1 0, r2a 1, r2 2, r2.5 3, r3 4, r4 5.
+-- Номера рендеров: r1pf -5, r1p -4, lite2 -3, lite -2, r1 0, r2a 1, r2 2, r2.5 3, r3 4, r4 5.
 local function all_modes(id) return true end
 local function mode_1(id) return id <= 0 end
-local function mode_r1p(id) return id == -4 end
+local function mode_r1p(id) return id == -4 or id == -5 end
+local function mode_r1pf(id) return id == -5 end
 local function mode_ge_2a(id) return id >= 1 end
 local function mode_ge_2(id) return id >= 2 end
 local function mode_ge_25(id) return id >= 3 end
@@ -126,17 +127,17 @@ local ORDER = {
 	{ "r1p_torch_shadow", mode_r1p, "InitCheck" },
 	{ "r1p_lamp_shadows", mode_r1p, "InitComboBox" },
 	{ "r1p_obj_light", mode_r1p, "InitTrackBar" },
-	{ "r1p_wet", mode_r1p, "InitCheck" },
-	{ "r1p_wet_dist", mode_r1p, "InitTrackBar" },
-	{ "r1p_refl_world", mode_r1p, "InitCheck" },
-	{ "r1p_ssr", mode_r1p, "InitComboBox" },
-	{ "r1p_refl_power", mode_r1p, "InitTrackBar" },
-	{ "r1p_water_shore", mode_r1p, "InitTrackBar" },
-	{ "r1p_parallax", mode_r1p, "InitComboBox" },
+	{ "r1p_wet", mode_r1pf, "InitCheck" },
+	{ "r1p_wet_dist", mode_r1pf, "InitTrackBar" },
+	{ "r1p_refl_world", mode_r1pf, "InitCheck" },
+	{ "r1p_ssr", mode_r1pf, "InitComboBox" },
+	{ "r1p_refl_power", mode_r1pf, "InitTrackBar" },
+	{ "r1p_water_shore", mode_r1pf, "InitTrackBar" },
+	{ "r1p_parallax", mode_r1pf, "InitComboBox" },
 	{ "r2_detail_bump", mode_ge_25, "InitCheck" },
 	{ "r2_steep_parallax", mode_ge_25, "InitCheck" },
 	{ "r2_sun_quality", mode_ge_25, "InitComboBox" },
-	{ "sun_shafts", function(id) return mode_ge_25(id) or mode_r1p(id) end, "InitComboBox" },
+	{ "sun_shafts", function(id) return mode_ge_25(id) or mode_r1pf(id) end, "InitComboBox" },
 	{ "soft_water", mode_ge_25, "InitCheck" },
 	{ "soft_particles", mode_ge_25, "InitCheck" },
 	{ "dof", mode_ge_25, "InitCheck" },

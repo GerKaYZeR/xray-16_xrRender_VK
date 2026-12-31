@@ -339,6 +339,7 @@ float ps_r1p_sun_dist = 40.f; // половина стороны карты те
 int ps_r1p_sun_period = 1; // карта теней перерисовывается раз в столько кадров
 int ps_r1p_sun_far_period = 3; // дальняя карта -- раз в столько кадров, ближняя -- в остальные; 1 -- обе каждый раз
 float ps_r1p_sun_near = 10.f; // половина стороны ближней, чёткой карты, м; 0 -- только дальняя
+int ps_r1p_shadow_live = 1; // тени движущихся -- каждый кадр поверх снятой раз неподвижной части; 0 -- карты целиком по очереди
 int ps_r1p_world_lights = 1; // «Улучшенный R1»: лампы из набора R2 и свет костров (после загрузки уровня)
 int ps_r1_spot_models = 1; // R1: то же для НПС, предметов и оружия в руках
 int ps_r1_spot_merge = 1; // R1: фонарик игрока -- в шейдере мира, без второго рисования предмета
@@ -361,7 +362,7 @@ int ps_r_upscale_sharp = 87;
 const xr_token qr_upscale_token[] = {{"ui_upscale_linear", 0}, {"ui_upscale_sgsr", 1}, {"ui_upscale_fsr", 2}, {nullptr, 0}};
 const xr_token qr1p_parallax_token[] = {{"st_opt_off", 0}, {"st_opt_medium", 1}, {"st_opt_high", 2}, {nullptr, 0}};
 float ps_r1p_wet_dist = 35.f; // «Улучшенный R1»: лужи дальше стольких метров не рисуются (тают с 70 % дистанции)
-int ps_r1p_refl_world = 1; // «Улучшенный R1»: в лужах и воде отражается мир вокруг (карта 6x512), 0 -- только небо
+int ps_r1p_refl_world = 1; // «Улучшенный R1»: в лужах и воде отражается мир вокруг: 1 -- зеркало каждый кадр, 2 -- карта 6x512, 0 -- только небо
 float ps_r1p_refl_dist = 150.f; // дальность этой карты, м (60 м открытая местность не заполняла -- отражалось одно небо)
 float ps_r1p_obj_light = 0.35f; // рассеянный свет ламп на дверях, предметах и НПС
 float ps_r1p_shafts_power = 1.f; // «Улучшенный R1»: яркость лучей солнца (сами лучи -- r2_sun_shafts)
@@ -1088,6 +1089,7 @@ void xrRender_initconsole()
     CMD4(CCC_Integer, "r1p_sun_period", &ps_r1p_sun_period, 1, 4);
     CMD4(CCC_Integer, "r1p_sun_far_period", &ps_r1p_sun_far_period, 1, 30);
     CMD4(CCC_Float, "r1p_sun_near", &ps_r1p_sun_near, 0.f, 30.f);
+    CMD4(CCC_Integer, "r1p_shadow_live", &ps_r1p_shadow_live, 0, 1);
     CMD4(CCC_Integer, "r1p_world_lights", &ps_r1p_world_lights, 0, 1);
 #if defined(USE_VK)
     CMD4(CCC_DebugInteger, "r1_spot_models", &ps_r1_spot_models, 0, 1);
@@ -1102,7 +1104,7 @@ void xrRender_initconsole()
     CMD3(CCC_TokenOrNumber, "r1p_parallax", &ps_r1p_parallax, qr1p_parallax_token);
     CMD4(CCC_Integer, "r1p_wet", &ps_r1p_wet, 0, 2);
     CMD4(CCC_Float, "r1p_wet_dist", &ps_r1p_wet_dist, 10.f, 100.f);
-    CMD4(CCC_Integer, "r1p_refl_world", &ps_r1p_refl_world, 0, 1);
+    CMD4(CCC_Integer, "r1p_refl_world", &ps_r1p_refl_world, 0, 2);
     CMD4(CCC_Float, "r1p_refl_dist", &ps_r1p_refl_dist, 100.f, 300.f);
     CMD4(CCC_Float, "r1p_obj_light", &ps_r1p_obj_light, 0.f, 1.f);
     CMD4(CCC_Float, "r1p_shafts_power", &ps_r1p_shafts_power, 0.f, 4.f);
@@ -1121,6 +1123,7 @@ void xrRender_initconsole()
     CMD4(CCC_DebugInteger, "r2_lamp_frame", &ps_r2_lamp_frame, 0, 1);
     CMD4(CCC_DebugInteger, "r2_lamp_fast", &ps_r2_lamp_fast, 0, 1);
     CMD4(CCC_DebugInteger, "r1_solid", &g_vk_r1_solid, 0, 1);
+    CMD4(CCC_DebugInteger, "r1p_refl_lite", &g_vk_r1_lite, 0, 1);
     CMD4(CCC_DebugInteger, "r1_fog_known", &g_vk_r1_fog, 0, 1);
     CMD4(CCC_DebugInteger, "r1_ros_debug", &ps_r1_ros_debug, 0, 1);
     CMD4(CCC_DebugInteger, "r1_proj_debug", &ps_r1_proj_debug, 0, 7);

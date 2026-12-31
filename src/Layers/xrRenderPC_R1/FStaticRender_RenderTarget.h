@@ -96,6 +96,7 @@ private:
 public:
     ref_rt rt_temp_zb;
     ref_rt rt_r1p_lsmap; // R1P: атлас глубины фонаря и ламп ($user$r1p_lsmap)
+    ref_rt rt_r1p_smap_static, rt_r1p_lsmap_static; // R1P: неподвижная часть карт солнца и ламп
     ref_rt rt_r1p_refl, rt_r1p_face, rt_r1p_face_zb, rt_r1p_ssr; // R1P: отражения (R1P_Reflection.cpp)
     ref_shader s_r1p_copy_face, s_r1p_copy_frame;
     ref_geom g_r1p_copy;

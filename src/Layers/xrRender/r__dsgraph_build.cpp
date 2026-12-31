@@ -124,6 +124,10 @@ void R_dsgraph_structure::insert_dynamic(IRenderable* root, dxRender_Visual* pVi
     {
         if (sun_smap)
             return;
+#if RENDER == R_R1
+        if (RI.r1p_refl_pass)
+            return;
+#endif
         if (sh->flags.bStrictB2F)
         {
             mapHUDSorted.insert_anyway(distSQ, _MatrixItemS({ SSA, root, pVisual, xform, sh }));
@@ -140,7 +144,7 @@ void R_dsgraph_structure::insert_dynamic(IRenderable* root, dxRender_Visual* pVi
 
 // Shadows registering
 #if RENDER == R_R1
-    if (RI.L_Shadows && !sun_smap) // нет в режиме «Для слабых устройств»
+    if (RI.L_Shadows && !sun_smap && !RI.r1p_refl_pass) // нет в режиме «Для слабых устройств»
         RI.L_Shadows->add_element(_MatrixItem{ SSA, root, pVisual, xform });
 #endif
     if (root && root->renderable_Invisible() && !sun_smap) // «невидимый» герой рисуется ради одной тени (Render_First)
@@ -414,7 +418,11 @@ void R_dsgraph_structure::add_leafs_dynamic(IRenderable* root, dxRender_Visual* 
         else
         {
             pV->CalculateBones(TRUE);
+#if RENDER == R_R1
+            if (o.phase == CRender::PHASE_NORMAL && !RImplementation.r1p_refl_pass)
+#else
             if (o.phase == CRender::PHASE_NORMAL)
+#endif
             {
                 pV->CalculateWallmarks(root ? root->renderable_HUD() : false); //. bug?
             }
@@ -1156,6 +1164,15 @@ void R_dsgraph_structure::build_subspace()
                     if (nullptr == renderable)
                         continue; // unknown, but renderable object (r1_glow???)
 
+#if RENDER == R_R1
+                    // Зеркалу нужен свет предмета (apply_object), теням -- нет. Дальше радиуса луж подвижное в них не видно.
+                    if (RImplementation.r1p_refl_pass)
+                    {
+                        if (o.view_pos.distance_to_xz(sphere.P) - sphere.R < ps_r1p_wet_dist)
+                            renderable->renderable_Render(context_id, renderable);
+                        break;
+                    }
+#endif
                     renderable->renderable_Render(context_id, nullptr);
 #if RENDER == R_R1
                     break; // сектор виден через несколько порталов: дверь ложилась в проход лампы столько же раз, и свет складывался
@@ -1167,7 +1184,12 @@ void R_dsgraph_structure::build_subspace()
         if (g_pGameLevel)
         {
             // Actor Shadow (Sun + Light)
-            if (is_shadow_phase() && ps_r__common_flags.test(RFLAG_ACTOR_SHADOW))
+#if RENDER == R_R1
+            const bool actor_shadow = is_shadow_phase() && o.spatial_types; // без подвижных -- неподвижный слой теней R1P
+#else
+            const bool actor_shadow = is_shadow_phase();
+#endif
+            if (actor_shadow && ps_r__common_flags.test(RFLAG_ACTOR_SHADOW))
             {
                 do
                 {

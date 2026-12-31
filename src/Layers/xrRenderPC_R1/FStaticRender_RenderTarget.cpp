@@ -118,13 +118,15 @@ CRenderTarget::CRenderTarget()
     {
         rt_smap_depth.create(r1p_RT_smap_depth, 2048, 1024, HW.Caps.fDepth, 0, { CRT::CreateSurface });
         rt_r1p_lsmap.create(r1p_RT_lsmap, 2304, 2304, HW.Caps.fDepth, 0, { CRT::CreateSurface }); // раскладка -- R1P_LightShadow.cpp
+        rt_r1p_smap_static.create(r1p_RT_smap_static, 2048, 1024, HW.Caps.fDepth, 0, { CRT::CreateSurface });
+        rt_r1p_lsmap_static.create(r1p_RT_lsmap_static, 2304, 2304, HW.Caps.fDepth, 0, { CRT::CreateSurface });
     }
     if (r1p_full())
     {
         // Отражения: шейдеры ссылаются на эти цели всегда, поэтому есть и при выключенных настройках.
         rt_r1p_refl.create(r1p_RT_refl, R1P_REFL_FACE * 3, R1P_REFL_FACE * 4, D3DFMT_A16B16G16R16F);
-        rt_r1p_face.create(r1p_RT_face, R1P_REFL_FACE, R1P_REFL_FACE, HW.Caps.fTarget);
-        rt_r1p_face_zb.create(r1p_RT_face_zb, R1P_REFL_FACE, R1P_REFL_FACE, HW.Caps.fDepth, 0, { CRT::CreateSurface });
+        rt_r1p_face.create(r1p_RT_face, R1P_MIRROR_W, R1P_MIRROR_H, HW.Caps.fTarget);
+        rt_r1p_face_zb.create(r1p_RT_face_zb, R1P_MIRROR_W, R1P_MIRROR_H, HW.Caps.fDepth, 0, { CRT::CreateSurface });
         rt_r1p_ssr.create(r1p_RT_ssr, std::max(rtWidth / 2, 64u), std::max(rtHeight / 2, 64u), D3DFMT_A16B16G16R16F);
         g_r1p_copy.create(FVF::F_TL, RImplementation.Vertex.Buffer(), RImplementation.QuadIB);
         s_r1p_copy_face.create("r1p_copy", r1p_RT_face "," r1p_RT_face_zb);

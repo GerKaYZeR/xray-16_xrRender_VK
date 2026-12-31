@@ -249,9 +249,7 @@ HRESULT CRender::shader_compile(pcstr name, IReader* fs, pcstr pFunctionName, pc
     // Улучшенный R1: пер-пиксельные нормали (s_bump), спекуляр, карта теней солнца.
     appendShaderOption(ps_r1p ? 1 : 0, "R1P", "1");
     appendShaderOption(r1p_full() ? 1 : 0, "R1P_FULL", "1");
-#if !defined(XR_PLATFORM_ANDROID)
-    appendShaderOption(r1p_full() ? 1 : 0, "R1P_SSR", "1"); // отражения с экрана: на телефонах их нет
-#endif
+    appendShaderOption(r1p_full() ? 1 : 0, "R1P_SSR", "1"); // отражения с экрана
 
     options.finish();
     sh_name.finish();

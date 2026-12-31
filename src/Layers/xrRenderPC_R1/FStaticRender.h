@@ -93,6 +93,14 @@ class cl_r1p_ssr_matrix final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override;
 };
+class cl_r1p_mirror_matrix final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
+class cl_r1p_refl_dyn final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
 class cl_r1p_lshadow_pos final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override;
@@ -185,12 +193,47 @@ public:
     cl_r1p_shadow_near r1p_shadow_binder_near;
     Fvector r1p_sun_dir{ 0.f, 0.f, 0.f }; // направление, с которым построена карта
     u32 r1p_shadow_frame{};
-    // Дальняя карта живёт несколько кадров; ближняя перерисовывается чаще и отсчитывается от её центра.
-    Fvector r1p_sun_center{ 0.f, 0.f, 0.f }; // центр дальней карты в осях солнца (вправо, вверх, вглубь)
-    Fvector r1p_sun_eye{ 0.f, 0.f, 0.f }, r1p_sun_look{ 0.f, 0.f, 0.f }; // камера, под которую она построена
-    Fvector r1p_sun_near_center{ 0.f, 0.f, 0.f };
-    float r1p_sun_half{};
-    u32 r1p_sun_far_frame{};
+    // Неподвижное снято отдельно ($user$r1p_smap_static) и живёт несколько кадров, движущиеся ложатся поверх каждый кадр.
+    struct r1p_sun_item
+    {
+        const IRenderable* object;
+        u32 pose;
+        bool baked; // стоял на месте и попал в неподвижную часть
+    };
+    struct r1p_sun_layer
+    {
+        Fvector center{ 0.f, 0.f, 0.f }; // в осях солнца (вправо, вверх, вглубь)
+        float half{}; // половина стороны, м
+        Fvector eye{ 0.f, 0.f, 0.f }, look{ 0.f, 0.f, 0.f }; // камера, под которую снята неподвижная часть
+        u32 frame{}; // когда снята
+        Fmatrix view{ Fidentity }, project{ Fidentity };
+        xr_vector<r1p_sun_item> items; // по возрастанию object
+        u32 top{}; // какие подвижные и в какой позе нарисованы поверх; 0 -- никаких
+    };
+    r1p_sun_layer r1p_sun_far, r1p_sun_close; // глубина у обеих общая: ближняя отсчитывается от центра дальней
+    bool r1p_sun_live{};
+
+    // Подвижные предметы вокруг камеры, способные бросить тень: собираются раз в кадр.
+    struct r1p_caster
+    {
+        IRenderable* object;
+        Fvector pos;
+        float radius;
+        u32 pose; // номер позы, от которой предмет заметно не сдвинулся; 0 -- ещё не смотрели
+        bool viewer; // герой при виде от первого лица: рисуется ради одной тени
+    };
+    xr_vector<r1p_caster> r1p_casters;
+    u32 r1p_casters_frame{};
+    // Поза, с которой предмет попал в тени: сталкер у костра дышит всё время, а тень от этого не меняется.
+    struct r1p_pose_ref
+    {
+        const IRenderVisual* visual{};
+        u64 bones_visible{};
+        u32 pose{}, frame{};
+        xr_vector<Fvector> points; // по три на кость
+    };
+    xr_unordered_map<const IRenderable*, r1p_pose_ref> r1p_poses;
+    u32 r1p_last_pose{};
 
     // R1P: тени фонаря и ближайших ламп (R1P_LightShadow.cpp)
     static constexpr u32 R1P_LIGHT_SLOTS = 11; // 0 -- фонарь, остальные -- лампы
@@ -198,10 +241,15 @@ public:
     {
         const light* source{}; // только для сравнения: источник мог быть уже удалён
         Fmatrix matrix{ Fidentity }; // прожектор: мир -> координаты атласа
-        Fvector pos{}; // положение, с которым построена карта
+        Fvector pos{}, dir{}; // положение и направление, с которыми построена карта
+        float cone{}, tn{}, z_near{}, z_far{}, range{};
+        IRender_Sector::sector_id_t sector{ IRender_Sector::INVALID_SECTOR_ID };
         Fvector4 params{}, depth{}; // см. r1p_light_shadow в common.h
-        u32 frame{};
+        u32 frame{}, moved_frame{}; // последняя перерисовка и последнее движение самого источника
+        u32 pose[6]{}; // какие подвижные и в какой позе лежат в грани; 0 -- никаких, ~0 -- грань ещё не заполнена
         bool point{}, ready{};
+        bool layered{}; // неподвижное вокруг лампы снято отдельно
+        bool listed{}; // лампа в этом кадре даёт тень; место ушедшей хранится, пока не понадобится другой
     };
     r1p_light_slot r1p_light_slots[R1P_LIGHT_SLOTS];
     IRenderable* r1p_skip_caster{}; // не отбрасывает тень от рисуемого источника
@@ -226,6 +274,7 @@ public:
         u32 w{}, h{};
         bool built{};
     } r1p_water_map;
+    xr_vector<Fbox> r1p_water_boxes; // водные поверхности уровня: мелкой воды болот в карте столкновений нет
     Fvector4 r1p_water_grid{}; // xy -- угол окна, z -- 1 / клетка, w -- есть ли в окне вода
     float r1p_water_level[R1P_WATER_WINDOW * R1P_WATER_WINDOW]{};
     cl_r1p_water_grid r1p_water_grid_binder;
@@ -245,11 +294,27 @@ public:
     u32 r1p_water_frame{}; // кадр, когда в списки попала вода
     bool r1p_refl_ready{}, r1p_ssr_ready{};
     bool r1p_refl_pass{}; // идёт съёмка карты мира
+    Fvector4 r1p_refl_dyn[R1P_REFL_DYNAMIC]{}; // шары подвижных предметов в кадре: только их ищут отражения с экрана
+    u32 r1p_refl_dyn_count{};
     bool r1p_ssr_on{}; // решение на кадр: мир рисуется в свою цель, её копия нужна следующему
     cl_r1p_refl r1p_refl_binder;
     cl_r1p_refl_pos r1p_refl_pos_binder;
     cl_r1p_refl_prev r1p_refl_prev_binder;
     cl_r1p_ssr_matrix r1p_ssr_matrix_binder;
+    cl_r1p_refl_dyn r1p_refl_dyn_binder;
+    // Зеркало: мир, снятый камерой, отражённой в плоскости воды
+    bool r1p_mirror_on{};
+    u32 r1p_mirror_frame{}; // когда и откуда снят последний кадр
+    Fvector r1p_mirror_eye{}, r1p_mirror_dir{};
+    bool r1p_mirror_water{};
+    float r1p_ground[R1P_GROUND_POINTS]{}; // высоты земли вокруг игрока
+    u32 r1p_ground_next{};
+    Fvector r1p_ground_pos{ flt_max, 0.f, 0.f };
+    float r1p_mirror_level{ -flt_max }; // высота плоскости
+    float r1p_mirror_dist{ 1.f }; // дальность, м
+    float r1p_mirror_u{}, r1p_mirror_v{}; // доля атласа, занятая кадром зеркала
+    Fmatrix r1p_mirror_matrix{ Fidentity }; // мир -> координаты в этом кадре
+    cl_r1p_mirror_matrix r1p_mirror_matrix_binder;
     cl_r1p_water r1p_water_binder;
 
     // Лучи солнца -- R1P_SunShafts.cpp: камера, оси взгляда (вправо, вверх, вперёд), цвет
@@ -292,6 +357,10 @@ public:
     void build_r1p_water_map();
     void update_r1p_water_window();
     void render_r1p_reflection_map();
+    void collect_r1p_refl_dynamic();
+    float find_r1p_mirror_level(bool& water, float& bottom);
+    void render_r1p_mirror();
+    void render_r1p_refl_world(const Fmatrix& view, Fmatrix project, Fmatrix cull, const Fvector& pos, float w, float h, bool moving);
     void copy_r1p_ssr();
     void update_r1p_sun_shafts();
     void render_r1p_sun_shafts();
@@ -299,10 +368,27 @@ public:
     bool r1p_reflections_wanted() const;
     void r1p_refl_copy(ref_shader& shader, const ref_rt& target, float x, float y, float w, float h, const Fvector4& depth,
         const Fvector4& region);
+    void gather_r1p_casters();
+    u32 r1p_pose(r1p_caster& caster);
+    void add_r1p_caster(const r1p_caster& caster);
+    void bake_r1p_sun_items(r1p_sun_layer& layer, const Fvector& right, const Fvector& up, const Fvector& dir);
+    u32 r1p_sun_moving(const r1p_sun_layer& layer, const Fvector& right, const Fvector& up, const Fvector& dir,
+        const r1p_sun_layer* inner, bool add);
+    void setup_r1p_light_slot(u32 index, const light& L, bool layered);
+    void draw_r1p_light_faces(u32 index, u32 faces, bool fixed, bool moving, ref_rt& target, bool fresh);
     void render_r1p_light_slot(u32 index, const light& L);
+    void update_r1p_light_moving(const xr_vector<std::pair<float, light*>>& lamps);
     const r1p_light_slot* r1p_current_light_slot() const;
     void invalidate_r1p_light_shadows();
-    void invalidate_r1p_sun_shadow() { r1p_shadow_params.set(0.f, 0.f, 0.f, 0.f); }
+    void invalidate_r1p_sun_shadow()
+    {
+        r1p_shadow_params.set(0.f, 0.f, 0.f, 0.f);
+        for (r1p_sun_layer* layer : { &r1p_sun_far, &r1p_sun_close })
+        {
+            layer->items.clear();
+            layer->top = 0;
+        }
+    }
 
 public:
     // feature level

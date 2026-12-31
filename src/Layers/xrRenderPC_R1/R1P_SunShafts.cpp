@@ -24,7 +24,10 @@ void CRender::update_r1p_sun_shafts()
 {
     if (r1_in_scope_view)
         return;
-    r1p_shafts_on = r1p_full() && ps_r_sun_shafts && r1p_shadow_params.x > 0.f && Target && Target->rt_r1p_shafts && shafts_power() > 0.001f;
+    // Невидимый луч стоит дорого: ради него мир рисуется в свою цель, а не сразу на экран.
+    const Fvector& sun = g_pGamePersistent->Environment().CurrentEnv.sun_color;
+    r1p_shafts_on = r1p_full() && ps_r_sun_shafts && r1p_shadow_params.x > 0.f && Target && Target->rt_r1p_shafts &&
+        shafts_power() * std::max({ sun.x, sun.y, sun.z }) > 0.004f;
 }
 
 void CRender::render_r1p_sun_shafts()

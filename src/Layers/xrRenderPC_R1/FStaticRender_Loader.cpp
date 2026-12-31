@@ -173,6 +173,7 @@ void CRender::level_Unload()
     invalidate_r1p_sun_shadow();
     r1p_wetness = -1.f;
     r1p_water_map = {};
+    r1p_water_boxes.clear();
     r1p_water_grid = {};
     invalidate_r1p_light_shadows();
     invalidate_r1p_reflections();

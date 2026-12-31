@@ -68,10 +68,6 @@ function mode_shafts(render_id)
 	return render_id>=3 or mode_r1pf(render_id)
 end
 
-local function pc_r1p(render_id)
-	return pc_only(render_id) and mode_r1pf(render_id)
-end
-
 -- SSAO на Android движок выключает сам
 local function pc_mode_ge_25(render_id)
 	return pc_only(render_id) and mode_ge_25(render_id)
@@ -118,7 +114,7 @@ function opt_video_adv:InitR1P(handler)
 	row("wet", xml.InitCheck, "check", mode_r1pf)
 	row("wet_dist", xml.InitTrackBar, "track", mode_r1pf)
 	row("refl_world", xml.InitCheck, "check", mode_r1pf)
-	row("ssr", xml.InitComboBox, "combo", pc_r1p)	-- на телефоне в отражениях только статика
+	row("ssr", xml.InitComboBox, "combo", mode_r1pf)
 	row("refl_power", xml.InitTrackBar, "track", mode_r1pf)
 	row("water_shore", xml.InitTrackBar, "track", mode_r1pf)
 	row("parallax", xml.InitComboBox, "combo", mode_r1pf)

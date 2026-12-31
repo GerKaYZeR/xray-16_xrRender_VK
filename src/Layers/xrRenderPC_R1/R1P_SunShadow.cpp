@@ -1,5 +1,6 @@
 #include "stdafx.h"
 
+#include "Layers/xrRender/FBasicVisual.h"
 #include "xrEngine/Environment.h"
 #include "xrEngine/IGame_Persistent.h"
 #include "xrMaterialSystem/GameMtlLib.h"
@@ -29,13 +30,10 @@ void cl_r1p_shadow_near::setup(CBackend& cmd_list, R_constant* C)
 void cl_r1p_wet::setup(CBackend& cmd_list, R_constant* C)
 {
     const auto& env = g_pGamePersistent->Environment().CurrentEnv;
-    float rain = env.rain_density;
+    const float rain = env.rain_density;
     float wet = ps_r1p_wet ? std::max(RImplementation.r1p_wetness, 0.f) : 0.f;
     if (ps_r1p_wet > 1)
-    {
-        rain = std::max(rain, 0.5f);
-        wet = 1.f;
-    }
+        wet = 1.f; // круги от капель и потёки -- только в настоящий дождь
     cmd_list.set_c(C, wet, rain, fmodf(Device.fTimeGlobal, 600.f), env.sky_rotation);
 }
 void cl_r1p_wet_sky::setup(CBackend& cmd_list, R_constant* C)
@@ -55,7 +53,7 @@ void cl_r1p_water_level::setup(CBackend& cmd_list, R_constant* C)
 
 namespace
 {
-constexpr float WATER_CELL = 4.f; // клетка сетки уровня, м
+constexpr float WATER_CELL = R1P_WATER_CELL;
 }
 
 // Воду ищем в карте столкновений -- по материалу «жидкость». Один раз на уровень.
@@ -63,6 +61,18 @@ void CRender::build_r1p_water_map()
 {
     auto& map = r1p_water_map;
     map.built = true;
+
+    // То же условие, по которому поверхность попадает в искажения (r__dsgraph_build.cpp) -- так отмечена вода.
+    r1p_water_boxes.clear();
+    for (const dxRender_Visual* visual : Visuals)
+    {
+        const Shader* shader = visual ? visual->shader._get() : nullptr;
+        const ShaderElement* special = shader ? shader->E[4]._get() : nullptr;
+        const Fbox& box = visual ? visual->vis.box : Fbox{};
+        if (special && special->flags.bDistort && box.vMax.y - box.vMin.y < 1.f)
+            r1p_water_boxes.push_back(box);
+    }
+    Msg("* R1P: водных поверхностей %u", u32(r1p_water_boxes.size()));
 
     CTimer timer;
     timer.Start();
@@ -181,16 +191,82 @@ void CRender::update_r1p_wetness()
     // Дождь кончился -- потёков нет, плёнка на стенах сохнет быстрее луж.
     const bool forced = ps_r1p_wet > 1;
     const float wet = forced ? 1.f : r1p_wetness;
-    const float raining = forced ? 1.f : clampr(rain * 10.f, 0.f, 1.f);
+    const float raining = clampr(rain * 10.f, 0.f, 1.f);
     const float full = clampr((wet - 0.35f) / 0.45f, 0.f, 1.f);
     r1p_wet_now.x = ps_r1p_wet ? wet * (wet + (1.f - wet) * raining) : 0.f;
     r1p_wet_now.y = 0.57f + 0.2f * (1.f - full * full * (3.f - 2.f * full));
     r1p_wet_now.z = r1p_drips_found && ps_r1p_wet ? raining : 0.f;
-#if defined(XR_PLATFORM_ANDROID)
-    r1p_wet_now.w = 0.f;
-#else
-    r1p_wet_now.w = 0.05f;
-#endif
+    r1p_wet_now.w = 0.05f; // рябь от ветра
+}
+
+// Тень предмета, протянутая по лучам солнца, может попасть в кадр.
+static bool r1p_sun_shadow_visible(const CRender::r1p_caster& caster, const Fvector& dir)
+{
+    const CFrustum& view = RImplementation.ViewBase;
+    Fvector end;
+    end.mad(caster.pos, dir, 60.f);
+    for (size_t i = 0; i < view.p_count; ++i)
+    {
+        if (view.planes[i].classify(caster.pos) > caster.radius && view.planes[i].classify(end) > caster.radius)
+            return false;
+    }
+    return true;
+}
+
+static const CRender::r1p_sun_item* find_item(const xr_vector<CRender::r1p_sun_item>& items, const IRenderable* object)
+{
+    const auto it = std::lower_bound(items.begin(), items.end(), object,
+        [](const CRender::r1p_sun_item& item, const IRenderable* o) { return item.object < o; });
+    return it != items.end() && it->object == object ? &*it : nullptr;
+}
+
+// Подвижные предметы, которые с прошлой съёмки не шевельнулись, снимаются вместе с уровнем; остальные -- каждый кадр.
+void CRender::bake_r1p_sun_items(r1p_sun_layer& layer, const Fvector& right, const Fvector& up, const Fvector& dir)
+{
+    gather_r1p_casters();
+    static xr_vector<r1p_sun_item> items;
+    items.clear();
+    for (r1p_caster& caster : r1p_casters)
+    {
+        if (caster.viewer || _abs(caster.pos.dotproduct(right) - layer.center.x) > layer.half + caster.radius ||
+            _abs(caster.pos.dotproduct(up) - layer.center.y) > layer.half + caster.radius ||
+            !r1p_sun_shadow_visible(caster, dir))
+            continue;
+        const r1p_sun_item* old = find_item(layer.items, caster.object);
+        const u32 pose = r1p_pose(caster);
+        items.push_back({ caster.object, pose, old && old->pose == pose });
+        if (items.back().baked)
+            add_r1p_caster(caster);
+    }
+    std::sort(items.begin(), items.end(), [](const r1p_sun_item& a, const r1p_sun_item& b) { return a.object < b.object; });
+    layer.items.swap(items);
+}
+
+// Предметы, сдвинувшиеся после съёмки неподвижного: их сумма поз, при add -- ещё и в список отрисовки.
+u32 CRender::r1p_sun_moving(const r1p_sun_layer& layer, const Fvector& right, const Fvector& up, const Fvector& dir,
+    const r1p_sun_layer* inner, bool add)
+{
+    gather_r1p_casters();
+    u32 poses = 0;
+    for (r1p_caster& caster : r1p_casters)
+    {
+        const float x = caster.pos.dotproduct(right), y = caster.pos.dotproduct(up);
+        if (_abs(x - layer.center.x) > layer.half + caster.radius || _abs(y - layer.center.y) > layer.half + caster.radius)
+            continue;
+        // Тень лежит на той же точке карты, что и предмет: внутри ближней карты дальняя не читается (r1p_sun_mask).
+        if (inner && std::max(_abs(x - inner->center.x), _abs(y - inner->center.y)) + caster.radius < inner->half * 0.8f)
+            continue;
+        if (!r1p_sun_shadow_visible(caster, dir))
+            continue;
+        const u32 pose = r1p_pose(caster);
+        const r1p_sun_item* item = caster.viewer ? nullptr : find_item(layer.items, caster.object);
+        if (item && item->baked && item->pose == pose)
+            continue;
+        poses += pose * 2654435761u;
+        if (add)
+            add_r1p_caster(caster);
+    }
+    return poses;
 }
 
 void CRender::render_r1p_sun_shadow()
@@ -229,7 +305,10 @@ void CRender::render_r1p_sun_shadow()
         dir.y = -min_height;
     }
     // Солнце ползёт каждый кадр, и вместе с ним мерцал бы край теней: поворачиваем карту шагами в доли градуса.
-    bool turned = !valid || r1p_sun_half != ps_r1p_sun_dist;
+    // live: движущиеся -- каждый кадр поверх отдельно снятой неподвижной части каждой карты.
+    const bool live = ps_r1p_shadow_live && Target->rt_r1p_smap_static && Target->rt_r1p_smap_static->pRT;
+    bool turned = !valid || r1p_sun_far.half != ps_r1p_sun_dist || r1p_sun_live != live;
+    r1p_sun_live = live;
     if (turned || r1p_sun_dir.distance_to(dir) > 0.002f)
     {
         r1p_sun_dir = dir;
@@ -260,29 +339,33 @@ void CRender::render_r1p_sun_shadow()
         cy = floorf(center.dotproduct(up) / step) * step;
     };
     // Дальняя карта -- основная доля треугольников кадра (весь лес вокруг), а меняется в ней мало: она перерисовывается
-    // раз в ps_r1p_sun_far_period кадров либо когда камера ушла или отвернулась; ближняя -- в остальные кадры.
+    // раз в ps_r1p_sun_far_period кадров либо когда камера ушла или отвернулась; ближняя -- в другие кадры (live -- тоже
+    // раз в столько же, без live -- в каждый из них).
+    r1p_sun_layer &far_map = r1p_sun_far, &near_map = r1p_sun_close;
+    const auto stale = [&](const r1p_sun_layer& layer, float shift) {
+        return Device.dwFrame - layer.frame >= u32(ps_r1p_sun_far_period) ||
+            layer.eye.distance_to(Device.vCameraPosition) > shift || layer.look.dotproduct(forward) < 0.85f;
+    };
     const bool use_near = ps_r1p_sun_near >= 1.f && ps_r1p_sun_near < half * 0.7f;
-    const bool draw_far = turned || !use_near || Device.dwFrame - r1p_sun_far_frame >= u32(ps_r1p_sun_far_period) ||
-        r1p_sun_eye.distance_to(Device.vCameraPosition) > 3.f || r1p_sun_look.dotproduct(forward) < 0.85f;
-    const bool draw_near = use_near && (!draw_far || ps_r1p_sun_far_period < 2 || r1p_shadow_near.x <= 0.f || turned);
-    Fvector center;
-    float cx, cy;
+    const bool draw_far = turned || !use_near || stale(far_map, 3.f);
+    const bool draw_near = use_near &&
+        (turned || r1p_shadow_near.x <= 0.f || ps_r1p_sun_far_period < 2 || near_map.half != ps_r1p_sun_near ||
+            (live ? stale(near_map, 1.5f) && (!draw_far || Device.dwFrame - near_map.frame > u32(ps_r1p_sun_far_period)) : !draw_far));
+    const auto place = [&](r1p_sun_layer& layer, float extent) {
+        Fvector center;
+        float x, y;
+        square(extent, center, x, y);
+        layer.center.set(x, y, &layer == &far_map ? floorf(center.dotproduct(dir) / texel) * texel : far_map.center.z);
+        layer.eye = Device.vCameraPosition;
+        layer.look = forward;
+        layer.half = extent;
+        layer.frame = Device.dwFrame;
+    };
     if (draw_far)
-    {
-        square(half, center, cx, cy);
-        r1p_sun_center.set(cx, cy, floorf(center.dotproduct(dir) / texel) * texel);
-        r1p_sun_eye = Device.vCameraPosition;
-        r1p_sun_look = forward;
-        r1p_sun_half = half;
-        r1p_sun_far_frame = Device.dwFrame;
-    }
-    cx = r1p_sun_center.x;
-    cy = r1p_sun_center.y;
-    const float cz = r1p_sun_center.z;
+        place(far_map, half);
 
     constexpr float back = 250.f; // запас к солнцу: высокие кастеры за пределами квадрата
     const float z_near = 1.f, z_far = back + 4.f * half;
-    Fmatrix far_combine;
 
     auto& dsgraph = get_imm_context();
     const auto saved_options = dsgraph.o;
@@ -299,75 +382,92 @@ void CRender::render_r1p_sun_shadow()
     dsgraph.o.spatial_types = STYPE_RENDERABLE;
     dsgraph.o.sector_id = largest_sector_id;
 
-    const bool whole = draw_far && (draw_near || !use_near);
+    ref_rt& atlas = Target->rt_smap_depth; // дальняя карта слева, ближняя справа
+    // Участок цели: проход ограничен им, соседняя карта не загружается в плитки видеочипа и не стирается.
+    const auto begin = [&](ref_rt& target, u32 left, bool fresh) {
 #if defined(USE_VK)
-    // Вторая половина атласа в этом кадре не трогается: проход ограничен своей, чужая не загружается в плитки.
-    if (!whole)
-        vk_backend_set_depth_area(RCache.context_id, Target->rt_smap_depth->pRT, draw_far ? 0 : size, 0, size, size);
+        vk_backend_next_depth_area(target->pRT, left, 0, size, size);
+        RCache.set_RT(0);
+        RCache.set_ZB(target->pRT);
+        if (fresh)
+            RCache.ClearZB(target, 1.f, 0);
+#else
+        RCache.set_RT(0);
+        RCache.set_ZB(target->pRT);
+        const Irect rect = { int(left), 0, int(left + size), int(size) };
+        if (fresh)
+            RCache.ClearZBRect(target->pRT, 1.f, 1, &rect);
 #endif
-    RCache.set_RT(0);
-    RCache.set_ZB(Target->rt_smap_depth->pRT);
-    if (whole)
-        RCache.ClearZB(Target->rt_smap_depth, 1.f, 0);
-    else
-    {
-        const int left = draw_far ? 0 : int(size);
-        const Irect rect = { left, 0, left + int(size), int(size) };
-        RCache.ClearZBRect(Target->rt_smap_depth->pRT, 1.f, 1, &rect);
-    }
-
-    // Дальняя обновилась без ближней: сдвиг ближней -- уже от нового центра, сама она прежняя.
-    if (!use_near)
-        r1p_shadow_near.set(0.f, 0.f, 0.f, 0.f);
-    const auto set_near = [&](float x, float y) {
-        const float extent = ps_r1p_sun_near, k = half / extent;
-        r1p_shadow_near.set(k, 0.5f - 0.5f * k + (cx - x) / (2.f * extent), 0.5f - 0.5f * k + (cy - y) / (2.f * extent),
-            (cz - r1p_sun_near_center.z) / (z_far - z_near));
     };
-    for (u32 map = 0; map < 2; ++map)
-    {
-        if (map ? !draw_near : !draw_far)
-            continue;
-        const float extent = map ? ps_r1p_sun_near : half;
-        float x = cx, y = cy;
-        if (map)
-        {
-            square(extent, center, x, y);
-            r1p_sun_near_center.set(x, y, cz);
-        }
-        Fvector pos;
-        pos.mul(right, x).mad(up, y).mad(dir, cz - back);
-
-        Fmatrix view, project, combine;
-        view.build_camera_dir(pos, dir, up);
-        project.build_projection_ortho(2.f * extent, 2.f * extent, z_near, z_far);
-        combine.mul(project, view);
-
-        dsgraph.o.view_pos.mad(center, dir, -1000.f);
-        dsgraph.o.xform = combine;
-        dsgraph.o.view_frustum.CreateFromMatrix(combine, FRUSTUM_P_LRTB | FRUSTUM_P_FAR);
-        dsgraph.r_pmask(true, true);
-        dsgraph.build_subspace();
-
-#if defined(USE_VK)
-        vk_projection_depth_to_gl(project); // см. LightProjector.cpp: глубина Vulkan-пути -- в [-1, 1]
-        combine.mul(project, view);
-#endif
-        if (!map)
-            far_combine = combine;
-
-        RCache.SetViewport({ float(map * size), 0.f, float(size), float(size), 0.f, 1.f });
+    const auto flush = [&](u32 left, const Fmatrix& view, const Fmatrix& project) {
+        RCache.SetViewport({ float(left), 0.f, float(size), float(size), 0.f, 1.f });
         RCache.set_Stencil(FALSE);
         RCache.set_xform_view(view);
         RCache.set_xform_project(project);
         RCache.set_Constants((R_constant_table*)nullptr);
         dsgraph.render_graph(0);
         dsgraph.render_graph(1);
-    }
+    };
+    // Уровень (и подвижные, если moving) в квадрате карты; матрицы -- для отрисовки.
+    const auto build = [&](r1p_sun_layer& layer, bool moving) {
+        Fmatrix &view = layer.view, &project = layer.project;
+        Fvector pos;
+        pos.mul(right, layer.center.x).mad(up, layer.center.y).mad(dir, layer.center.z - back);
+        Fmatrix combine;
+        view.build_camera_dir(pos, dir, up);
+        project.build_projection_ortho(2.f * layer.half, 2.f * layer.half, z_near, z_far);
+        combine.mul(project, view);
 
+        dsgraph.o.view_pos.mad(pos, dir, back - 1000.f);
+        dsgraph.o.xform = combine;
+        dsgraph.o.view_frustum.CreateFromMatrix(combine, FRUSTUM_P_LRTB | FRUSTUM_P_FAR);
+        dsgraph.o.spatial_types = moving ? STYPE_RENDERABLE : 0;
+        dsgraph.r_pmask(true, true);
+        dsgraph.build_subspace();
 #if defined(USE_VK)
-    if (!whole)
-        vk_backend_set_depth_area(RCache.context_id, 0, 0, 0, 0, 0);
+        vk_projection_depth_to_gl(project); // см. LightProjector.cpp: глубина Vulkan-пути -- в [-1, 1]
+#endif
+    };
+
+    if (draw_near)
+        place(near_map, ps_r1p_sun_near);
+
+    // Одна карта: неподвижное -- если пора, движущиеся -- поверх, когда шевельнулись. inner -- карта, что её заслоняет.
+    const auto render = [&](r1p_sun_layer& layer, u32 left, bool fresh, const r1p_sun_layer* inner) {
+        if (fresh)
+        {
+            build(layer, !live);
+            if (live)
+                bake_r1p_sun_items(layer, right, up, dir);
+            begin(live ? Target->rt_r1p_smap_static : atlas, left, true);
+            flush(left, layer.view, layer.project);
+        }
+        if (!live)
+            return;
+        const u32 top = r1p_sun_moving(layer, right, up, dir, inner, false);
+        if (fresh || top != layer.top)
+        {
+#if defined(USE_VK)
+            vk_backend_next_depth_area(0, 0, 0, 0, 0); // очистка и проход неподвижной части закончены
+            const Irect area = { int(left), 0, int(left + size), int(size) };
+            vk_backend_copy_depth_areas(Target->rt_r1p_smap_static->pRT, atlas->pRT, &area, 1);
+#endif
+            if (top)
+            {
+                dsgraph.marker++;
+                dsgraph.r_pmask(true, true);
+                r1p_sun_moving(layer, right, up, dir, inner, true);
+                begin(atlas, left, false);
+                flush(left, layer.view, layer.project);
+            }
+        }
+        layer.top = top;
+    };
+    render(far_map, 0, draw_far, use_near ? &near_map : nullptr);
+    if (use_near)
+        render(near_map, size, draw_near, nullptr);
+#if defined(USE_VK)
+    vk_backend_next_depth_area(0, 0, 0, 0, 0);
 #endif
 
     // Возврат состояния: дальше -- обычный обход и проектор моделей.
@@ -384,9 +484,21 @@ void CRender::render_r1p_sun_shadow()
 
     const Fmatrix bias = { 0.5f, 0.f, 0.f, 0.f, 0.f, 0.5f, 0.f, 0.f, 0.f, 0.f, 0.5f, 0.f, 0.5f, 0.5f, 0.5f, 1.f };
     if (draw_far)
-        r1p_shadow_matrix.mul(bias, far_combine);
+    {
+        Fmatrix combine;
+        combine.mul(far_map.project, far_map.view);
+        r1p_shadow_matrix.mul(bias, combine);
+    }
+    // Сдвиг ближней считается заново и тогда, когда обновилась одна дальняя.
     if (use_near)
-        set_near(r1p_sun_near_center.x, r1p_sun_near_center.y);
+    {
+        const float extent = near_map.half, k = half / extent;
+        r1p_shadow_near.set(k, 0.5f - 0.5f * k + (far_map.center.x - near_map.center.x) / (2.f * extent),
+            0.5f - 0.5f * k + (far_map.center.y - near_map.center.y) / (2.f * extent),
+            (far_map.center.z - near_map.center.z) / (z_far - z_near));
+    }
+    else
+        r1p_shadow_near.set(0.f, 0.f, 0.f, 0.f);
     r1p_shadow_params.set(1.f, 1.f / float(size), texel * 1.5f, 0.03f / (z_far - z_near));
 }
 } // namespace xray::render::RENDER_NAMESPACE

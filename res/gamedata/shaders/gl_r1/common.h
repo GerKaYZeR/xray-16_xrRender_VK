@@ -41,6 +41,20 @@ uniform highp float4 	m_plmap_clamp	[2];	// 0.w = factor
 // x -- порог альфы (отрицательный -- без теста), y -- туман включён.
 uniform highp float4	r1_ffp;
 
+#ifdef R1_PS
+// Что о проходе известно уже при сборке конвейера -- ветвления на пиксель не остаётся.
+// Младшие два бита -- туман (1 -- есть, 2 -- нет, 0 -- неизвестно), 4 -- съёмка мира в зеркало луж и воды,
+// 8 -- отражения даёт только зеркало: карта мира и шаги по экрану в конвейер не попадают.
+#ifdef VULKAN
+layout(constant_id = 204) const uint r1_known = 0u;
+#else
+const uint r1_known = 0u;
+#endif
+// В ряби воды не видно ни рельефа, ни блика, ни мягкого края тени: зеркалу хватает цвета, света и одной выборки тени.
+#define r1p_lite ((r1_known & 4u) != 0u)
+#define r1p_mirror_only ((r1_known & 8u) != 0u)
+#endif
+
 half  	calc_fogging 	(half4 w_pos)	{ return dot(w_pos,fog_plane); 	}
 half2 	calc_detail 	(half3 w_pos)	{
 	float  	dtl	= distance(w_pos,eye_position)*dt_params.w;
@@ -174,7 +188,10 @@ half	r1p_sun_mask	(half3 pos_w, half3 geom_n, half known)	{
 		return known;
 	// Сдвиг вдоль нормали тем больше, чем положе свет к поверхности: убирает «рябь» самозатенения.
 	half3	Ng	= normalize(geom_n);
-	half	ndl	= saturate(dot(Ng, -L_sun_dir_w));
+	half	ndl	= dot(Ng, -L_sun_dir_w);
+	if (ndl < -0.15)	// отвёрнута от солнца: света нет и с рельефом, карту читать незачем
+		return	0.0;
+	ndl	= saturate(ndl);
 	float	slope	= r1p_shadow.z * (1.25 - ndl);
 	half	near	= 0.0;	// доля ближней карты
 	half	s_near	= 1.0;
@@ -200,6 +217,20 @@ half	r1p_sun_mask	(half3 pos_w, half3 geom_n, half known)	{
 half	r1p_sun_shadow	(half3 pos_w, half3 geom_n)	{
 	return	r1p_sun_mask(pos_w, geom_n, 1.0);
 }
+// То же для зеркала: одна выборка дальней карты.
+half	r1p_sun_lite	(half3 pos_w, half3 geom_n, half known)	{
+	if (r1p_shadow.x < 0.5)
+		return known;
+	half3	Ng	= normalize(geom_n);
+	half	ndl	= dot(Ng, -L_sun_dir_w);
+	if (ndl < -0.15)
+		return	0.0;
+	float3	tc	= mul(m_shadow, float4(pos_w + Ng * (r1p_shadow.z * (1.25 - saturate(ndl))), 1.0)).xyz;
+	float2	e	= abs(tc.xy * 2.0 - 1.0);
+	if (max(e.x, e.y) >= 0.98 || tc.z <= 0.0 || tc.z >= 1.0)
+		return known;
+	return	textureLod(s_smap, float3(tc.x * 0.5, tc.y, tc.z - r1p_shadow.w), 0.0);
+}
 
 // ---- Мокрые поверхности (CRender::update_r1p_wetness).
 uniform highp float4	r1p_wet;	// x=влажность под открытым небом (0..1), y=сила дождя, z=время (с), w=поворот неба
@@ -214,6 +245,8 @@ uniform samplerCube	s_wsky1;
 uniform highp float4	r1p_refl;	// x=дальность луж (м), y=карта мира (0 -- нет, 1 и 2 -- половина атласа), z=шагов по экрану (0 -- нет), w=дальность карты (м)
 uniform highp float4	r1p_refl_pos;	// откуда снята карта мира; w=сила отражений
 uniform highp float4	r1p_refl_prev;	// откуда снята прошлая карта мира; w=доля точек, ещё читающих её
+uniform highp float4	r1p_refl_dyn[8];	// подвижные предметы в кадре: центр и радиус шара; радиус 0 -- конец списка
+uniform highp float4x4	m_r1p_mirror;	// мир -> координаты в кадре зеркала (xy*w, w -- глубина)
 uniform highp float4x4	m_r1p_ssr;	// мир -> координаты прошлого кадра (xy*w, w -- глубина)
 uniform sampler2D	s_wrefl;	// две карты по шесть граней 3x2; альфа: расстояние в долях дальности, 2 -- небо
 uniform highp sampler2D	s_wssr;		// прошлый кадр вполовину, альфа -- глубина (м)
@@ -242,7 +275,7 @@ half	r1p_spec_int	(half wet)	{
 }
 
 // Готовые величины кадра (CRender::update_r1p_wetness): x=плёнка воды 0..1, y=порог шума для луж (выше -- лужи меньше),
-// z=сила потёков (0 -- дождя нет), w=рябь на лужах (только ПК)
+// z=сила потёков (0 -- дождя нет), w=рябь на лужах
 uniform highp float4	r1p_wet_now;
 
 #ifdef R1P_FULL
@@ -413,6 +446,28 @@ highp float	r1p_world_gap	(highp float3 o, highp float3 v, highp float half_y)	{
 	return	mix(-1.0, len - d * 1.005 - 0.03, solid);
 }
 
+// Зеркало: мир, снятый камерой под водой. Для точки на его плоскости весь луч R -- один тексель; лужа выше или ниже, рябь и
+// капли уводят луч, и место уточняется по глубине. Луч к камере зеркало не видит -- там небо.
+highp float	r1p_mirror_step	(highp float4 h0, highp float4 hr, highp float t)	{
+	highp float4	h	= h0 + hr * t;
+	const highp float2	size	= float2(1536.0, 2048.0);
+	highp float2	uv	= clamp(h.xy / max(h.w, 0.05), 0.002, 0.998) * r1p_refl_prev.xy;
+	highp float	d	= textureLod(s_wrefl, (floor(uv * size) + 0.5) / size, 0.0).a * r1p_refl.w;
+	return	clamp((d - h0.w) / max(hr.w, 0.02), 0.05, 400.0);
+}
+half4	r1p_mirror_refl	(highp float3 pos_w, highp float3 R)	{
+	highp float4	h0	= mul(m_r1p_mirror, float4(pos_w, 1.0));
+	highp float4	hr	= mul(m_r1p_mirror, float4(R, 0.0));
+	highp float	t	= r1p_mirror_step(h0, hr, 15.0);
+	t	= r1p_mirror_step(h0, hr, t);
+	highp float4	h	= h0 + hr * t;
+	highp float2	uv	= h.xy / max(h.w, 0.05);
+	highp float4	s	= textureLod(s_wrefl, clamp(uv, 0.002, 0.998) * r1p_refl_prev.xy, 0.0);
+	// За краем кадра зеркала мира нет: там небо, а не растянутый последний ряд пикселей.
+	highp float2	e	= smoothstep(float2(-0.03), float2(0.03), min(uv, 1.0 - uv));
+	return	half4(s.rgb, saturate(6.0 - 6.0 * s.a) * smoothstep(0.0, 0.1, hr.w) * e.x * e.y);
+}
+
 // Что из карты мира видно из точки pos_w по лучу R; a -- доля (0 -- там небо). Карта снята из одной точки, а отражает вода из
 // другой, поэтому луч идёт шагами, пока не окажется за поверхностью из карты, и место уточняется делением пополам. Прошёл
 // позади предмета -- разрыв больше шага, такая точка не в счёт. Шаги развёрнуты вручную, без
@@ -445,26 +500,46 @@ half4	r1p_world_refl	(float3 pos_w, float3 R)	{
 }
 
 #ifdef R1P_SSR
-// Прошлый кадр: луч короткий, шаги растут; к краям экрана и к концу луча -- затухание.
+// Прошлый кадр: только подвижные предметы, статику уже дала карта мира. Луч шагает лишь на отрезке, где проходит
+// через их шары; к краям экрана и с расстоянием -- затухание.
 half4	r1p_screen_refl	(float3 pos_w, float3 R)	{
+	const float	range	= 25.0;
+	float	t0	= range;
+	float	t1	= 0.0;
+	for (int i = 0; i < 8; i++) {
+		float4	s	= r1p_refl_dyn[i];
+		if (s.w <= 0.0)
+			break;
+		float3	c	= s.xyz - pos_w;
+		float	b	= dot(c, R);
+		float	q	= s.w * s.w - dot(c, c) + b * b;
+		if (q <= 0.0)
+			continue;
+		q	= sqrt(q);
+		if (b + q > 0.05 && b - q < range) {
+			t0	= min(t0, max(b - q, 0.05));
+			t1	= max(t1, min(b + q, range));
+		}
+	}
+	if (t1 <= t0)
+		return	half4(0.0);
+
 	int	steps	= int(r1p_refl.z);
-	float	prev	= 0.0;
+	float	prev	= t0;
 	for (int i = 1; i <= steps; i++) {
-		float	k	= float(i) / float(steps);
-		float	t	= 25.0 * k * k;
+		float	t	= mix(t0, t1, float(i) / float(steps));
 		float4	h	= mul(m_r1p_ssr, float4(pos_w + R * t, 1.0));
 		if (h.w < 0.2)
 			break;
 		float2	uv	= h.xy / h.w;
 		if (any(lessThan(uv, float2(0.0))) || any(greaterThan(uv, float2(1.0))))
 			break;
-		float	d	= textureLod(s_wssr, uv, 0.0).a;
-		if (h.w > d + 0.03 && d > 1.2) {	// ближе -- оружие в руках
+		float4	hit	= textureLod(s_wssr, uv, 0.0);
+		if (h.w > hit.a + 0.03 && hit.a > 1.2) {	// ближе -- оружие в руках
 			// Точное место -- делением пополам. Луч мог пройти и позади предмета: тогда глубина в найденной точке
 			// не сходится, и цвет брать нельзя (сталкеры отражались не перевёрнутыми и со сдвигом).
 			float	lo	= prev;
 			float	hi	= t;
-			float4	hit	= textureLod(s_wssr, uv, 0.0);
 			float	hw	= h.w;
 			for (int j = 0; j < 5; j++) {
 				float	mid	= 0.5 * (lo + hi);
@@ -483,8 +558,20 @@ half4	r1p_screen_refl	(float3 pos_w, float3 R)	{
 			if (R.y * hi < 0.05)
 				return	half4(0.0);
 			if (hw - hit.a < 0.25 + 0.01 * hw + (hi - lo)) {
+				// Стена или земля за предметом: она есть в карте мира, второй раз не нужна.
+				if (r1p_refl.y > 2.5) {
+					highp float4	m	= mul(m_r1p_mirror, float4(pos_w + R * hi, 1.0));
+					highp float	d	= textureLod(s_wrefl, clamp(m.xy / max(m.w, 0.05), 0.002, 0.998) * r1p_refl_prev.xy, 0.0).a * r1p_refl.w;
+					if (m.w * 1.01 + 0.1 > d)
+						return	half4(0.0);
+				} else if (r1p_refl.y > 0.5) {
+					highp float3	v	= pos_w + R * hi - r1p_refl_pos.xyz;
+					highp float	d	= r1p_world_dist(v, 2.0 * max(r1p_refl.y - 1.0, 0.0)) * r1p_refl.w;
+					if (length(v) * 1.01 + 0.1 > d)
+						return	half4(0.0);
+				}
 				float2	e	= saturate(min(uv, 1.0 - uv) * 8.0);
-				return	half4(hit.rgb, e.x * e.y * saturate(3.0 - 3.0 * k));
+				return	half4(hit.rgb, e.x * e.y * saturate(3.0 - 3.0 * hi / range));
 			}
 		}
 		prev	= t;
@@ -493,14 +580,25 @@ half4	r1p_screen_refl	(float3 pos_w, float3 R)	{
 }
 #endif
 
-// Что видно в воде по направлению R: небо, поверх -- мир вокруг, поверх -- прошлый кадр.
+// Что видно в воде по направлению R: небо, поверх -- мир вокруг, поверх -- подвижные предметы из прошлого кадра.
 half3	r1p_reflect	(float3 pos_w, float3 R)	{
-	half4	wrl	= r1p_world_refl(pos_w, R);
-	half3	c	= mix(r1p_sky(R), wrl.rgb, wrl.a);
+	// Мир и подвижное -- в том же радиусе, что и лужи, с тем же краем; дальше вода отражает одно небо.
+	half3	c	= r1p_sky(R);
+	half	amount	= r1p_refl.y > 0.5 || r1p_refl.z > 0.5 ? 1.0 - smoothstep(0.7, 1.0, distance(pos_w, eye_position) / r1p_refl.x) : 0.0;
+	if (amount <= 0.0)
+		return	c;
+	if (r1p_refl.y > 0.5) {
+		half4	wrl;
+		if (r1p_mirror_only || r1p_refl.y > 2.5)
+			wrl	= r1p_mirror_refl(pos_w, R);
+		else
+			wrl	= r1p_world_refl(pos_w, R);
+		c	= mix(c, wrl.rgb, wrl.a * amount);
+	}
 #ifdef R1P_SSR
-	if (r1p_refl.z > 0.5) {
+	if (!r1p_mirror_only && r1p_refl.z > 0.5) {
 		half4	scr	= r1p_screen_refl(pos_w, R);
-		c	= mix(c, scr.rgb, scr.a);
+		c	= mix(c, scr.rgb, scr.a * amount);
 	}
 #endif
 	return	c;
@@ -768,11 +866,14 @@ half3	r1p_terrain_detail	(half2 tc)	{
 
 #ifdef R1P_PARALLAX
 // ---- Параллакс: сдвиг текстуры по высоте рельефа. Одинаков в основном проходе и в проходах света -- иначе у края
-// пятна фонаря рисунок двоился бы. Дальше 15 м нет.
+// пятна фонаря рисунок двоился бы. С 3 м слабеет, дальше 6 м его нет.
 // Взгляд в касательном базисе; w -- сила эффекта.
 float4	r1p_parallax_view	(float3 pos_w, half3 geom_n, half4 tan_w)	{
 	float3	V	= eye_position - pos_w;
 	float	dist	= length(V);
+	float	power	= saturate(2.0 - dist * (1.0 / 3.0));
+	if (power <= 0.0)
+		return float4(0.0);
 	V		/= max(dist, 0.001);
 	half3	N	= normalize(geom_n);
 	half3	T	= tan_w.xyz - N * dot(N, tan_w.xyz);
@@ -782,7 +883,7 @@ float4	r1p_parallax_view	(float3 pos_w, half3 geom_n, half4 tan_w)	{
 	T		*= inversesqrt(tl);
 	half3	B	= cross(N, T) * (tan_w.w < 0.0 ? -1.0 : 1.0);
 	float3	v	= float3(dot(V, T), dot(V, B), dot(V, N));
-	return	float4(v, saturate(1.5 - dist * 0.1) * saturate(v.z * 5.0));
+	return	float4(v, power * saturate(v.z * 5.0));
 }
 
 // Мип-уровень сглаженной высоты: по резкой сдвиг прыгал бы на каждом зерне -- трещины рвутся, текстура мылится.
@@ -890,15 +991,9 @@ vec4	r1_pad	(vec4 v)	{ return v; }
 // фиксированный конвейер. fog -- множитель из вершинного шейдера (1 -- без
 // тумана), как oFog; тест пропускает альфу строго больше порога (D3DCMP_GREATER).
 #ifdef R1_PS
-// Туман прохода известен при сборке конвейера (1 -- есть, 2 -- нет): ветвления на пиксель не остаётся.
-#ifdef VULKAN
-layout(constant_id = 204) const uint r1_fog_known = 0u;
-#else
-const uint r1_fog_known = 0u;
-#endif
 XR_MP vec4	r1_ps_final	(XR_MP vec4 c, XR_MP float fog)
 {
-	if (r1_fog_known == 1u || (r1_fog_known == 0u && r1_ffp.y > 0.5))
+	if ((r1_known & 3u) == 1u || ((r1_known & 3u) == 0u && r1_ffp.y > 0.5))
 		c.rgb	= mix(fog_color.rgb, c.rgb, saturate(fog));
 	if (c.a <= r1_ffp.x)
 		discard;

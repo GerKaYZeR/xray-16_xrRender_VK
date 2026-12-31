@@ -161,6 +161,7 @@ extern ECORE_API float ps_r1p_sun_dist;
 extern ECORE_API int ps_r1p_sun_period;
 extern ECORE_API int ps_r1p_sun_far_period;
 extern ECORE_API float ps_r1p_sun_near;
+extern ECORE_API int ps_r1p_shadow_live;
 extern ECORE_API int ps_r1p_world_lights;
 extern ECORE_API int ps_r1_spot_merge;
 extern ECORE_API int ps_r1_spot_models;

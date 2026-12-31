@@ -6,7 +6,7 @@
 uniform sampler2D	s_base0;
 uniform highp sampler2D	s_depth0;
 uniform highp float4	r1p_copy_depth;		// глубина w = y / (x - z), z -- дальняя плоскость
-uniform highp float4	r1p_copy_region;	// xy -- доля источника, занятая кадром
+uniform highp float4	r1p_copy_region;	// xy -- доля источника, занятая кадром; zw -- наклон глубины (зеркало: ближняя плоскость -- вода)
 
 layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
 layout(location = FOG)	in vec4	r1_v_FOG;
@@ -17,7 +17,10 @@ void main()
 	highp float	z	= textureLod(s_depth0, uv, 0.0).x;
 	highp float	w	= r1p_copy_depth.y / max(r1p_copy_depth.x - z, 0.000001);
 	half3	c	= textureLod(s_base0, uv, 0.0).rgb;
-	if (r1p_copy_depth.w > 0.5) {
+	if (r1p_copy_depth.w > 1.5) {	// зеркало: глубина в долях дальности, 2 -- небо
+		w	= r1p_copy_depth.y / max(r1p_copy_depth.x + dot(r1_v_TEXCOORD0.xy * 2.0 - 1.0, r1p_copy_region.zw) - z, 0.000001);
+		SV_Target	= float4(c, z >= 0.99999 ? 2.0 : min(w / r1p_copy_depth.z, 1.0));
+	} else if (r1p_copy_depth.w > 0.5) {
 		float2	st	= r1_v_TEXCOORD0.xy * 2.0 - 1.0;
 		SV_Target	= float4(c, z >= 0.99999 ? 2.0 : min(w * length(float3(st, 1.0)) / r1p_copy_depth.z, 1.0));
 	} else

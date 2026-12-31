@@ -11,6 +11,9 @@ ENGINE_API bool android_activity_call_bool(pcstr method);
 #include "xrCore/ModuleLookup.hpp"
 
 #include <SDL.h>
+#if defined(XR_PLATFORM_ANDROID)
+#include <unistd.h>
+#endif
 #ifdef IMGUI_ENABLE_VIEWPORTS
 #   include <SDL_syswm.h>
 #endif
@@ -81,14 +84,31 @@ void CRenderDevice::Initialize()
 #if defined(XR_PLATFORM_ANDROID)
         // Поверхности окна может ещё не быть (запуск сразу после того, как система закрыла игру по памяти, или
         // игру свернули во время запуска): «Could not fetch native window» и вылет (Infinix Hot 50, 22.10).
-        // Ждём её до 30 с, обрабатывая события, -- поверхность приходит, когда игра снова на экране.
-        for (int attempt = 0; !m_sdlWnd && attempt < 150; ++attempt)
+        // Ждём её до 10 мин, обрабатывая события, -- поверхность приходит, когда игра снова на экране. Свёрнутая игра --
+        // не вылет: на время ожидания метка launch_pending снята, иначе следующий запуск выключил бы моды (LocatorAPI.cpp).
+        if (!m_sdlWnd)
         {
-            if (attempt == 0)
-                Msg("! Окно не создано (%s) -- ждём поверхность", SDL_GetError());
-            SDL_PumpEvents();
-            SDL_Delay(200);
-            m_sdlWnd = SDL_CreateWindow(title, 0, 0, 640, 480, flags);
+            Msg("! Окно не создано (%s) -- ждём поверхность", SDL_GetError());
+            string_path pending;
+            FS.update_path(pending, "$fs_root$", "launch_pending");
+            const bool marked = 0 == unlink(pending);
+            for (int attempt = 0; !m_sdlWnd && attempt < 3000; ++attempt)
+            {
+                SDL_PumpEvents();
+                SDL_Delay(200);
+                m_sdlWnd = SDL_CreateWindow(title, 0, 0, 640, 480, flags);
+            }
+            if (!m_sdlWnd)
+            {
+                Msg("! Игра так и не вернулась на экран -- выход");
+                FlushLog();
+                _exit(0);
+            }
+            if (marked)
+            {
+                if (FILE* file = fopen(pending, "wb"))
+                    fclose(file);
+            }
         }
 #endif
         R_ASSERT3(m_sdlWnd, "Unable to create SDL window", SDL_GetError());

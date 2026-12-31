@@ -7,6 +7,10 @@
 
 #include "Include/xrRender/xrRender.h"
 #include "xrEngine/Environment.h"
+#if defined(XR_PLATFORM_ANDROID)
+#include "xrEngine/AndroidOverride.h"
+#include <unistd.h>
+#endif
 
 namespace xray::render::RENDER_NAMESPACE
 {
@@ -23,6 +27,19 @@ constexpr pcstr RENDERER_VK3_MODE = "renderer_vk3";       // «Улучшенн�
 constexpr pcstr RENDERER_VK_R3_MODE = "renderer_vk_r3";   // «Улучшенное ... v2» (r3), id 4
 constexpr pcstr RENDERER_VK_R4_MODE = "renderer_vk_r4";   // «Улучшенное ... v3» (r4), id 5
 
+// На телефонах R2 и выше в списке нет: улучшенный статический рендер даёт похожую картинку дешевле. Для сравнения
+// кадров их открывает пустой файл dynamic_render в папке приложения рядом с user.ltx (там же, где mods_on).
+static bool dynamic_render_allowed()
+{
+#if defined(XR_PLATFORM_ANDROID)
+    string_path marker;
+    android_files_path(marker, sizeof marker, "dynamic_render");
+    return marker[0] && 0 == access(marker, F_OK);
+#else
+    return true;
+#endif
+}
+
 class RVKRendererModule final : public RendererModule
 {
     xr_vector<std::pair<pcstr, int>> modes;
@@ -32,7 +49,7 @@ public:
     {
         ZoneScoped;
 
-        if (modes.empty() && xrRender_test_hw())
+        if (modes.empty() && dynamic_render_allowed() && xrRender_test_hw())
         {
             modes.emplace_back(RENDERER_VK_R2A_MODE, 1);
             modes.emplace_back(RENDERER_VK_MODE, 2);

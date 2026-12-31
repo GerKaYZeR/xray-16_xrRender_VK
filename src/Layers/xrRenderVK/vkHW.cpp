@@ -1273,6 +1273,8 @@ void CHW::Present()
         android_poll_console();
         android_poll_diag();
     }
+#else
+    g_vk_profile = g_vk_profile_req >= 2 ? 1 : 0; // на ПК -- только сплошной замер
 #endif
 }
 

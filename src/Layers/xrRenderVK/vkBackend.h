@@ -138,6 +138,7 @@ GLuint vk_env_blend(const shared_str& a, const shared_str& b, float w);
 void vk_env_blend_reset();
 extern int g_vk_r1_fog;
 extern int g_vk_r1_solid; // R1: сплошное -- шейдером без discard (ранняя проверка глубины)
+extern int g_vk_r1_lite; // R1P: мир в зеркале луж и воды -- упрощённой закраской
 extern int g_vk_smap_cull;
 extern int g_vk_proj_cull;
 extern int g_vk_prerotate;
@@ -208,6 +209,10 @@ void vk_backend_blit(GLuint source, GLuint destination, u32 sourceWidth, u32 sou
 // Глубина цели целиком -- в участок другой цели того же формата (атлас каскадов).
 void vk_backend_copy_depth(GLuint source, GLuint destination, u32 destinationX, u32 destinationY);
 void vk_backend_set_depth_area(u32 context, GLuint depth, u32 x, u32 y, u32 width, u32 height);
+// Тени R1P: участки одной карты рисуются подряд одним контекстом -- проход и очистка прежнего участка закрываются.
+void vk_backend_next_depth_area(GLuint depth, u32 x, u32 y, u32 width, u32 height); // depth = 0 -- снять
+// Участки (x1, y1, x2, y2 в строках цели) -- из одной цели глубины в другую того же размера, на те же места.
+void vk_backend_copy_depth_areas(GLuint source, GLuint destination, const Irect* areas, u32 count);
 void vk_backend_set_color_area(GLuint color, u32 x, u32 y, u32 width, u32 height); // 0 -- снять
 void vk_backend_target_ready(GLuint target);
 
