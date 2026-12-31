@@ -812,6 +812,8 @@ void CLightR_Manager::r1p_budget()
     selected_point.erase(std::remove_if(selected_point.begin(), selected_point.end(), off), selected_point.end());
 }
 
+void CLightR_Manager::grass_lamps() { RImplementation.r1_grass.collect(selected_spot, selected_point); }
+
 void CLightR_Manager::render(u32 _priority)
 {
     if (ps_r1p && _priority == 0)

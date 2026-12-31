@@ -170,6 +170,7 @@ extern ECORE_API int ps_r1p_torch_shadow;
 extern ECORE_API u32 ps_r1p_lamp_shadows;
 extern ECORE_API u32 ps_r1p_lamps;
 extern ECORE_API int ps_r1p_lamp_walls;
+extern ECORE_API int ps_r1_grass_lamps;
 extern ECORE_API int ps_r1p_lamp_cut;
 extern ECORE_API u32 ps_r1p_parallax;
 extern ECORE_API u32 ps_r_upscale; // растяжка кадра меньше экрана: 0 -- обычная, 1 -- SGSR 1, 2 -- FSR 1

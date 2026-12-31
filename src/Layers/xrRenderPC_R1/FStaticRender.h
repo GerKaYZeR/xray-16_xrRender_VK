@@ -11,6 +11,7 @@
 #include "LightShadows.h"
 #include "LightProjector.h"
 #include "LightPPA.h"
+#include "R1_GrassLight.h"
 #include "R1P_LampCut.h"
 #include "Layers/xrRender/Light_DB.h"
 #include "xrCore/FMesh.hpp"
@@ -180,6 +181,8 @@ public:
         u32 models{};
     } r1_spot;
     void r1_spot_pick();
+    r1_grass_light r1_grass;
+    cl_r1_grass_lamps r1_grass_binder;
     cl_light_PR r1_dlight_binder_PR;
     cl_light_C r1_dlight_binder_color;
     cl_light_XFORM r1_dlight_binder_xform;

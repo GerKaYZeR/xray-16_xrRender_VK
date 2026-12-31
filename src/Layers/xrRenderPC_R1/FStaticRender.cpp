@@ -139,6 +139,7 @@ void CRender::create()
     Resources->RegisterConstantSetup("L_dynamic_pos", &r1_dlight_binder_PR);
     Resources->RegisterConstantSetup("L_dynamic_color", &r1_dlight_binder_color);
     Resources->RegisterConstantSetup("L_dynamic_xform", &r1_dlight_binder_xform);
+    Resources->RegisterConstantSetup("r1_grass_lamp", &r1_grass_binder);
     Resources->RegisterConstantSetup("m_shadow", &r1p_shadow_binder_matrix);
     Resources->RegisterConstantSetup("r1p_shadow", &r1p_shadow_binder_params);
     Resources->RegisterConstantSetup("r1p_shadow_near", &r1p_shadow_binder_near);
@@ -1070,7 +1071,10 @@ STOP_PROFILE
 START_PROFILE("r1/details")
     if (Details)
         if (ps_vk_lite < 2) // «Для очень слабых устройств» -- без травы совсем (решение пользователя 19.10)
+        {
+            L_Dynamic->grass_lamps();
             Details->Render(RCache); // grass / details
+        }
 STOP_PROFILE
     dsgraph.render_lods(true, false); // lods - FB
 

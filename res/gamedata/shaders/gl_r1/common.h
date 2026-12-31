@@ -690,6 +690,36 @@ half	r1p_light_shadow	(float3 pos_w, half3 geom_n, half3 light_dir)	{
 #endif // R1_PS
 #endif // R1P
 
+#ifdef R1_GRASS
+// ---- Фонарь и лампы на траве (R1_GrassLight.cpp): своего прохода ламп у травы нет.
+#define R1_GRASS_LAMPS 4
+uniform highp float4	r1_grass_lamp[R1_GRASS_LAMPS * 3];
+float3	r1_grass_light	(highp float3 pos_w)	{
+	float3	sum	= float3(0.0);
+	for (int i = 0; i < R1_GRASS_LAMPS; ++i)
+	{
+		highp float4	p	= r1_grass_lamp[i * 3];
+		if (p.w <= 0.0)
+			break;
+		highp float3	d	= pos_w - p.xyz;
+		highp float	d2	= dot(d, d);
+		float	k	= 1.0 - d2 * p.w;
+		if (k <= 0.0)
+			continue;	// почти вся трава кадра: сюда лампа не достаёт
+		float4	c	= r1_grass_lamp[i * 3 + 1];
+		if (c.w > 0.0)
+		{
+			highp float	z	= dot(d, r1_grass_lamp[i * 3 + 2].xyz);
+			float	r	= z > 0.05 ? saturate(1.0 - (d2 - z * z) / (z * z) * c.w) : 0.0;	// 1 -- ось луча, 0 -- край
+			k	*= r * r * (3.0 - 2.0 * r);
+		}
+		sum	+= c.rgb * k;
+	}
+	sum	*= 0.35;	// у травинок нормали нет: средний наклон к свету, чуть ярче земли под скользящим лучом
+	return	sum * 1.25 / (1.0 + 0.45 * sum);	// тот же мягкий срез, что у земли (r1p_light_tone)
+}
+#endif
+
 XR_MP float4	calc_spot 	(out float4 tc_lmap, out float2 tc_att, float4 w_pos, float3 w_norm)	{
 	float4 	s_pos	= mul	(L_dynamic_xform, w_pos);
 	tc_lmap		= s_pos.xyww;			// projected in ps/ttf

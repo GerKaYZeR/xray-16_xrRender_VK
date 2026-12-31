@@ -344,6 +344,7 @@ int ps_r1p_world_lights = 1; // «Улучшенный R1»: лампы из н�
 int ps_r1_spot_models = 1; // R1: то же для НПС, предметов и оружия в руках
 int ps_r1_spot_merge = 1; // R1: фонарик игрока -- в шейдере мира, без второго рисования предмета
 int ps_r1_light_cull = 1; // R1: треугольники вне света лампы не закрашиваются, прямоугольник -- по объёму света
+int ps_r1_grass_lamps = 4; // R1: сколько ламп освещают траву, первым -- фонарь игрока; 0 -- трава без ламп, как в оригинале
 int ps_r1p_torch_shadow = 1; // «Улучшенный R1»: тени от фонаря игрока
 u32 ps_r1p_lamp_shadows = 10; // «Улучшенный R1»: сколько ближайших ламп дают тени
 int ps_r1p_lamp_cut = 1; // лампа перерисовывает только треугольники, которые освещает
@@ -1096,6 +1097,7 @@ void xrRender_initconsole()
     CMD4(CCC_DebugInteger, "r1_spot_merge", &ps_r1_spot_merge, 0, 1);
     CMD4(CCC_DebugInteger, "r1_light_cull", &ps_r1_light_cull, 0, 1);
 #endif
+    CMD4(CCC_Integer, "r1_grass_lamps", &ps_r1_grass_lamps, 0, 4);
     CMD4(CCC_Integer, "r1p_torch_shadow", &ps_r1p_torch_shadow, 0, 1);
     CMD3(CCC_TokenOrNumber, "r1p_shadow_lamps", &ps_r1p_lamp_shadows, qr1p_lamp_shadows_token);
     CMD3(CCC_TokenOrNumber, "r1p_lamps", &ps_r1p_lamps, qr1p_lamps_token);

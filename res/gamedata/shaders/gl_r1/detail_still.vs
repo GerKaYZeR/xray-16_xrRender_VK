@@ -1,3 +1,4 @@
+#define R1_GRASS
 #include "common.h"
 
 struct vf
@@ -39,6 +40,7 @@ vf _main (v_detail v)
 	// Final out
 	o.hpos		= mul(m_WVP,pos);
 	o.C			= c0;
+	o.C.rgb		+= r1_grass_light(pos.xyz);
 	o.tc.xy		= (v.misc * consts).xy;
 
 	return o;

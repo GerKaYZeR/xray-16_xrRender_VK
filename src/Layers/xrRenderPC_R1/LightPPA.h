@@ -37,6 +37,7 @@ public:
     void render(u32 _priority);
     void render_point(u32 _priority);
     static Fbox r1p_walls(light& L);
+    void grass_lamps(); // R1: лампы для вершинного шейдера травы (R1_GrassLight.cpp)
     void r1p_budget(); // R1P: сколько ламп перерисовывают мир (r1p_lamps)
     void render_spot(u32 _priority);
     void render_ffp();

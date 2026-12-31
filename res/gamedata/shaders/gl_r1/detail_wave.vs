@@ -1,3 +1,4 @@
+#define R1_GRASS
 #include "common.h"
 
 struct vf
@@ -50,6 +51,7 @@ vf _main (v_detail v)
 	// Fake lighting
 	float dpc 	= max(0.0, dp);
 	o.C			= c0 * (consts.w+consts.z*dpc*frac);
+	o.C.rgb		+= r1_grass_light(pos.xyz);
 
 	// final xform, color, tc
 	o.hpos		= mul(m_WVP,pos);
