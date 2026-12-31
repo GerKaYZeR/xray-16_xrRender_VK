@@ -43,6 +43,10 @@ private:
 
     mutable HOMStatistics stats;
 
+    // Окклюзия текущего кадра: ждёт, считается, готова (EnsureRendered).
+    enum : int { MT_PENDING, MT_RUNNING, MT_DONE };
+    std::atomic_int m_mt_state{ MT_DONE };
+
     void Render(CFrustum& base);
     void Render_DB(CFrustum& base);
 
@@ -54,6 +58,10 @@ public:
     void Enable();
 
     Task& DispatchMTRender();
+    // Дождаться окклюзии кадра, а если за неё ещё никто не взялся -- посчитать здесь же. Чужих задач не берёт.
+    // Ждать её задачу пустым циклом нельзя: без фокуса рабочие потоки спят, а задача может лежать в очереди самого
+    // ждущего потока -- игра зависала после снимка экрана, блокировки и сворачивания (Android, 28OBT).
+    void EnsureRendered();
 
     BOOL visible(vis_data& vis) const;
     BOOL visible(const Fbox3& B) const;

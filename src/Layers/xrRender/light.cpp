@@ -38,6 +38,9 @@ light::light() : SpatialBase(g_pGamePersistent->SpatialSpace)
     vis.query_order = 0;
     vis.visible = true;
     vis.pending = false;
+    vis.misses = 0;
+    vis.query_frame = 0;
+    vis.query_epoch = 0;
     for (u32 id = 0; id < R__NUM_CONTEXTS; ++id)
         svis[id].id = id;
 #endif // (RENDER==R_R2) || (RENDER==R_R3) || (RENDER==R_R4) || (RENDER==R_GL)
@@ -50,7 +53,8 @@ light::~light()
 #if (RENDER == R_R2) || (RENDER == R_R3) || (RENDER == R_R4) || (RENDER == R_GL)
     if (vis.pending)
     {
-        RImplementation.occq_get(vis.query_id);
+        if (vis.query_epoch == RImplementation.occq_epoch())
+            RImplementation.occq_get(vis.query_id);
         vis.pending = false;
     }
 #endif

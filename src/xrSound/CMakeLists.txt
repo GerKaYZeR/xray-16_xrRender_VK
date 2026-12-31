@@ -84,6 +84,8 @@ target_sources_grouped(
     SoundRender_Stream.cpp
     SoundRender_Stream.h
     SoundRender_Source.h
+    SoundRender_WaveCache.cpp
+    SoundRender_WaveCache.h
 )
 
 target_sources_grouped(

@@ -175,6 +175,33 @@ void dump_failure(pcstr name, pcstr what, const xr_string& source, pcstr log)
 #endif
 }
 
+// Выход вершинного шейдера на месте 31 (r1_cull_dist, gl_r1/r1_dynlight_io.h) становится встроенным CullDistance:
+// в GLSL ES 3.2 у glslang его объявить нельзя. OpDecorate Location 31 -> BuiltIn CullDistance, той же длины.
+template <typename T>
+static void spirv_cull_distance(T& code)
+{
+    constexpr u32 opDecorate = 71, opCapability = 17, decorationLocation = 30, decorationBuiltIn = 11;
+    constexpr u32 builtInCullDistance = 4, capabilityCullDistance = 33;
+    bool found = false;
+    for (size_t at = 5; at < code.size();)
+    {
+        const u32 words = code[at] >> 16, op = code[at] & 0xFFFF;
+        if (!words)
+            return;
+        if (op == opDecorate && words == 4 && code[at + 2] == decorationLocation && code[at + 3] == 31)
+        {
+            code[at + 2] = decorationBuiltIn;
+            code[at + 3] = builtInCullDistance;
+            found = true;
+        }
+        at += words;
+    }
+    if (!found)
+        return;
+    const u32 capability[2] = { (2u << 16) | opCapability, capabilityCullDistance };
+    code.insert(code.begin() + 5, capability, capability + 2);
+}
+
 // Привязки сэмплеров, которых эта стадия не использует.
 //
 // Стадии собираются в паре, чтобы блок xr_globals был у них общий, и вместе с
@@ -718,10 +745,11 @@ GLuint vk_program_link(pcstr name, GLuint ps, GLuint vs, GLuint gs)
     // Нет VK_EXT_depth_clip_control (Mali и др.): Vulkan режет глубину по [0, w], а шейдеры
     // выдают [-w, w], как в GL. Переводим в конце вершинного шейдера -- та же глубина окна
     // и то же отсечение, что с negativeOneToOne.
-    xr_string remapped;
-    if (!HW.hasDepthClipControl)
+    // 22.12, PLAN 4.11: та же обёртка поворачивает итоговый проход прямо в экран, где поворот не делает драйвер
+    // (константа специализации 201 xr_rotate: 0 -- нет, 1 -- 90°, 2 -- 270°; при 0 ветку выкидывает драйвер). Поэтому
+    // обёртка теперь у всех вершинных шейдеров, а перевод глубины -- только без depth_clip_control, как раньше.
+    xr_string remapped = vertex.source;
     {
-        remapped = vertex.source;
         // Вариантов main в исходнике несколько (под #if) -- переименовываем все, живёт один.
         bool found = false;
         for (size_t at = remapped.find("void main"); at != xr_string::npos; at = remapped.find("void main", at + 15))
@@ -730,7 +758,13 @@ GLuint vk_program_link(pcstr name, GLuint ps, GLuint vs, GLuint gs)
             found = true;
         }
         if (found)
-            remapped += "\nvoid main() { xr_vs_main(); gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5; }\n";
+        {
+            remapped += "\nlayout(constant_id = 201) const uint xr_rotate = 0u;\nvoid main()\n{\n    xr_vs_main();\n";
+            if (!HW.hasDepthClipControl)
+                remapped += "    gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n";
+            remapped += "    if (xr_rotate == 1u)\n        gl_Position.xy = gl_Position.yx;\n"
+                        "    else if (xr_rotate == 2u)\n        gl_Position.xy = -gl_Position.yx;\n}\n";
+        }
         else
             remapped.clear();
     }
@@ -827,6 +861,8 @@ GLuint vk_program_link(pcstr name, GLuint ps, GLuint vs, GLuint gs)
     glslang::GlslangToSpv(*program.getIntermediate(EShLangFragment), spirv, &logger, &options);
     result.spirvFragment.assign(spirv.begin(), spirv.end());
 
+    if (vertexText.find("r1_cull_dist") != xr_string::npos)
+        spirv_cull_distance(result.spirvVertex);
     const u32 fixedVertex = spirv_fix_bindings(result.spirvVertex);
     const u32 fixedFragment = spirv_fix_bindings(result.spirvFragment);
     if (fixedVertex || fixedFragment)

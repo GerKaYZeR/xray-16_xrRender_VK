@@ -2,6 +2,7 @@
 #define HMODEL_H
 
 #include "common.h"
+#include "material_light.h"
 
 //uniform samplerCUBE         env_s0                ;
 //uniform samplerCUBE         env_s1                ;
@@ -14,6 +15,13 @@ TextureCube		sky_s0;
 TextureCube		sky_s1;
 
 uniform highp float4 env_color;        // color.w  = lerp factor
+
+// Constant 202 (combine_1 only): 256 -- env_s0 already holds both weather cubemaps (vk_env_blend).
+#ifdef VULKAN
+layout(constant_id = 202) const uint xr_env_one = 0u;
+#else
+const uint xr_env_one = 0u;
+#endif
 uniform highp float3x4 m_v2w;
 
 void hmodel
@@ -39,7 +47,7 @@ void hmodel
 	// material	// sample material
 	//float4	light	= tex3D( s_material, float3(hscale, hspec, m) );
 //	float4	light	= s_material.Sample( smp_material, float3( hscale, hspec, m ) ).xxxy;
-	float4	light	= textureLod(s_material, float3( hscale, hspec, m ), 0.0 ).xxxy;
+	XR_MP float4	light	= material_light( hscale, hspec, m ).xxxy;
 //	float4	light	= float4(1,1,1,1);
 
 	// diffuse color
@@ -47,9 +55,9 @@ void hmodel
 //	float3	e1d		= texCUBE( env_s1, nw );
 //	float3	e0d		= env_s0.Sample( smp_rtlinear, nw );
 //	float3	e1d		= env_s1.Sample( smp_rtlinear, nw );
-	float3	e0d		= textureLod( env_s0, nw, 0.0 ).rgb;
-	float3	e1d		= textureLod( env_s1, nw, 0.0 ).rgb;
-	float3	env_d	= env_color.xyz * lerp( e0d, e1d, env_color.w );
+	XR_MP float3	e0d		= textureLod( env_s0, nw, 0.0 ).rgb;
+	XR_MP float3	e1d		= ( xr_env_one & 256u ) != 0u ? e0d : textureLod( env_s1, nw, 0.0 ).rgb;
+	XR_MP float3	env_d	= env_color.xyz * lerp( e0d, e1d, env_color.w );
 			env_d	*=env_d;	// contrast
 			hdiffuse= env_d * light.xyz + L_ambient.rgb;
 
@@ -66,9 +74,9 @@ void hmodel
 //	float3	e1s		= texCUBE( env_s1, vreflect );
 //	float3	e0s		= env_s0.Sample( smp_rtlinear, vreflect );
 //	float3	e1s		= env_s1.Sample( smp_rtlinear, vreflect );
-	float3	e0s		= textureLod( env_s0, vreflect, 0.0 ).rgb;
-	float3	e1s		= textureLod( env_s1, vreflect, 0.0 ).rgb;
-	float3	env_s	= env_color.xyz * lerp( e0s, e1s, env_color.w);
+	XR_MP float3	e0s		= textureLod( env_s0, vreflect, 0.0 ).rgb;
+	XR_MP float3	e1s		= ( xr_env_one & 256u ) != 0u ? e0s : textureLod( env_s1, vreflect, 0.0 ).rgb;
+	XR_MP float3	env_s	= env_color.xyz * lerp( e0s, e1s, env_color.w);
 			env_s	*=env_s;	// contrast
 		hspecular	= env_s*light.w*s;                //*h*m*s        ;        //env_s        *light.w         * s;
 	}
@@ -78,9 +86,9 @@ void hmodel
 //	float3	e1s		= texCUBE( env_s1, vreflect );
 //	float3	e0s		= env_s0.Sample( smp_rtlinear, vreflect );
 //	float3	e1s		= env_s1.Sample( smp_rtlinear, vreflect );
-	float3	e0s		= textureLod( env_s0, vreflect, 0.0 ).rgb;
-	float3	e1s		= textureLod( env_s1, vreflect, 0.0 ).rgb;
-	float3	env_s	= env_color.xyz * lerp( e0s, e1s, env_color.w);
+	XR_MP float3	e0s		= textureLod( env_s0, vreflect, 0.0 ).rgb;
+	XR_MP float3	e1s		= textureLod( env_s1, vreflect, 0.0 ).rgb;
+	XR_MP float3	env_s	= env_color.xyz * lerp( e0s, e1s, env_color.w);
 			env_s	*=env_s;	// contrast
 		hspecular	= env_s*light.w*s;                //*h*m*s        ;        //env_s        *light.w         * s;
 #endif

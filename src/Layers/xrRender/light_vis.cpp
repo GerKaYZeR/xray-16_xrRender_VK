@@ -21,6 +21,38 @@ void light::vis_prepare(CBackend& cmd_list)
     //		. perform testing				= ???,		pending
 
     u32 frame = Device.dwFrame;
+#if defined(USE_VK)
+    // Ответ приходит через два кадра и забирается здесь; до него источник остаётся таким, каким был.
+    if (vis.pending)
+    {
+        const u32 age = frame - vis.query_frame;
+        if (vis.query_epoch != RImplementation.occq_epoch())
+        {
+            vis.pending = false;
+            vis.visible = true;
+        }
+        else if (age > 4) // источника не было в кадре -- ответ про старый вид
+        {
+            RImplementation.occq_get(vis.query_id);
+            vis.pending = false;
+            vis.visible = true;
+            vis.misses = 0;
+        }
+        else if (!RImplementation.occq_ready(vis.query_id))
+            return;
+        else
+        {
+            vis.pending = false;
+            // Гаснет только после двух ответов подряд «не видно», загорается сразу.
+            if (RImplementation.occq_get(vis.query_id) > cullfragments)
+                vis.misses = 0;
+            else if (vis.misses < 2)
+                ++vis.misses;
+            vis.visible = vis.misses < 2;
+            vis.frame2test = vis.misses ? frame : frame + ::Random.randI(delay_large_min, delay_large_max);
+        }
+    }
+#endif
     if (frame < vis.frame2test)
         return;
 
@@ -47,14 +79,16 @@ void light::vis_prepare(CBackend& cmd_list)
     // объявлялась невидимой: её сектор гас на кадр -- тени вокруг мигали.
     // Таких источников в кадре единицы, и без запросов кадр не медленнее
     // (у костра на базе 56 мс против 57,5); остальные источники проверяются.
+    // 24.12: причина мигания найдена и убрана (чужой ответ, см. vkBackend.cpp, context_begin), но проверять такие
+    // источники незачем: рядом с камерой они видны, а дальние занимают в карте теней крохи.
     if (flags.bShadow)
         skiptest = true;
 #endif
-
     if (skiptest || Device.vCameraPosition.distance_to(spatial.sphere.P) <= (spatial.sphere.R * 1.01f + safe_area))
     { // small error
         vis.visible = true;
         vis.pending = false;
+        vis.misses = 0;
         vis.frame2test = frame + ::Random.randI(delay_small_min, delay_small_max);
         return;
     }
@@ -71,6 +105,8 @@ void light::vis_prepare(CBackend& cmd_list)
     xform_calc();
     cmd_list.set_xform_world(m_xform);
     vis.query_order = RImplementation.occq_begin(vis.query_id);
+    vis.query_frame = frame;
+    vis.query_epoch = RImplementation.occq_epoch();
     //	Hack: Igor. Light is visible if it's frutum is visible. (Only for volumetric)
     //	Hope it won't slow down too much since there's not too much volumetric lights
     //	TODO: sort for performance improvement if this technique hurts
@@ -84,6 +120,9 @@ void light::vis_prepare(CBackend& cmd_list)
 
 void light::vis_update()
 {
+#if defined(USE_VK)
+    return; // ответ забирает vis_prepare через два кадра
+#endif
     //	. not pending	->>> return (early out)
     //	. test-result:	visible:
     //		. shedule for 'large' interval

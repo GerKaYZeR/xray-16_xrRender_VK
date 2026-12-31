@@ -337,22 +337,36 @@ int ps_r1_shadows = 0; // R1: тень актёра (решение пользо
 int ps_r1p_sun_shadow = 1; // «Улучшенный R1»: тени от солнца (карта глубины)
 float ps_r1p_sun_dist = 40.f; // половина стороны карты теней, м: больше -- дальше тени, но грубее край
 int ps_r1p_sun_period = 1; // карта теней перерисовывается раз в столько кадров
+int ps_r1p_sun_far_period = 3; // дальняя карта -- раз в столько кадров, ближняя -- в остальные; 1 -- обе каждый раз
 float ps_r1p_sun_near = 10.f; // половина стороны ближней, чёткой карты, м; 0 -- только дальняя
 int ps_r1p_world_lights = 1; // «Улучшенный R1»: лампы из набора R2 и свет костров (после загрузки уровня)
 int ps_r1_spot_models = 1; // R1: то же для НПС, предметов и оружия в руках
 int ps_r1_spot_merge = 1; // R1: фонарик игрока -- в шейдере мира, без второго рисования предмета
 int ps_r1_light_cull = 1; // R1: треугольники вне света лампы не закрашиваются, прямоугольник -- по объёму света
 int ps_r1p_torch_shadow = 1; // «Улучшенный R1»: тени от фонаря игрока
-u32 ps_r1p_lamp_shadows = 3; // «Улучшенный R1»: сколько ближайших ламп дают тени
-const xr_token qr1p_lamp_shadows_token[] = {{"st_opt_off", 0}, {"1", 1}, {"2", 2}, {"3", 3}, {nullptr, 0}};
+u32 ps_r1p_lamp_shadows = 10; // «Улучшенный R1»: сколько ближайших ламп дают тени
+int ps_r1p_lamp_cut = 1; // лампа перерисовывает только треугольники, которые освещает
+int ps_r1p_lamp_walls = 1; // стена вплотную к лампе отсекает всё, что за ней
+// «Улучшенный R1»: сколько самых заметных ламп освещают мир, 0 -- все
+#if defined(XR_PLATFORM_ANDROID)
+u32 ps_r1p_lamps = 8;
+#else
+u32 ps_r1p_lamps = 0;
+#endif
+const xr_token qr1p_lamps_token[] = {{"3", 3}, {"5", 5}, {"8", 8}, {"12", 12}, {"16", 16}, {"ui_mm_r1p_lamps_all", 0}, {nullptr, 0}};
+const xr_token qr1p_lamp_shadows_token[] = {{"st_opt_off", 0}, {"1", 1}, {"2", 2}, {"3", 3}, {"4", 4}, {"6", 6}, {"8", 8}, {"10", 10}, {nullptr, 0}};
 u32 ps_r1p_parallax = 1; // «Улучшенный R1»: объём рельефа вблизи; 2 -- с перекрытием (дороже); из 0 -- после загрузки уровня
 u32 ps_r_upscale = 1; // чем растягивать мир при «Разрешении рендеринга» меньше 100 % (upscale.h); действует сразу
 int ps_r_upscale_sharp = 87;
 const xr_token qr_upscale_token[] = {{"ui_upscale_linear", 0}, {"ui_upscale_sgsr", 1}, {"ui_upscale_fsr", 2}, {nullptr, 0}};
 const xr_token qr1p_parallax_token[] = {{"st_opt_off", 0}, {"st_opt_medium", 1}, {"st_opt_high", 2}, {nullptr, 0}};
 float ps_r1p_wet_dist = 35.f; // «Улучшенный R1»: лужи дальше стольких метров не рисуются (тают с 70 % дистанции)
-int ps_r1p_refl_world = 1; // «Улучшенный R1»: в лужах и воде отражается мир вокруг (карта 6x256), 0 -- только небо
-float ps_r1p_refl_dist = 60.f; // дальность этой карты, м
+int ps_r1p_refl_world = 1; // «Улучшенный R1»: в лужах и воде отражается мир вокруг (карта 6x512), 0 -- только небо
+float ps_r1p_refl_dist = 150.f; // дальность этой карты, м (60 м открытая местность не заполняла -- отражалось одно небо)
+float ps_r1p_obj_light = 0.35f; // рассеянный свет ламп на дверях, предметах и НПС
+float ps_r1p_shafts_power = 1.f; // «Улучшенный R1»: яркость лучей солнца (сами лучи -- r2_sun_shafts)
+float ps_r1p_refl_power = 0.65f; // сила отражений в лужах и воде
+float ps_r1p_water_shore = 0.2f; // вода у берега тает на такой глубине, м; 0 -- резкая граница
 u32 ps_r_ssr_mode = 0; // отражения с экрана в лужах и воде (для мощных устройств): 0, 1 -- 8 шагов, 2 -- 12
 const xr_token qr_ssr_mode_token[] = {{"st_opt_off", 0}, {"st_opt_medium", 1}, {"st_opt_high", 2}, {nullptr, 0}};
 int ps_r1p_wet = 1; // «Улучшенный R1»: поверхности мокнут под дождём; 2 -- мокро всегда (настройка вида)
@@ -1030,6 +1044,7 @@ void xrRender_initconsole()
     CMD4(CCC_Float, "vk_vrs_threshold", &g_vk_vrs_threshold, 0.f, 1.f);
     CMD4(CCC_DebugInteger, "vk_exp", &g_vk_exp, 0, 65535); // опыты для замеров, см. vkBackend.cpp
     CMD4(CCC_DebugInteger, "vk_merge", &g_vk_merge, 0, 1);
+    CMD4(CCC_DebugInteger, "vk_draw_marks", &g_vk_draw_marks, 0, 2);
     CMD4(CCC_DebugInteger, "vk_clear_nodepth", &g_vk_clear_nodepth, 0, 1);
     CMD4(CCC_DebugInteger, "vk_depth_elide", &g_vk_depth_elide, 0, 1);
     CMD4(CCC_DebugInteger, "r2_lum_skip", &ps_r2_lum_skip, 0, 1);
@@ -1071,6 +1086,7 @@ void xrRender_initconsole()
     CMD4(CCC_Integer, "r1p_sun_shadow", &ps_r1p_sun_shadow, 0, 1);
     CMD4(CCC_Float, "r1p_sun_dist", &ps_r1p_sun_dist, 15.f, 120.f);
     CMD4(CCC_Integer, "r1p_sun_period", &ps_r1p_sun_period, 1, 4);
+    CMD4(CCC_Integer, "r1p_sun_far_period", &ps_r1p_sun_far_period, 1, 30);
     CMD4(CCC_Float, "r1p_sun_near", &ps_r1p_sun_near, 0.f, 30.f);
     CMD4(CCC_Integer, "r1p_world_lights", &ps_r1p_world_lights, 0, 1);
 #if defined(USE_VK)
@@ -1079,12 +1095,19 @@ void xrRender_initconsole()
     CMD4(CCC_DebugInteger, "r1_light_cull", &ps_r1_light_cull, 0, 1);
 #endif
     CMD4(CCC_Integer, "r1p_torch_shadow", &ps_r1p_torch_shadow, 0, 1);
-    CMD3(CCC_TokenOrNumber, "r1p_lamp_shadows", &ps_r1p_lamp_shadows, qr1p_lamp_shadows_token);
+    CMD3(CCC_TokenOrNumber, "r1p_shadow_lamps", &ps_r1p_lamp_shadows, qr1p_lamp_shadows_token);
+    CMD3(CCC_TokenOrNumber, "r1p_lamps", &ps_r1p_lamps, qr1p_lamps_token);
+    CMD4(CCC_Integer, "r1p_lamp_cut", &ps_r1p_lamp_cut, 0, 1);
+    CMD4(CCC_Integer, "r1p_lamp_walls", &ps_r1p_lamp_walls, 0, 1);
     CMD3(CCC_TokenOrNumber, "r1p_parallax", &ps_r1p_parallax, qr1p_parallax_token);
     CMD4(CCC_Integer, "r1p_wet", &ps_r1p_wet, 0, 2);
     CMD4(CCC_Float, "r1p_wet_dist", &ps_r1p_wet_dist, 10.f, 100.f);
     CMD4(CCC_Integer, "r1p_refl_world", &ps_r1p_refl_world, 0, 1);
-    CMD4(CCC_Float, "r1p_refl_dist", &ps_r1p_refl_dist, 30.f, 150.f);
+    CMD4(CCC_Float, "r1p_refl_dist", &ps_r1p_refl_dist, 100.f, 300.f);
+    CMD4(CCC_Float, "r1p_obj_light", &ps_r1p_obj_light, 0.f, 1.f);
+    CMD4(CCC_Float, "r1p_shafts_power", &ps_r1p_shafts_power, 0.f, 4.f);
+    CMD4(CCC_Float, "r1p_refl_power", &ps_r1p_refl_power, 0.1f, 1.f);
+    CMD4(CCC_Float, "r1p_water_shore", &ps_r1p_water_shore, 0.f, 1.f);
     CMD3(CCC_TokenOrNumber, "r_ssr_mode", &ps_r_ssr_mode, qr_ssr_mode_token);
     CMD4(CCC_Integer, "r1_shadows", &ps_r1_shadows, 0, 1);
     CMD4(CCC_DebugInteger, "r1_distort_rg", &ps_r1_distort_rg, 0, 1); // со следующего vid_restart

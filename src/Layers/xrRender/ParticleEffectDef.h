@@ -84,6 +84,30 @@ public:
     int m_MaxParticles; // max particle count
     Fvector m_VelocityScale; // velocity scale
     Fvector m_APDefaultRotation; // align to path
+    // По какому каналу цвета видно, что частица погасла; выясняется по имени шейдера.
+    enum : u32
+    {
+        faintNone = 0,
+        faintAlpha = 1, // смешивание по альфе
+        faintColor = 2, // сложение и искажение: решает цвет
+        faintUnknown = u32(-1),
+    };
+    u32 m_FaintMode = faintUnknown;
+    u32 FaintMode()
+    {
+        if (m_FaintMode == faintUnknown)
+        {
+            pcstr name = m_ShaderName.c_str();
+            const pcstr tail = name ? strrchr(name, '\\') : nullptr;
+            const pcstr last = tail ? tail + 1 : "";
+            const bool ours = name && 0 == strnicmp(name, "particles", 9);
+            m_FaintMode = !ours ? faintNone
+                : 0 == xr_stricmp(last, "blend") || 0 == xr_stricmp(last, "alpha_add") ? faintAlpha
+                : 0 == xr_stricmp(last, "add") || 0 == xr_stricmp(last, "xadd") || 0 == xr_stricmp(last, "xdistort")
+                ? faintColor : faintNone;
+        }
+        return m_FaintMode;
+    }
     // collision
     float m_fCollideOneMinusFriction;
     float m_fCollideResilience;

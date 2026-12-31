@@ -3,6 +3,10 @@
 
 #define	USE_4_DETAIL
 
+#ifdef VULKAN
+layout(constant_id = 202) const uint xr_ground = 0u;
+#endif
+
 #if defined(USE_TDETAIL) && defined(USE_4_DETAIL)
 #	define	USE_4_BUMP
 #endif
@@ -18,54 +22,83 @@ f_deffer 	_main	( p_flat I 		)
 	f_deffer	O;
 
  	// diffuse
-	float4 D		= tbase		(I.tcdh.xy);			// IN:  rgb.a
+	XR_MP float4 D		= tbase		(I.tcdh.xy);			// IN:  rgb.a
 	float4 L 	= tex2D		(s_lmap, I.tcdh.xy);
 
 	float	G	= def_gloss	;
 
 # ifdef	USE_TDETAIL
  # ifdef USE_4_DETAIL
+#if defined(VULKAN) && defined(USE_4_BUMP)
+	// 23.12: слой -- одна ветка на цвет и рельеф вместе (было восемь веток), суммы сразу взвешенные. Слой с нулевым весом
+	// маски в пиксель ничего не вносит, его выборки пропускаются. Сумма весов -- единица, поэтому «минус половина» у
+	// рельефа вычитается один раз в конце. Производные -- до ветвлений: внутри них неявные не определены.
+	// Constant 202 = 1: the gradients are left to the sampler and a branch is taken by all four pixels of a quad together (the
+	// gradients need them), the tangent frame is in half precision like the stored normal. 6 registers instead of 11 (Adreno 610).
+	XR_MP float4	mask_t	= tex2D( s_mask, I.tcdh.xy );
+		mask_t	/= dot( mask_t, float4( 1.0 ) );
+	XR_MP float3	dt	= float3( 0.0 );
+	XR_MP float4	dn	= float4( 0.0 );	// gloss, normal.zyx
+	float	lod_shift	= xr_mip_one != 0u ? xr_mip_shift() : 0.0;
+	if ( xr_ground != 0u )
+	{
+		XR_MP float4	any_t	= mask_t + abs( dFdx( mask_t ) );
+		any_t	+= abs( dFdy( any_t ) );
+// Макрос -- в одну строку: перенос через \ в GLSL 4.10 (ПК) не разрешён.
+#define LAYER( a, w, color, bump ) if ( a > 0.0 ) { dt	+= texture( color, I.tcdbump, lod_shift ).rgb * w; dn	+= texture( bump, I.tcdbump, lod_shift ) * w; }
+		LAYER( any_t.r, mask_t.r, s_dt_r, s_dn_r )
+		LAYER( any_t.g, mask_t.g, s_dt_g, s_dn_g )
+		LAYER( any_t.b, mask_t.b, s_dt_b, s_dn_b )
+		LAYER( any_t.a, mask_t.a, s_dt_a, s_dn_a )
+#undef LAYER
+	}
+	else
+	{
+	float2	tc_dx	= dFdx( I.tcdbump );
+	float2	tc_dy	= dFdy( I.tcdbump );
+	if ( xr_mip_one != 0u )
+	{
+		float	k	= 1.0 + 0.7 * lod_shift;	// ~2^shift
+		tc_dx	*= k;
+		tc_dy	*= k;
+	}
+#define LAYER( w, color, bump ) if ( w > 0.0 ) { dt	+= textureGrad( color, I.tcdbump, tc_dx, tc_dy ).rgb * w; dn	+= textureGrad( bump, I.tcdbump, tc_dx, tc_dy ) * w; }
+	LAYER( mask_t.r, s_dt_r, s_dn_r )
+	LAYER( mask_t.g, s_dt_g, s_dn_g )
+	LAYER( mask_t.b, s_dt_b, s_dn_b )
+	LAYER( mask_t.a, s_dt_a, s_dn_a )
+#undef LAYER
+	}
+		D.rgb	*= 2.0 * dt;
+	XR_MP float3	mix	= dn.wzy - 0.5;
+		mix.z	*= 0.5;		//. make bump twice as contrast (fake, remove me if possible)
+	XR_MP float3	N;
+	if ( xr_ground != 0u )
+	{
+		XR_MP float3	m1 = I.M1, m2 = I.M2, m3 = I.M3;
+		N	= m1 * mix.x + m2 * mix.y + m3 * mix.z;
+	}
+	else
+		N	= mul( float3x3( I.M1, I.M2, I.M3 ), mix );
+	G	= dn.x;
+#else
 	float4	mask_t= tex2D		(s_mask, I.tcdh.xy);
 	float 	mag	= dot 		(mask_t,float4(1));
 			mask_t= mask_t/mag	;
 
-#ifdef VULKAN
-	// Слой с нулевым весом маски в пиксель ничего не вносит (всё его
-	// умножается на ноль), а обычно из четырёх слоёв смешано один-два:
-	// выборки таких слоёв пропускаем. Результат тот же до бита. Производные
-	// берутся до ветвлений -- внутри них неявные не определены.
-	float2	tc_dx	= dFdx(I.tcdbump);
-	float2	tc_dy	= dFdy(I.tcdbump);
-	float4	d_R	= float4(0.0), d_G = float4(0.0), d_B = float4(0.0), d_A = float4(0.0);
-	if (mask_t.r > 0.0) d_R = textureGrad(s_dt_r, I.tcdbump, tc_dx, tc_dy)*mask_t.r;
-	if (mask_t.g > 0.0) d_G = textureGrad(s_dt_g, I.tcdbump, tc_dx, tc_dy)*mask_t.g;
-	if (mask_t.b > 0.0) d_B = textureGrad(s_dt_b, I.tcdbump, tc_dx, tc_dy)*mask_t.b;
-	if (mask_t.a > 0.0) d_A = textureGrad(s_dt_a, I.tcdbump, tc_dx, tc_dy)*mask_t.a;
-#else
 	float4	d_R	= tex2D		(s_dt_r, I.tcdbump)*mask_t.r;
 	float4	d_G	= tex2D		(s_dt_g, I.tcdbump)*mask_t.g;
 	float4	d_B	= tex2D		(s_dt_b, I.tcdbump)*mask_t.b;
 	float4	d_A	= tex2D		(s_dt_a, I.tcdbump)*mask_t.a;
-#endif
 	float4	dt	= d_R+d_G+d_B+d_A;
 		D.rgb	= 2.0*D.rgb*dt.rgb	 ;
 
   # ifdef USE_4_BUMP
 
-#ifdef VULKAN
-	 // То же для нормалей: у слоя с нулевым весом и нормаль, и блеск
-	 // умножаются на ноль ниже.
-	 float4	n_Rt = float4(0.5), n_Gt = float4(0.5), n_Bt = float4(0.5), n_At = float4(0.5);
-	 if (mask_t.r > 0.0) n_Rt = textureGrad(s_dn_r, I.tcdbump, tc_dx, tc_dy).wzyx;
-	 if (mask_t.g > 0.0) n_Gt = textureGrad(s_dn_g, I.tcdbump, tc_dx, tc_dy).wzyx;
-	 if (mask_t.b > 0.0) n_Bt = textureGrad(s_dn_b, I.tcdbump, tc_dx, tc_dy).wzyx;
-	 if (mask_t.a > 0.0) n_At = textureGrad(s_dn_a, I.tcdbump, tc_dx, tc_dy).wzyx;
-#else
  	 float4	n_Rt = tex2D	(s_dn_r, I.tcdbump).wzyx;
 	 float4	n_Gt = tex2D	(s_dn_g, I.tcdbump).wzyx;
 	 float4	n_Bt = tex2D	(s_dn_b, I.tcdbump).wzyx;
 	 float4	n_At = tex2D	(s_dn_a, I.tcdbump).wzyx;
-#endif
 	 
  	 float3	n_R = (n_Rt.xyz-0.5)*mask_t.r; float g_R=n_Rt.w*mask_t.r;
 	 float3	n_G = (n_Gt.xyz-0.5)*mask_t.g; float g_G=n_Gt.w*mask_t.g;
@@ -74,30 +107,31 @@ f_deffer 	_main	( p_flat I 		)
 
 	 float3	mix		= 	n_R+n_G+n_B+n_A;
 			mix.z	*=	0.5;		//. make bump twice as contrast (fake, remove me if possible)
-	 float3	N		= 	mul     	(float3x3(I.M1, I.M2, I.M3), mix.xyz);
+	 XR_MP float3	N		= 	mul     	(float3x3(I.M1, I.M2, I.M3), mix.xyz);
 
 	 	 	G 		= 	g_R+g_G+g_B+g_A;
 //			G 	= 0			;
 //			G 	= mix.w		;		// gloss
   # else
-	float3	N 	= I.N.xyz	;
+	XR_MP float3	N 	= I.N.xyz	;
   # endif
 
+#endif
  # else
-	D.rgb	= 2.0*D.rgb*tex2D	(s_detail, I.tcdbump).rgb;
+	D.rgb	= 2.0*D.rgb*tex2Dm( s_detail, I.tcdbump ).rgb;
  # endif
 # else
-	float3	N 	= I.N.xyz	;
+	XR_MP float3	N 	= I.N.xyz	;
 # endif
 
 	// hemi, sun, material
-	float 	ms	= xmaterial	;
+	XR_MP float 	ms	= xmaterial	;
 # ifdef USE_R2_STATIC_SUN
 		 	ms 	= L.w		;
 # endif
 
   // 2. Standart output
-  float4     Ne = float4	(normalize(N), 									D.w			);
+  XR_MP float4     Ne = float4	(normalize(N), 									D.w			);
   O				= pack_gbuffer( 
 								Ne,	// hemi
 								float4 	(I.position.xyz + Ne.xyz*def_virtualh/2.0, 	ms			),	//

@@ -183,8 +183,17 @@
 	<string id="ui_mm_r1p_torch_shadow">
 		<text>Тіні від ліхтаря</text>
 	</string>
+	<string id="ui_mm_r1p_lamps">
+		<text>Ламп у кадрі</text>
+	</string>
+	<string id="ui_mm_r1p_lamps_all">
+		<text>усі</text>
+	</string>
 	<string id="ui_mm_r1p_lamp_shadows">
 		<text>Тіні від ламп</text>
+	</string>
+	<string id="ui_mm_r1p_obj_light">
+		<text>Світло ламп на предметах</text>
 	</string>
 	<string id="ui_mm_r1p_wet">
 		<text>Мокрі поверхні</text>
@@ -194,6 +203,12 @@
 	</string>
 	<string id="ui_mm_r1p_refl_world">
 		<text>Світ у відбиттях</text>
+	</string>
+	<string id="ui_mm_r1p_refl_power">
+		<text>Сила відбиттів</text>
+	</string>
+	<string id="ui_mm_r1p_water_shore">
+		<text>М'який берег</text>
 	</string>
 	<string id="ui_mm_r1p_ssr">
 		<text>Відбиття з екрана</text>

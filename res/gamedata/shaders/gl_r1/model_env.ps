@@ -20,7 +20,7 @@ half4 	_main	( v2p I )
 	half4	t_env 	= texCUBE	(s_env,	I.tc1.xyz);
 	half4	t_base 	= tex2D		(s_base,I.tc2);
 	half4 	base 	= lerp		(t_env,t_base,t_base.a);
-	return  light*base*2.0;
+	return  (light*2.0)*base;
 }
 
 // ---- r1: входы пиксельного шейдера, туман и альфа-тест (обёртка gl_r1)

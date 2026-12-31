@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#if defined(USE_VK)
+#include "Layers/xrRenderVK/vkBackend.h"
+#endif
 
 #include "r2_R_sun_support.h"
 #include "xrCore/Threading/ParallelFor.hpp"
@@ -57,6 +60,9 @@ void render_sun::init()
     if (!o.active)
         return;
 
+#if defined(USE_VK)
+    record_gate = 0;
+#endif
     // pre-allocate contexts
     for (u32 i = 0; i < R__NUM_SUN_CASCADES; ++i)
     {
@@ -315,15 +321,99 @@ void render_sun::calculate()
     const u32 window = rebuild_every * u32(_max(1, ps_r2_sun_cascade_window));
     const u32 phase = Device.dwFrame % window;
 
-    m_redraw_smaps = !m_frozen_valid || phase == 0;
-    for (u32 i = 0; i < R__NUM_SUN_CASCADES; ++i)
+#if defined(USE_VK)
+    auto* const target = RImplementation.Target;
+    // Решение о combine_1 принимает flush прошлого кадра (accumulate_cascade): первый кадр идёт старым путём.
+    const bool independent = ps_r2_sun_smart > 0 && m_combine_this_frame && RImplementation.o.sun_in_combine;
+    // Каскады рисуются сразу в общую карту: без копии, без цветной цели. Только последовательно (один общий образ).
+    const bool direct = ps_r2_sun_direct && m_combine_this_frame && RImplementation.o.sun_in_combine &&
+        !RImplementation.o.Tshadows && !o.mt_draw_enabled && target->rt_smap_atlas && target->rt_smap_atlas->pRT;
+    const u32 atlas_id = direct ? target->rt_smap_atlas->pRT : 0; // цели пересозданы -- всё заново
+    if (independent != m_independent || direct != m_direct_atlas || atlas_id != m_atlas_id)
     {
-        // Ближний -- каждый шаг внутри окна, дальние -- только на его начале.
-        m_redraw_cascade[i] = m_redraw_smaps
-            || (i == 0 && (phase % rebuild_every) == 0);
+        for (cascade_state& st : m_cs)
+            st = {};
+        m_frozen_valid = false;
+    }
+    m_independent = independent;
+    m_direct_atlas = direct;
+    m_atlas_id = atlas_id;
+#else
+    constexpr bool independent = false;
+#endif
+    if (independent)
+    {
+#if defined(USE_VK)
+        // 23.12, PLAN 6.1. Средний и дальний каскады -- в разных кадрах (раньше оба в каждом третьем: он был тяжелее соседних
+        // примерно на 17 мс), у каждого свой набор матриц: новый -- когда камера или солнце сдвинулись.
+        m_redraw_smaps = false;
+        for (u32 i = 0; i < R__NUM_SUN_CASCADES; ++i)
+        {
+            cascade_state& st = m_cs[i];
+            const u32 age = Device.dwFrame - st.frame;
+            const float walked = st.pos.distance_to(Device.vCameraPosition);
+            const bool stale = !st.valid || age >= 36 || walked > 0.15f ||
+                st.dir.dotproduct(Device.vCameraDirection) < 0.99991f /* 0,75 градуса */ ||
+                _abs(st.fov - Device.fFOV) > 0.1f || st.sun.dotproduct(L_dir) < 0.9999985f /* 0,1 */;
+            // Очередь: ближний -- каждый кадр, средний и дальний -- раз в три, в разные.
+            const bool turnOf = i == 0 || !st.valid || Device.dwFrame % 3 == (i == 1 ? 0u : 1u);
+            const bool renew = i == 0 || (turnOf && stale);
+            // Стоя дальний каскад освежается раз в девять кадров.
+            m_redraw_cascade[i] = renew || (turnOf && (i == 1 || Device.dwFrame % 9 == 4));
+            if (renew)
+            {
+                m_frozen_xform[i] = cull_xform[i];
+                m_frozen_frustum[i] = cull_frustum[i];
+                m_frozen_COP[i] = cull_COP[i];
+                st.valid = true;
+                st.frame = Device.dwFrame;
+                st.time = Device.fTimeGlobal;
+                st.pos = Device.vCameraPosition;
+                st.dir = Device.vCameraDirection;
+                st.sun = L_dir;
+                st.fov = Device.fFOV;
+            }
+            cull_xform[i] = m_frozen_xform[i];
+            cull_frustum[i] = m_frozen_frustum[i];
+            cull_COP[i] = m_frozen_COP[i];
+            m_sun_cascades[i].xform = m_frozen_xform[i];
+            sun->X.D[i].combine = m_frozen_xform[i];
+        }
+#endif
+    }
+    else if (ps_r2_sun_smart)
+    {
+        // Умное обновление (22.12, PLAN 6.1). Набор матриц держится, пока камера почти на месте, -- перерисовывать дальние
+        // каскады раз в три кадра тогда незачем: статика в них та же. Внутри набора каскады освежаются по очереди теми же
+        // матрицами (движущиеся объекты, ветер), и не в один кадр: раньше каждый третий кадр был заметно тяжелее
+        // соседних. Идёт камера -- всё как прежде: новый набор раз в окно.
+        const u32 age = Device.dwFrame - m_frozen_frame;
+        const bool moved = m_frozen_pos.distance_to_sqr(Device.vCameraPosition) > _sqr(0.15f) ||
+            m_frozen_dir.dotproduct(Device.vCameraDirection) < 0.99991f /* 0,75 градуса */ ||
+            _abs(m_frozen_fov - Device.fFOV) > 0.1f;
+        const bool sun_moved = m_frozen_sun.dotproduct(L_dir) < 0.9999985f /* 0,1 градуса */;
+        m_redraw_smaps = !m_frozen_valid || age >= 36 || (age >= window && (moved || sun_moved));
+        m_redraw_cascade[0] = m_redraw_smaps || (age % rebuild_every) == 0;
+        for (u32 i = 1; i < R__NUM_SUN_CASCADES; ++i)
+        {
+            const u32 every = i == 1 ? window : window * 3;
+            m_redraw_cascade[i] = m_redraw_smaps || age % every == (i == 1 ? 0 : every / 2);
+        }
+    }
+    else
+    {
+        m_redraw_smaps = !m_frozen_valid || phase == 0;
+        for (u32 i = 0; i < R__NUM_SUN_CASCADES; ++i)
+        {
+            // Ближний -- каждый шаг внутри окна, дальние -- только на его начале.
+            m_redraw_cascade[i] = m_redraw_smaps
+                || (i == 0 && (phase % rebuild_every) == 0);
+        }
     }
 
-    if (m_redraw_smaps)
+    if (independent)
+        ; // матрицы уже расставлены по каскадам
+    else if (m_redraw_smaps)
     {
         for (u32 i = 0; i < R__NUM_SUN_CASCADES; ++i)
         {
@@ -332,6 +422,11 @@ void render_sun::calculate()
             m_frozen_COP[i] = cull_COP[i];
         }
         m_frozen_valid = true;
+        m_frozen_frame = Device.dwFrame;
+        m_frozen_pos = Device.vCameraPosition;
+        m_frozen_dir = Device.vCameraDirection;
+        m_frozen_sun = L_dir;
+        m_frozen_fov = Device.fFOV;
     }
     else
     {
@@ -387,11 +482,83 @@ void render_sun::calculate()
     {
         process_cascade(TaskRange<u32>(0, R__NUM_SUN_CASCADES));
     }
+#if defined(USE_VK)
+    if (record_gate.fetch_or(1) & 2)
+        record();
+#endif
 }
 
 
+#if defined(USE_VK)
+void tree_prepare_frame();
+
+// Тени солнца пишет рабочий поток, пока поток кадра рисует мир. Буферы вторичные: проходы открывает поток кадра на
+// прежнем месте, поэтому порядок и картинка те же, а лишние разрезы буфера кадра исчезают.
+void render_sun::record_start()
+{
+    record_task = nullptr;
+    auto* const target = RImplementation.Target;
+    if (!g_vk_mt_lights || !o.active || !main_task || !o.mt_calc_enabled || !target->rt_smap_atlas ||
+        contexts_ids[1] == CHW::IMM_CTX_ID)
+        return;
+    const GLuint none[3]{};
+    if (!vk_backend_secondary_prepare(none, target->rt_smap_atlas->pRT, 1))
+        return;
+    vk_backend_frame_open(); // ограждение кадра: до него буферы и константы прошлых кадров ещё заняты
+    tree_prepare_frame();
+    if (RImplementation.Details)
+        RImplementation.Details->prepare_frame();
+    // Ждать список внутри задачи нельзя: поток, который его ещё собирает, ожидая свои части берёт чужие задачи -- взяв
+    // эту, он ждал бы сам себя (_z75 зависала). Запись начинает тот, кто пришёл вторым: сбор списков или этот вызов.
+    if (record_gate.fetch_or(2) & 1)
+        record_task = &TaskScheduler->AddTask([this] { record(); });
+}
+
+void render_sun::record()
+{
+    ZoneScoped;
+    if (!m_direct_atlas)
+        return;
+    auto* const target = RImplementation.Target;
+    const u32 context = contexts_ids[1]; // все каскады -- одним контекстом: у первого номер потока кадра
+    for (u32 i = 0; i < R__NUM_SUN_CASCADES; ++i)
+    {
+        if (!m_redraw_cascade[i])
+            continue;
+        auto& dsgraph = RImplementation.get_context(contexts_ids[i]);
+        const bool bNormal = !dsgraph.mapNormalPasses[0][0].empty() || !dsgraph.mapMatrixPasses[0][0].empty();
+        const bool bSpecial = !dsgraph.mapNormalPasses[1][0].empty() || !dsgraph.mapMatrixPasses[1][0].empty() ||
+            !dsgraph.mapSorted.empty();
+        if (!bNormal || bSpecial || !vk_backend_secondary_begin(context, 1))
+            continue; // нарисует render(), как раньше
+        CBackend& cmd_list = dsgraph.cmd_list;
+        const u32 own = cmd_list.context_id;
+        cmd_list.context_id = context;
+        cmd_list.Invalidate();
+        target->phase_smap_direct_atlas(cmd_list, i, false);
+        cmd_list.set_xform_world(Fidentity);
+        cmd_list.set_xform_view(Fidentity);
+        cmd_list.set_xform_project(sun->X.D[i].combine);
+        dsgraph.render_graph(0);
+        if (R2_SUN_DETAILS_ON())
+            RImplementation.Details->Render(cmd_list, &dsgraph.o.view_frustum);
+        sun->X.D[i].transluent = FALSE;
+        vk_backend_secondary_end(context);
+        recorded_cmd[i] = vk_backend_secondary_take(context);
+        cmd_list.context_id = own;
+        cmd_list.Invalidate();
+        recorded_ok[i] = true;
+    }
+}
+#endif
+
 void render_sun::render()
 {
+#if defined(USE_VK)
+    if (record_task)
+        TaskScheduler->Wait(*record_task);
+    record_task = nullptr;
+#endif
     if (!o.active)
         return;
 
@@ -417,12 +584,33 @@ void render_sun::render()
             dsgraph.cmd_list.Invalidate();
 #endif
 
+#if defined(USE_VK)
+            if (recorded_ok[cascade_ind])
+            {
+                recorded_ok[cascade_ind] = false;
+                auto* const target = RImplementation.Target;
+                const u32 size = target->rt_smap_depth->dwWidth;
+                vk_backend_secondary_depth_area(
+                    target->rt_smap_atlas->pRT, cascade_ind * size, 0, size, size, recorded_cmd[cascade_ind], 1);
+                accumulate_cascade(cascade_ind);
+                continue;
+            }
+            const bool atlas = m_direct_atlas;
+#else
+            constexpr bool atlas = false;
+#endif
+
             bool bNormal = !dsgraph.mapNormalPasses[0][0].empty() || !dsgraph.mapMatrixPasses[0][0].empty();
             bool bSpecial = !dsgraph.mapNormalPasses[1][0].empty() || !dsgraph.mapMatrixPasses[1][0].empty() ||
                 !dsgraph.mapSorted.empty();
             if ((bNormal || bSpecial) && m_redraw_cascade[cascade_ind])
             {
-                RImplementation.Target->phase_smap_direct(dsgraph.cmd_list, sun, cascade_ind);
+#if defined(USE_VK)
+                if (atlas)
+                    RImplementation.Target->phase_smap_direct_atlas(dsgraph.cmd_list, cascade_ind);
+                else
+#endif
+                    RImplementation.Target->phase_smap_direct(dsgraph.cmd_list, sun, cascade_ind);
                 dsgraph.cmd_list.set_xform_world(Fidentity);
                 dsgraph.cmd_list.set_xform_view(Fidentity);
                 dsgraph.cmd_list.set_xform_project(sun->X.D[cascade_ind].combine);
@@ -481,10 +669,15 @@ void render_sun::flush()
     // Замороженные каскады в атласе остаются прежними, как и их карты.
     if (m_combine_this_frame)
     {
-        for (u32 cascade_ind = 0; cascade_ind < R__NUM_SUN_CASCADES; ++cascade_ind)
+        if (m_direct_atlas)
+            vk_backend_target_ready(RImplementation.Target->rt_smap_atlas->pRT);
+        else
         {
-            if (m_redraw_cascade[cascade_ind])
-                RImplementation.Target->sun_combine_atlas_update(cascade_ind);
+            for (u32 cascade_ind = 0; cascade_ind < R__NUM_SUN_CASCADES; ++cascade_ind)
+            {
+                if (m_redraw_cascade[cascade_ind])
+                    RImplementation.Target->sun_combine_atlas_update(cascade_ind);
+            }
         }
     }
 #endif
@@ -524,7 +717,11 @@ void render_sun::accumulate_cascade(u32 cascade_ind)
 #if defined(USE_VK)
     // Решение на весь кадр принимает ближний каскад: он всегда первый.
     if (cascade_ind == 0)
+    {
         m_combine_this_frame = RImplementation.o.sun_in_combine && !target->use_minmax_sm_this_frame();
+        if (!m_combine_this_frame && (m_independent || m_direct_atlas))
+            m_frozen_valid = false; // старому пути нужны карты с общим набором матриц
+    }
     if (m_combine_this_frame)
     {
         target->accum_direct_combine(dsgraph.cmd_list, cascade_ind, m_sun_cascades[cascade_ind].xform,

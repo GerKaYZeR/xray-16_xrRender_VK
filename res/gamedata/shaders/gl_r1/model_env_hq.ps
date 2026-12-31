@@ -50,6 +50,7 @@ half4 	_main	( v2p I )
 #endif
 	half3	light	= lerp	(l_base + l_sun, lq, I.c1.w);
 #ifdef R1P
+	light		+= r1p_lamp_fill(N);
 	// Спекуляр от солнца, затухающий вместе с солнечным членом при переходе на LQ.
 	half3	view_dir  = normalize(eye_position - I.pos_w.xyz);
 	half3	light_dir = normalize(-L_sun_dir_w);

@@ -245,11 +245,33 @@ Shader* CResourceManager::_cpp_Create(
     // Compile element
     {
         C.iElement = 5;
+#if RENDER == R_R1
+        C.bDetail = m_textures_description.GetDetailTexture(C.L_textures[0], C.detail_texture, C.detail_scaler);
+#else
         C.bDetail = FALSE;
+#endif
         ShaderElement E;
         C._cpp_Compile(&E);
         S.E[5] = _CreateElement(std::move(E));
     }
+#if defined(USE_VK) && RENDER == R_R1
+    if (!ps_r1p) // у R1P свет фонаря попиксельный, с тенями, -- своим проходом
+    {
+        C.iElement = SE_R1_NORMAL_SPOT;
+        C.bDetail = m_textures_description.GetDetailTexture(C.L_textures[0], C.detail_texture, C.detail_scaler);
+        ShaderElement E;
+        C._cpp_Compile(&E);
+        S.E[SE_R1_NORMAL_SPOT] = _CreateElement(std::move(E));
+    }
+    if (!ps_r1p)
+    {
+        C.iElement = SE_R1_NORMAL_SPOT_LQ;
+        C.bDetail = m_textures_description.GetDetailTexture(C.L_textures[0], C.detail_texture, C.detail_scaler);
+        ShaderElement E;
+        C._cpp_Compile(&E);
+        S.E[SE_R1_NORMAL_SPOT_LQ] = _CreateElement(std::move(E));
+    }
+#endif
 
     // Search equal in shaders array
     for (u32 it = 0; it < v_shaders.size(); it++)

@@ -99,6 +99,8 @@ public:
     ref_rt rt_r1p_refl, rt_r1p_face, rt_r1p_face_zb, rt_r1p_ssr; // R1P: отражения (R1P_Reflection.cpp)
     ref_shader s_r1p_copy_face, s_r1p_copy_frame;
     ref_geom g_r1p_copy;
+    ref_rt rt_r1p_shafts; // R1P: лучи солнца (R1P_SunShafts.cpp)
+    ref_shader s_r1p_shafts, s_r1p_shafts_add;
     ref_rt rt_smap_depth; // R1P: карта глубины солнца ($user$smap_depth)
     // Второй вид оптики (Gunslinger): мир с узким полем зрения, из него линза сложится в кадре
     ref_rt rt_scope;

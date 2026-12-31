@@ -272,11 +272,9 @@ void CScriptEngine::print_stack(lua_State* L)
     if (L == nullptr)
         L = lua();
 
-    if (lua_isstring(L, -1))
-    {
-        pcstr err = lua_tostring(L, -1);
-        script_log(LuaMessageType::Error, "%s", err);
-    }
+    // Frames are logged as errors, and an error line prints the stack, so the frames must not print it again.
+    const bool isNested = logReenterability;
+    logReenterability = true;
 
     lua_Debug l_tDebugInfo;
     for (int i = 0; lua_getstack(L, i, &l_tDebugInfo); i++)
@@ -314,6 +312,8 @@ void CScriptEngine::print_stack(lua_State* L)
         }
         // -Giperion
     }
+
+    logReenterability = isNested;
 }
 
 void CScriptEngine::log_value(lua_State* L, pcstr name, int depth)
@@ -629,6 +629,119 @@ bool mobile_adapt(pcstr script_path, const char* text, size_t size, xr_string& o
 } // namespace
 #endif
 
+namespace
+{
+// Правки скриптов Тени Чернобыля под отличия движка. Правка срабатывает, только если в скрипте
+// есть точная подстрока, так что скрипты других игр и моды её не затрагивают.
+//
+// task_manager.script: при записи "нет цели" пишется w_u32(-1), а при чтении проверяется
+// ~= -1. В оригинале r_u32 отдавал число со знаком, здесь -- без знака (4294967295), поэтому
+// пустая цель считалась настоящей, и загрузка сохранения падала на alife():object(...).
+#if defined(XR_PLATFORM_ANDROID)
+// К116. has_alife_info(имя) -- проверка сюжетной метки, её зовёт каждое условие логики НПС и предметов. В скрипте это два
+// вызова через luabind; вместо них одна функция движка с тем же ответом. Только если текст функции -- оригинальный: своя
+// версия мода остаётся как есть.
+bool soc_native_info(xr_string& out)
+{
+    constexpr pcstr head = "function has_alife_info(info_id)";
+    constexpr pcstr original = "localaa=alife()ifaa==nilthenreturnfalseendreturnaa:has_info(0,info_id)end";
+    const size_t from = out.find(head);
+    if (from == xr_string::npos)
+        return false;
+    size_t at = from + xr_strlen(head);
+    for (pcstr want = original; *want;)
+    {
+        if (at >= out.size())
+            return false;
+        const char c = out[at];
+        if (c == ' ' || c == '\t' || c == '\r' || c == '\n')
+            ++at;
+        else if (c == '-' && at + 1 < out.size() && out[at + 1] == '-' && out.compare(at, 4, "--[[") != 0)
+            while (at < out.size() && out[at] != '\n')
+                ++at;
+        else if (c == *want)
+            ++at, ++want;
+        else
+            return false;
+    }
+    const xr_string body = out.substr(from + xr_strlen(head), at - from - xr_strlen(head));
+    out.replace(from, at - from, "has_alife_info = xr_has_alife_info or function(info_id)" + body);
+    return true;
+}
+#endif
+
+bool soc_script_compat(pcstr script_path, const char* text, size_t size, xr_string& out)
+{
+    pcstr name = script_path;
+    for (pcstr p = script_path; *p; ++p)
+        if (*p == '\\' || *p == '/')
+            name = p + 1;
+    string64 base;
+    xr_strcpy(base, name);
+    if (char* dot = strrchr(base, '.'))
+        *dot = 0;
+    xr_strlwr(base);
+
+#if defined(XR_PLATFORM_ANDROID)
+    if (!xr_strcmp(base, "_g"))
+    {
+        // printf оригинала собирает строку, а log() её никуда не пишет: на каждый вызов -- работа и мусор для сборщика.
+        // Меняется только эта точная строка; printf мода, который пишет сам, остаётся как есть.
+        constexpr pcstr head = "function printf(fmt,...)";
+        constexpr pcstr body = "log(string.format(fmt,...))";
+        out.assign(text, size);
+        const size_t fn = out.find(head);
+        const size_t at = fn == xr_string::npos ? fn : out.find(body, fn);
+        bool changed = false;
+        if (at != xr_string::npos && out.find_first_not_of(" \t\r\n", fn + xr_strlen(head)) == at)
+        {
+            out.erase(at, xr_strlen(body));
+            changed = true;
+        }
+        changed |= soc_native_info(out);
+        return changed;
+    }
+#endif
+    if (!xr_strcmp(base, "dialog_manager"))
+    {
+        // Запомненная фраза не нашлась в таблице: оригинал нарочно ломал скрипт (local a = lll.phrase + 1), и ошибка
+        // роняла игру при разговоре с раненым на Свалке и в других диалогах (бета-тест 26.10). Теперь память о фразе
+        // просто сбрасывается, фраза считается недоступной.
+        constexpr pcstr bad_line = "local a = lll.phrase + 1";
+        constexpr pcstr call = "local value, number = calculate_predicate(npc, ttt )";
+        out.assign(text, size);
+        bool changed = false;
+        size_t at = out.find(bad_line);
+        if (at != xr_string::npos)
+        {
+            out.replace(at, xr_strlen(bad_line), "sel_tbl[npc:id()] = nil");
+            changed = true;
+        }
+        at = out.find(call);
+        if (at != xr_string::npos)
+        {
+            out.replace(at, xr_strlen(call),
+                "local value, number = false, 0 if ttt ~= nil then value, number = calculate_predicate(npc, ttt) end");
+            changed = true;
+        }
+        return changed;
+    }
+    if (xr_strcmp(base, "task_manager") != 0)
+        return false;
+
+    constexpr pcstr from = "if self.task_info[id].type == \"defend_lager\" then";
+    constexpr pcstr to = "if self.task_info[id].type == \"defend_lager\" and self.task_info[id].selected_target"
+                         " and self.task_info[id].selected_target ~= 4294967295"
+                         " and alife():object(self.task_info[id].selected_target) then";
+    out.assign(text, size);
+    const size_t at = out.find(from);
+    if (at == xr_string::npos)
+        return false;
+    out.replace(at, xr_strlen(from), to);
+    return true;
+}
+} // namespace
+
 bool CScriptEngine::do_file(LPCSTR caScriptName, LPCSTR caNameSpaceName)
 {
     int start = lua_gettop(lua());
@@ -665,6 +778,13 @@ bool CScriptEngine::do_file(LPCSTR caScriptName, LPCSTR caNameSpaceName)
                 Msg("* DScript: %s дополнен", caScriptName);
             }
         }
+    }
+    // Правки скриптов Тени Чернобыля под отличия движка.
+    xr_string compat;
+    if (soc_script_compat(caScriptName, script_text, script_size, compat))
+    {
+        script_text = compat.c_str();
+        script_size = compat.size();
     }
 #if defined(XR_PLATFORM_ANDROID)
     xr_string adapted;
@@ -929,13 +1049,14 @@ bool CScriptEngine::print_output(lua_State* L, pcstr caScriptFileName, int error
         Msg("%sSCRIPT ERROR: %s\n", logHeader, caErrorText);
     }
 
+    // Error handlers call this with the error message on top of the stack.
+    const pcstr S = lua_gettop(L) > 0 && lua_isstring(L, -1) ? lua_tostring(L, -1) : nullptr;
+
     if (errorCode)
-        print_error(L, errorCode);
+        print_error(L, errorCode, S);
 
-    if (!lua_isstring(L, -1))
+    if (!S)
         return false;
-
-    const auto S = lua_tostring(L, -1);
 
     if (!xr_strcmp(S, "cannot resume dead coroutine"))
     {
@@ -966,7 +1087,7 @@ bool CScriptEngine::print_output(lua_State* L, pcstr caScriptFileName, int error
     return true;
 }
 
-void CScriptEngine::print_error(lua_State* L, int iErrorCode)
+void CScriptEngine::print_error(lua_State* L, int iErrorCode, pcstr message)
 {
     CScriptEngine* scriptEngine = GetInstance(L);
     VERIFY(scriptEngine);
@@ -978,28 +1099,35 @@ void CScriptEngine::print_error(lua_State* L, int iErrorCode)
         return;
     }
 
+    pcstr header = nullptr;
+
     switch (iErrorCode)
     {
     case LUA_ERRRUN:
-        scriptEngine->script_log(LuaMessageType::Error, "SCRIPT RUNTIME ERROR");
+        header = "SCRIPT RUNTIME ERROR";
         break;
     case LUA_ERRMEM:
-        scriptEngine->script_log(LuaMessageType::Error, "SCRIPT ERROR (memory allocation)");
+        header = "SCRIPT ERROR (memory allocation)";
         break;
     case LUA_ERRERR:
-        scriptEngine->script_log(LuaMessageType::Error, "SCRIPT ERROR (while running the error handler function)");
+        header = "SCRIPT ERROR (while running the error handler function)";
         break;
     case LUA_ERRFILE:
-        scriptEngine->script_log(LuaMessageType::Error, "SCRIPT ERROR (while running file)");
+        header = "SCRIPT ERROR (while running file)";
         break;
     case LUA_ERRSYNTAX:
-        scriptEngine->script_log(LuaMessageType::Error, "SCRIPT SYNTAX ERROR");
+        header = "SCRIPT SYNTAX ERROR";
         break;
     case LUA_YIELD:
         scriptEngine->script_log(LuaMessageType::Info, "Thread is yielded");
-        break;
+        return;
     default: NODEFAULT;
     }
+
+    if (message)
+        scriptEngine->script_log(LuaMessageType::Error, "%s: %s", header, message);
+    else
+        scriptEngine->script_log(LuaMessageType::Error, "%s", header);
 }
 
 void CScriptEngine::flush_log()

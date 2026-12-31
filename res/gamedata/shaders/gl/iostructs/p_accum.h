@@ -1,5 +1,8 @@
 
-out vec4 SV_Target;
+#ifndef MSAA_OPTIMIZATION
+#define LAMP_DUST
+#endif
+#include "lamp_frame.h"
 #ifdef GBUFFER_OPTIMIZATION
 #ifndef XR_GLSL_ES  // gl_FragCoord is a reserved built-in in GLSL ES
 in vec4 gl_FragCoord;
@@ -34,7 +37,11 @@ void main()
 #endif
 #else
 #ifdef GBUFFER_OPTIMIZATION
+#ifndef LAMP_FRAME_OFF
+	lamp_out( _main( p_accum_omni_tc, gl_FragCoord ), p_accum_omni_tc.xy / p_accum_omni_tc.w );
+#else
 	SV_Target = _main ( p_accum_omni_tc, gl_FragCoord );
+#endif
 #else
 	SV_Target = _main ( p_accum_omni_tc );
 #endif

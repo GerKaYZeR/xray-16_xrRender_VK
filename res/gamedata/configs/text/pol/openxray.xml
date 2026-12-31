@@ -132,8 +132,17 @@
 	<string id="ui_mm_r1p_torch_shadow">
 		<text>Cienie latarki</text>
 	</string>
+	<string id="ui_mm_r1p_lamps">
+		<text>Lampy w kadrze</text>
+	</string>
+	<string id="ui_mm_r1p_lamps_all">
+		<text>wszystkie</text>
+	</string>
 	<string id="ui_mm_r1p_lamp_shadows">
 		<text>Cienie lamp</text>
+	</string>
+	<string id="ui_mm_r1p_obj_light">
+		<text>Œwiat³o lamp na obiektach</text>
 	</string>
 	<string id="ui_mm_r1p_wet">
 		<text>Mokre powierzchnie</text>
@@ -143,6 +152,12 @@
 	</string>
 	<string id="ui_mm_r1p_refl_world">
 		<text>Œwiat w odbiciach</text>
+	</string>
+	<string id="ui_mm_r1p_refl_power">
+		<text>Si³a odbiæ</text>
+	</string>
+	<string id="ui_mm_r1p_water_shore">
+		<text>Miêkki brzeg</text>
 	</string>
 	<string id="ui_mm_r1p_ssr">
 		<text>Odbicia ekranowe</text>

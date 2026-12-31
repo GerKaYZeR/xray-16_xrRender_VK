@@ -117,9 +117,12 @@ CRenderTarget::CRenderTarget()
     if (ps_r1p)
     {
         rt_smap_depth.create(r1p_RT_smap_depth, 2048, 1024, HW.Caps.fDepth, 0, { CRT::CreateSurface });
-        rt_r1p_lsmap.create(r1p_RT_lsmap, 1536, 1536, HW.Caps.fDepth, 0, { CRT::CreateSurface }); // раскладка -- R1P_LightShadow.cpp
+        rt_r1p_lsmap.create(r1p_RT_lsmap, 2304, 2304, HW.Caps.fDepth, 0, { CRT::CreateSurface }); // раскладка -- R1P_LightShadow.cpp
+    }
+    if (r1p_full())
+    {
         // Отражения: шейдеры ссылаются на эти цели всегда, поэтому есть и при выключенных настройках.
-        rt_r1p_refl.create(r1p_RT_refl, R1P_REFL_FACE * 3, R1P_REFL_FACE * 2, D3DFMT_A8R8G8B8);
+        rt_r1p_refl.create(r1p_RT_refl, R1P_REFL_FACE * 3, R1P_REFL_FACE * 4, D3DFMT_A16B16G16R16F);
         rt_r1p_face.create(r1p_RT_face, R1P_REFL_FACE, R1P_REFL_FACE, HW.Caps.fTarget);
         rt_r1p_face_zb.create(r1p_RT_face_zb, R1P_REFL_FACE, R1P_REFL_FACE, HW.Caps.fDepth, 0, { CRT::CreateSurface });
         rt_r1p_ssr.create(r1p_RT_ssr, std::max(rtWidth / 2, 64u), std::max(rtHeight / 2, 64u), D3DFMT_A16B16G16R16F);
@@ -127,6 +130,10 @@ CRenderTarget::CRenderTarget()
         s_r1p_copy_face.create("r1p_copy", r1p_RT_face "," r1p_RT_face_zb);
         const xr_string frame = xr_string(r1_RT_generic) + "," + rt_Depth->cName.c_str();
         s_r1p_copy_frame.create("r1p_copy", frame.c_str());
+        rt_r1p_shafts.create(r1p_RT_shafts, std::max(rtWidth / 2, 64u), std::max(rtHeight / 2, 64u), D3DFMT_A16B16G16R16F);
+        s_r1p_shafts.create("r1p_shafts", rt_Depth->cName.c_str());
+        const xr_string shafts = xr_string(r1p_RT_shafts) + "," + rt_Depth->cName.c_str();
+        s_r1p_shafts_add.create("r1p_shafts_add", shafts.c_str());
     }
     g_torch_shadow_supported = ps_r1p != 0;
     g_r1_world_lights = ps_r1p && ps_r1p_world_lights;
@@ -335,8 +342,8 @@ bool CRenderTarget::Perform() const
     const bool post = NeedPostProcess();
 #endif
 #if defined(USE_VK)
-    // Отражениям с экрана нужны цвет и глубина мира в своих целях.
-    const bool ssr = RImplementation.r1p_ssr_on && !menu_frame;
+    // Отражениям с экрана и лучам солнца нужны цвет и глубина мира в своих целях.
+    const bool ssr = (RImplementation.r1p_ssr_on || RImplementation.r1p_shafts_on) && !menu_frame;
 #else
     const bool ssr = false;
 #endif
@@ -361,6 +368,9 @@ void CRenderTarget::Begin()
         RCache.set_ZB(rt_Depth->pRT);
         curWidth = region_width();
         curHeight = region_height();
+#if defined(USE_VK)
+        RCache.ClearRT(rt_Generic, {}); // мир закроет всё; без очистки видеочип загружает прошлый кадр
+#endif
     }
 #if defined(USE_VK)
     // В DX9 set_RT сбрасывал viewport на всю цель, слой Vulkan -- нет: цель мира меньше экрана рисовалась

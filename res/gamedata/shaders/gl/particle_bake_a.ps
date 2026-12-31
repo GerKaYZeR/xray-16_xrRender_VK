@@ -1,0 +1,8 @@
+#include "common.h"
+#include "iostructs\p_particle.h"
+
+// Сборка слоёв пыли: только непрозрачность, канал выбирает маска записи.
+float4 _main( v2p I )
+{
+	return float4( I.c.a * tex2D( s_base, I.tc0 ).a );
+}

@@ -36,6 +36,8 @@ public:
     void add(light* L);
     void render(u32 _priority);
     void render_point(u32 _priority);
+    static Fbox r1p_walls(light& L);
+    void r1p_budget(); // R1P: сколько ламп перерисовывают мир (r1p_lamps)
     void render_spot(u32 _priority);
     void render_ffp();
 

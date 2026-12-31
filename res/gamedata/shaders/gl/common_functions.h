@@ -186,18 +186,11 @@ float3 gbuf_unpack_normal( float2 norm )
 
 float gbuf_pack_hemi_mtl( float hemi, float mtl )
 {
-   uint packed_mtl = uint( ( mtl / 1.333333333 ) * 31.0 );
-//   uint packed_hemi = ( MUST_BE_SET + ( uint( hemi * 255.0 ) << 13 ) + ( ( packed_mtl & uint( 31 ) ) << 21 ) );
-	//	Clamp hemi max value
-	uint packed_hemi = ( MUST_BE_SET + ( uint( saturate(hemi) * 255.9 ) << 13 ) + ( ( packed_mtl & uint( 31 ) ) << 21 ) );
-
-   if( ( packed_hemi & USABLE_BIT_13 ) == 0u )
-      packed_hemi |= USABLE_BIT_14;
-
-   if( ( packed_mtl & uint( 16 ) ) != 0u )
-      packed_hemi |= USABLE_BIT_15;
-
-   return asfloat( packed_hemi );
+	// All that depends on the material alone (one per draw) is a single term; only hemi is per pixel. Same bits as before:
+	// material bit 16 sets USABLE_BIT_13 and USABLE_BIT_15, without it USABLE_BIT_14 is set.
+	uint m = uint( mtl * ( 31.0 / 1.333333333 ) ) & 31u;
+	uint fixed_bits = ( m << 21 ) + ( m >= 16u ? ( MUST_BE_SET | USABLE_BIT_15 ) : ( MUST_BE_SET | USABLE_BIT_14 ) );
+	return asfloat( fixed_bits + ( uint( saturate(hemi) * 255.9 ) << 13 ) );
 }
 
 float gbuf_unpack_hemi( float mtl_hemi )

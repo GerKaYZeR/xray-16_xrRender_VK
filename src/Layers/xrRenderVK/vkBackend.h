@@ -25,6 +25,8 @@ struct vk_program_runtime
 {
     GLuint id{};
     shared_str name;
+    s16 nameFlags{ -1 }; // разбор имени один раз: 1 -- листва и трава, 2 -- плоский шейдер листвы, 4 -- combine_1, 8 -- лампы, 16 -- небо, 32 -- облака, 64 -- рельеф с прозрачностью, 128 -- лампы с тенью, 256 -- дальние деревья, 512 -- прозрачность
+    bool mipDither{}; // в шейдере есть константа 205
     s8 liteRate{ -1 }; // «Для слабых»: можно ли закрашивать реже (-1 -- ещё не решено)
     s8 vrs{ -1 }; // можно ли закрашивать блоками (-1 -- ещё не решено)
 
@@ -40,6 +42,9 @@ struct vk_program_runtime
         u64 uploadedFrame{ u64(-1) };
         VkBuffer uploadedBuffer{};
         u32 uploadedOffset{};
+        // Массив, который пишут подряд (кости, трава): начало, занято сейчас, занято когда-либо, сколько на видеочипе.
+        u32 arrayStart{ u32(-1) };
+        u32 arrayUsed{}, arrayMax{}, arrayUploaded{};
     };
     context_globals contexts[R__NUM_CONTEXTS];
     u32 globalsSize{};
@@ -57,6 +62,7 @@ struct vk_program_runtime
 
     VkShaderModule vertex{};
     VkShaderModule fragment{};
+    VkShaderModule fragmentSolid{}; // R1: тот же шейдер без discard -- для проходов без проверки прозрачности
     VkDescriptorSetLayout setLayout{};
     VkPipelineLayout layout{};
     bool valid{};
@@ -103,13 +109,35 @@ extern int g_vk_trace;
 // Замеры внутри отрисовок: сами по себе не бесплатны, поэтому по просьбе.
 extern int g_vk_profile, g_vk_profile_req;
 extern int g_vk_exp;
+extern int g_vk_sky_far; // динамика: небо и облака -- только там, где до них доходит туман
+// Отрисовки основного контекста -- на одной глубине window_z с проверкой «не ближе»; меньше нуля -- как обычно.
+void vk_backend_flat_depth(float window_z);
+// Лампы в кадр: 512 -- combine_1 без буфера света; 2048 (и 4096 -- с пылью) -- лампы прибавляются к кадру; 0 -- как обычно.
+void vk_backend_lamp_frame(u32 bits);
 extern int g_vk_merge;
+extern int g_vk_draw_marks; // отладка: после зависания видеочипа журнал называет отрисовку, на которой он встал
 extern int g_vk_clear_nodepth;
 extern int g_vk_depth_elide;
+extern int g_vk_store_none;
+extern int g_vk_barrier_exact;
 extern int g_vk_pso_warm;
-extern int g_vk_exp2;
 // Опыт: отрисовки шейдеров, в имени которых есть эта подстрока, пропускаются ("-" -- никакие).
 extern string64 g_vk_skip;
+extern int g_vk_tex_soft; // текстуры мира мягче: шаг 1/4 ступени у цвета, 1/2 у рельефа и узора
+extern int g_vk_mip_smart; // один уровень текстуры вместо двух, граница размыта
+extern int g_vk_aniso_smart;
+extern int g_vk_shader_save; // 1 -- лампы, 2 -- тонмаппинг, 4 -- небо и облака, 8 -- нормаль листвы, 16 -- прозрачность раньше рельефа, 32 -- земля в 6 регистрах
+extern bool g_vk_lum_one; // тонмаппинг выключен, множитель яркости всегда 1
+extern bool g_vk_sky_one, g_vk_clouds_one; // у обеих погод одна картинка
+extern int g_vk_foliage_soft; // динамика: листва и трава без анизотропии
+extern int g_vk_foliage_aniso; // 16.5: анизотропия деревьев и травы не выше (0 -- как у мира)
+extern int g_vk_env_blend; // 16.2: смешивать кубмапы окружения заранее (1)
+extern bool g_vk_env_single; // в этом кадре окружение -- один кубмап (env_s0)
+// 16.2: один кубмап вместо двух с весом w; 0 -- не вышло (работают оба)
+GLuint vk_env_blend(const shared_str& a, const shared_str& b, float w);
+void vk_env_blend_reset();
+extern int g_vk_r1_fog;
+extern int g_vk_r1_solid; // R1: сплошное -- шейдером без discard (ранняя проверка глубины)
 extern int g_vk_smap_cull;
 extern int g_vk_proj_cull;
 extern int g_vk_prerotate;
@@ -117,6 +145,7 @@ extern int g_vk_prerotate;
 extern int g_vk_direct;
 // Отправка и показ кадра в отдельном потоке (vkBackend.cpp, vk_present_thread).
 extern int g_vk_present_thread;
+extern int g_vk_material_cache;
 extern int g_vk_bc_decode;
 extern int g_vk_astc;
 extern int g_vk_output_diag;
@@ -129,11 +158,12 @@ extern int g_vk_tex_preview;
 extern int g_vk_tex_lite;
 extern int g_vk_precache_far;
 extern int g_vk_depth_clip;
+extern int g_vk_rotate_manual; // PLAN 4.11: итоговый проход в экран с поворотом в вершинном шейдере (1), отдельный проход поворота (0)
+extern int g_vk_vertex_snorm; // PLAN 16.1: SHORT2/4 как SNORM вместо перевода во float (1), прежний перевод (0)
 extern int g_vk_vertex_convert; // вершины SCALED во float: 0 -- если чип не читает, 1 -- всегда, 2 -- никогда
 // Кадр нужен снимку (скриншот, миниатюра сохранения): он читается из цели
 // вывода, и рисовать мимо неё в этом кадре нельзя.
 extern bool g_vk_capture_pending;
-extern int g_vk_qscan;
 extern int g_vk_vrs;
 extern int g_vk_lite_rate;
 extern int g_vk_present_sharpen;
@@ -177,8 +207,24 @@ void vk_backend_blit(GLuint source, GLuint destination, u32 sourceWidth, u32 sou
     u32 destinationHeight);
 // Глубина цели целиком -- в участок другой цели того же формата (атлас каскадов).
 void vk_backend_copy_depth(GLuint source, GLuint destination, u32 destinationX, u32 destinationY);
+void vk_backend_set_depth_area(u32 context, GLuint depth, u32 x, u32 y, u32 width, u32 height);
+void vk_backend_set_color_area(GLuint color, u32 x, u32 y, u32 width, u32 height); // 0 -- снять
+void vk_backend_target_ready(GLuint target);
 
 // Прочитать цель в память процессора (RGBA8, строка 0 -- сторона NDC y = -1).
+// Чтение цели без ожидания: start -- поток кадра, wait -- любой поток, free -- поток кадра.
+struct vk_readback
+{
+    VkCommandBuffer cmd{};
+    VkFence fence{};
+    VkBuffer staging{};
+    vk_allocation memory{};
+    size_t size{};
+    bool swapRB{};
+};
+bool vk_backend_readback_start(GLuint target, u32& width, u32& height, vk_readback& job, u32 bytesPerPixel = 4);
+bool vk_backend_readback_wait(vk_readback& job, xr_vector<u8>& rgba);
+void vk_backend_readback_free(vk_readback& job);
 bool vk_backend_read_target(GLuint target, u32& width, u32& height, xr_vector<u8>& rgba, u32 bytesPerPixel = 4);
 // Отладка: статистика значений цели по имени (консоль vk_probe).
 void vk_backend_probe(pcstr args);
@@ -198,7 +244,26 @@ bool vk_backend_direct_active();
 // Движок (R1, кадр без пост-обработки): мир рисуется прямо в картинку экрана вместе с глубиной -- ни цель вывода,
 // ни проход вывода (поворот копированием) не нужны. rt и zb -- цель и глубина, в которые мир иначе ложился бы.
 // Бэкенд может отказаться (снимок, VRS, разрешение): тогда всё идёт прежним путём.
-void vk_backend_scene_direct(GLuint rt, GLuint zb);
+// keepDepth -- глубина мира понадобится после прохода (искажения участком).
+// post -- после мира движок позовёт vk_backend_post.
+void vk_backend_scene_direct(GLuint rt, GLuint zb, bool keepDepth = false, bool post = false);
+// Пост-обработка без выборок соседей (шум, серость, цвет) -- отрисовкой в проходе мира, которая читает свой же пиксель.
+// Формула -- gl_r1/postprocess.ps. noise -- текстура шума.
+struct vk_post_params
+{
+    float noise0[2], noise1[2]; // координаты шума в углах цели: (0, 0) и (ширина, высота)
+    float base[4];              // множитель цвета, w -- доля кадра без шума
+    float gray[4];              // веса серости, w -- доля цвета
+    float add[4];               // прибавка яркости
+};
+bool vk_backend_post_possible(GLuint rt, GLuint noise);
+bool vk_backend_post(const vk_post_params& params, GLuint noise);
+extern int g_vk_direct_fetch;
+// Искажения участком (R1, PLAN 4.18): возможно ли; карта участка (x, y, w, h -- пиксели цели, отсчёт снизу; отрисовки в
+// цели color и depth идут в неё); копия участка картинки и сведение, после него открыт итоговый проход.
+bool vk_backend_heat_possible(GLuint rt);
+bool vk_backend_heat_begin(GLuint color, GLuint depth, s32 x, s32 y, s32 w, s32 h);
+void vk_backend_heat_compose();
 // Мир этого кадра действительно рисуется в экран.
 bool vk_backend_scene_direct_active();
 extern int g_vk_direct_scene;
@@ -215,9 +280,14 @@ void vk_backend_submit_context(u32 context);
 //   pass_end     -- поток кадра.
 // Без динамического рендеринга (запасной путь) prepare отказывается, и всё идёт прежним путём.
 extern int g_vk_mt_lights;
-bool vk_backend_secondary_prepare(const GLuint color[3], GLuint depth);
-bool vk_backend_secondary_begin(u32 context);
+// set -- номер набора целей: 0 -- лампы, 1 -- солнце (пишутся одновременно).
+bool vk_backend_secondary_prepare(const GLuint color[3], GLuint depth, u32 set = 0);
+bool vk_backend_secondary_begin(u32 context, u32 set = 0);
 void vk_backend_secondary_end(u32 context);
+VkCommandBuffer vk_backend_secondary_take(u32 context); // дописанный буфер контекста (может быть пустым)
+// Проход глубины по участку цели с очисткой: в нём исполняется один вторичный буфер.
+void vk_backend_secondary_depth_area(GLuint depth, u32 x, u32 y, u32 width, u32 height, VkCommandBuffer commands, u32 set);
+void vk_backend_frame_open(); // начать запись кадра: после этого рабочие потоки могут писать свои буферы
 void vk_backend_secondary_pass_begin();
 void vk_backend_secondary_execute(u32 context);
 void vk_backend_secondary_pass_end();

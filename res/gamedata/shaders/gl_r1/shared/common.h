@@ -7,6 +7,11 @@
 #ifndef SHARED_COMMON_H
 #define SHARED_COMMON_H
 
+
+// XR_MP: half precision for vertex lighting colours (common.h, *.vs). The engine defines XR_MP as empty when r1_fp16 is 0.
+#ifndef XR_MP
+#define XR_MP mediump
+#endif
 #define half        float
 #define half2       vec2
 #define half3       vec3
@@ -84,7 +89,7 @@ void	sincos(float x, out float s, out float c) { s = sin(x); c = cos(x); }
 	uniform highp float3x4 	m_WV;
 	uniform highp float3x4     m_W;
 	//	Used by VS only
-	uniform highp float4 	L_material;	// 0,0,0,mid
+	uniform XR_MP float4 	L_material;	// 0,0,0,mid
 	uniform highp float4          hemi_cube_pos_faces;
 	uniform highp float4          hemi_cube_neg_faces;
 	uniform highp float4 		dt_params;	//	Detail params
@@ -107,12 +112,12 @@ void	sincos(float x, out float s, out float c) { s = sin(x); c = cos(x); }
 
 	uniform highp float4 	fog_plane;
 	uniform highp float4 	fog_params;		// x=near*(1/(far-near)), ?,?, w = -1/(far-near)
-	uniform highp float4 	fog_color;
+	uniform XR_MP float4 	fog_color;
 
-	uniform highp float4 	L_ambient;		// L_ambient.w = skynbox-lerp-factor
-	uniform highp float3 	L_sun_color;
+	uniform XR_MP float4 	L_ambient;		// L_ambient.w = skynbox-lerp-factor
+	uniform XR_MP float3 	L_sun_color;
 	uniform highp float3 	L_sun_dir_w;
-	uniform highp float4 	L_hemi_color;
+	uniform XR_MP float4 	L_hemi_color;
 
 	uniform highp float3 		eye_position;
 

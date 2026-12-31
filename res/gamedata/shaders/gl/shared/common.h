@@ -6,6 +6,12 @@
 #ifndef SHARED_COMMON_H
 #define SHARED_COMMON_H
 
+// XR_MP: half precision for local colour/light variables in the dynamic lighting shaders
+// (combine_1, hmodel, lmodel, accum_*; PLAN 4.9). The engine defines XR_MP as empty when r2_fp16 is 0.
+#ifndef XR_MP
+#define XR_MP mediump
+#endif
+
 #define half        float
 #define half2       vec2
 #define half3       vec3

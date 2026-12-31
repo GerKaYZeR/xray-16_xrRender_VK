@@ -1,5 +1,8 @@
 #include "common.h"
 #include "skin.h"
+#ifdef R1_FL
+#include "r1_flashlight.h"
+#endif
 
 struct vf
 {
@@ -56,6 +59,9 @@ vf _main (v_model v)
 	o.tan_w			= r1p_make_tan(mul(m_W, v.T), mul(m_W, v.B), norm_w);
 #endif
 
+#ifdef R1_FL
+	r1_fl_out(pos_w4, norm_w);
+#endif
 	return o;
 }
 

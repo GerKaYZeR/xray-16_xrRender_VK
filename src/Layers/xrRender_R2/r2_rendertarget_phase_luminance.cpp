@@ -22,9 +22,35 @@ struct v_filter
 #pragma pack(pop)
 }
 
+extern int ps_r2_lum_skip;
+u32 r2_lum_known = 0; // сколько кадров подряд записана единица; новые цели обнуляют (r2_rendertarget.cpp)
+
 void CRenderTarget::phase_luminance()
 {
     using namespace phase_luminance;
+
+#if defined(USE_VK)
+    // Тонмаппинг выключен -- три прохода ниже при любом кадре дают множитель 1. Две цели меняются местами каждый кадр:
+    // единица записывается в обе, дальше считать нечего.
+    {
+        if (ps_r2_lum_skip && !ps_r2_ls_flags.test(R2FLAG_TONEMAP))
+        {
+            g_vk_lum_one = r2_lum_known >= 4;
+            if (r2_lum_known < 4)
+            {
+                ++r2_lum_known;
+                RCache.ClearRT(rt_LUM_pool[Device.dwFrame % HW.Caps.iGPUNum * 2 + 1], { 1.f, 1.f, 1.f, 1.f });
+            }
+            RCache.set_Stencil(FALSE);
+            RCache.set_CullMode(CULL_NONE);
+            RCache.set_ColorWriteEnable();
+            RCache.set_Z(true);
+            return;
+        }
+        r2_lum_known = 0;
+        g_vk_lum_one = false;
+    }
+#endif
 
     u32 Offset = 0;
 #ifdef USE_DX9 // XXX: check why eps is 0 for other renderers

@@ -81,9 +81,9 @@ float4 	_main (v2p_volume  I)
 	float4	current = mul (m_shadow, float4(P, 1.0));
 	float4	delta = mul (m_shadow, float4(direction, 0.0));
 
-	float res = 0.0;
-	float max_density = sun_shafts_intensity.x;
-	float density = max_density/float(RAY_SAMPLES);
+	XR_MP float res = 0.0;
+	XR_MP float max_density = sun_shafts_intensity.x;
+	XR_MP float density = max_density/float(RAY_SAMPLES);
 
  	if (depth < 0.01) res = max_density; // filter for the sky
 
@@ -106,7 +106,7 @@ float4 	_main (v2p_volume  I)
 		current -= delta;
 	}
 
-	float fSaturation = -Ldynamic_dir.z;
+	XR_MP float fSaturation = -Ldynamic_dir.z;
 
 	//	Normalize dot product to
 	fSaturation	= 0.5*fSaturation+0.5;

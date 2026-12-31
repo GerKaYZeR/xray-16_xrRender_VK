@@ -159,6 +159,7 @@ extern ECORE_API int ps_vk_sky_skip;
 extern ECORE_API int ps_r1p_sun_shadow;
 extern ECORE_API float ps_r1p_sun_dist;
 extern ECORE_API int ps_r1p_sun_period;
+extern ECORE_API int ps_r1p_sun_far_period;
 extern ECORE_API float ps_r1p_sun_near;
 extern ECORE_API int ps_r1p_world_lights;
 extern ECORE_API int ps_r1_spot_merge;
@@ -166,6 +167,9 @@ extern ECORE_API int ps_r1_spot_models;
 extern ECORE_API int ps_r1_light_cull;
 extern ECORE_API int ps_r1p_torch_shadow;
 extern ECORE_API u32 ps_r1p_lamp_shadows;
+extern ECORE_API u32 ps_r1p_lamps;
+extern ECORE_API int ps_r1p_lamp_walls;
+extern ECORE_API int ps_r1p_lamp_cut;
 extern ECORE_API u32 ps_r1p_parallax;
 extern ECORE_API u32 ps_r_upscale; // растяжка кадра меньше экрана: 0 -- обычная, 1 -- SGSR 1, 2 -- FSR 1
 extern ECORE_API int ps_r_upscale_sharp; // резкость растяжки, 0-100
@@ -178,6 +182,10 @@ extern ECORE_API int ps_r1p_wet;
 extern ECORE_API float ps_r1p_wet_dist;
 extern ECORE_API int ps_r1p_refl_world;
 extern ECORE_API float ps_r1p_refl_dist;
+extern ECORE_API float ps_r1p_obj_light;
+extern ECORE_API float ps_r1p_shafts_power;
+extern ECORE_API float ps_r1p_refl_power;
+extern ECORE_API float ps_r1p_water_shore;
 extern ECORE_API u32 ps_r_ssr_mode;
 extern ECORE_API const xr_token qr_ssr_mode_token[];
 extern ECORE_API int ps_r1_vbsplit;

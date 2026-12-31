@@ -134,12 +134,22 @@ struct render_sun : public i_render_phase
 {
     render_sun() : i_render_phase("sun_render") {}
 
+#if defined(USE_VK)
+    void record_start();
+    void record();
+    Task* record_task{};
+    std::atomic<u32> record_gate{}; // 1 -- списки каскадов собраны, 2 -- кадр открыт
+    VkCommandBuffer recorded_cmd[R__NUM_SUN_CASCADES]{};
+    bool recorded_ok[R__NUM_SUN_CASCADES]{};
+#endif
+
     void init() override;
     void calculate() override;
     void render() override;
     void flush() override;
 
     void accumulate_cascade(u32 cascade_ind);
+    bool maps_free() const { return m_direct_atlas; } // срезы каскадов в rt_smap_depth сейчас никому не нужны
 
     sun::cascade m_sun_cascades[R__NUM_SUN_CASCADES];
 
@@ -156,6 +166,23 @@ struct render_sun : public i_render_phase
     CFrustum m_frozen_frustum[R__NUM_SUN_CASCADES];
     Fvector3 m_frozen_COP[R__NUM_SUN_CASCADES]{};
     bool m_frozen_valid{};
+    // умное обновление (r2_sun_smart): когда и откуда снят набор
+    u32 m_frozen_frame{};
+    Fvector m_frozen_pos{}, m_frozen_dir{}, m_frozen_sun{};
+    float m_frozen_fov{};
+    // r2_sun_smart 1 при солнце в combine_1: каждая точка берёт первый каскад, в чью коробку попала, поэтому
+    // каскады независимы -- у каждого свои матрицы и своё время (стык по матрице соседа нужен только старому пути).
+    struct cascade_state
+    {
+        bool valid{};
+        u32 frame{};
+        float time{};
+        float fov{};
+        Fvector pos{}, dir{}, sun{};
+    } m_cs[R__NUM_SUN_CASCADES];
+    bool m_independent{}; // каскады живут порознь
+    bool m_direct_atlas{}; // каскады рисуются сразу в общую карту
+    u32 m_atlas_id{};
     // Какие карты теней перерисовываются в этом кадре.
     //
     // Now that each cascade owns its map, they need not be redrawn together.
@@ -380,7 +407,11 @@ private:
 public:
     void render_forward();
     void render_indirect(light* L) const;
-    void render_lights(light_Package& LP);
+    // before_accum -- то, что рисуется в накопитель света раньше ламп (самосвечение).
+    void lights_cull(light_Package& LP); // убрать лампы, от которых на экран ничего не попадёт
+    void lights_prepare(light_Package& LP);
+    void lights_start(light_Package& LP);
+    void render_lights(light_Package& LP, const std::function<void()>& before_accum = {});
 
     render_main r_main;
 #if RENDER != R_R2
@@ -403,6 +434,10 @@ public:
     // HW-occlusion culling
     u32 occq_begin(u32& ID) { return HWOCC.occq_begin(ID); }
     void occq_end(u32& ID) { HWOCC.occq_end(ID); }
+#if defined(USE_VK)
+    bool occq_ready(u32 ID) { return HWOCC.occq_ready(ID); }
+#endif
+    u32 occq_epoch() const { return HWOCC.epoch; }
     auto occq_get(u32& ID, bool* ready = nullptr) { return HWOCC.occq_get(ID, ready); }
 
     ICF void apply_object(CBackend& cmd_list, IRenderable* O)

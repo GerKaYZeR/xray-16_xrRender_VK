@@ -7,6 +7,9 @@
 
 #include "xrEngine/Environment.h"
 #include "xrEngine/xr_efflensflare.h"
+#if defined(USE_VK)
+#include "Layers/xrRenderVK/vkBackend.h"
+#endif
 
 namespace xray::render::RENDER_NAMESPACE
 {
@@ -196,6 +199,10 @@ void dxEnvironmentRender::lerp(CEnvDescriptorMixer& currentEnv, IEnvDescriptorRe
             t->Load();
     }
 #endif
+#if defined(USE_VK)
+    g_vk_sky_one = pA->sky_texture == pB->sky_texture;
+    g_vk_clouds_one = pA->clouds_texture == pB->clouds_texture;
+#endif
     //. Setup skybox textures, somewhat ugly
     auto e0 = sky_r_textures[0].second->surface_get();
     auto e1 = sky_r_textures[1].second->surface_get();
@@ -212,6 +219,21 @@ void dxEnvironmentRender::lerp(CEnvDescriptorMixer& currentEnv, IEnvDescriptorRe
     const bool menu_pp = g_pGamePersistent->OnRenderPPUI_query();
     e0 = menu_pp ? 0 : pA->sky_texture_env->surface_get();
     e1 = menu_pp ? 0 : pB->sky_texture_env->surface_get();
+#if defined(USE_VK) && RENDER != R_R1
+    // 16.2: один кубмап вместо двух. Вес тот же, что уходит в шейдер (env_color.w).
+    g_vk_env_single = false;
+    if (g_vk_env_blend && e0 && e1)
+    {
+        const shared_str &na = pA->sky_texture_env->cName, &nb = pB->sky_texture_env->cName;
+        const GLuint one = na == nb || e0 == e1 ? GLuint(e0) : vk_env_blend(na, nb, clampr(currentEnv.weight, 0.f, 1.f));
+        if (one)
+        {
+            e0 = one;
+            e1 = one;
+            g_vk_env_single = true;
+        }
+    }
+#endif
 #   ifdef USE_OGL
     t_envmap_0->surface_set(GL_TEXTURE_CUBE_MAP, e0);
     t_envmap_1->surface_set(GL_TEXTURE_CUBE_MAP, e1);
@@ -425,6 +447,10 @@ void dxEnvironmentRender::OnDeviceDestroy()
     tsky1->surface_set(GL_TEXTURE_CUBE_MAP, 0);
     t_envmap_0->surface_set(GL_TEXTURE_CUBE_MAP, 0);
     t_envmap_1->surface_set(GL_TEXTURE_CUBE_MAP, 0);
+#if defined(USE_VK)
+    g_vk_env_single = false;
+    vk_env_blend_reset();
+#endif
     tonemap->surface_set(GL_TEXTURE_CUBE_MAP, 0);
 #else
 #   error No graphics API slected or defined!

@@ -503,8 +503,10 @@ ICF void magnitude_sse(Fvector& vec, float& res)
 #error Specify your platform explicitly
 #endif
 
-void CParticleEffect::ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particle * particles)
+u32 CParticleEffect::ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particle * particles)
 {
+    FVF::LIT* const start = pv;
+    const u64 baked = m_BakedFrame == Device.dwFrame ? m_BakedMask : 0;
     float sina = 0.0f, cosa = 0.0f;
     // Xottab_DUTY: changed angle to be float instead of DWORD
     // But it must be 0xFFFFFFFF or otherwise some particles won't play
@@ -515,6 +517,8 @@ void CParticleEffect::ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Partic
         for (u32 i = range.begin(); i != range.end(); ++i)
         {
             PAPI::Particle& m = particles[i];
+            if (baked && i < 64 && ((baked >> i) & 1))
+                continue;
             Fvector2 lt, rb;
             lt.set(0.f, 0.f);
             rb.set(1.f, 1.f);
@@ -634,6 +638,7 @@ void CParticleEffect::ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Partic
     {
         renderParticles(TaskRange<u32>(0, count));
     }
+    return u32(pv - start) / 4;
 }
 
 void CParticleEffect::Render(CBackend& cmd_list, float, bool use_fast_geo)
@@ -665,9 +670,7 @@ void CParticleEffect::Render(CBackend& cmd_list, float, bool use_fast_geo)
         {
             FVF::LIT* pv_start = (FVF::LIT*)RImplementation.Vertex.Lock(p_cnt * 4 * 4, geom->vb_stride, dwOffset);
 
-            ParticleRenderStream(pv_start, p_cnt, particles);
-
-            dwCount = p_cnt << 2;
+            dwCount = ParticleRenderStream(pv_start, p_cnt, particles) << 2;
 
             RImplementation.Vertex.Unlock(dwCount, geom->vb_stride);
             if (dwCount)

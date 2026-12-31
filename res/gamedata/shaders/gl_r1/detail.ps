@@ -12,7 +12,7 @@ struct 	v2p
 half4 	_main	( v2p I )
 {
 	half4	t_base 	= tex2D		(s_base,I.tc0);
-	half3	final 	= t_base.rgb*I.c0*2.0;
+	half3	final 	= t_base.rgb*(I.c0*2.0);
 
 	// out
 	return  half4	(final, t_base.a);

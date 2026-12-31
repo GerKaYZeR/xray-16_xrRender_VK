@@ -54,6 +54,13 @@ public:
 
 #if RENDER == R_R1
     Flight ldata;
+    float r1p_fade{ 1.f }; // R1P: доля света лампы, ушедшей за бюджет (r1p_lamps) или вернувшейся
+    u32 r1p_fade_frame{};
+    // R1P: стена, пол или потолок вплотную к неподвижной лампе -- за них она не светит (CLightR_Manager::r1p_walls).
+    Fbox r1p_reach; // докуда достаёт свет по осям, от лампы
+    Fvector r1p_reach_pos{ flt_max, flt_max, flt_max };
+    float r1p_reach_time{};
+    bool r1p_reach_ready{};
 #else
     float falloff; // precalc to make light equal to zero at light range
     float attenuation0; // Constant attenuation
@@ -86,6 +93,9 @@ public:
         u32 query_order; // order of occlusion query
         bool visible; // visible/invisible
         bool pending; // test is still pending
+        u8 misses; // сколько ответов подряд «не видно»
+        u32 query_frame; // кадр выдачи запроса
+        u32 query_epoch;
         u16 smap_ID;
     } vis;
 

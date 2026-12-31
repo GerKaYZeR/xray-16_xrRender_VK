@@ -102,10 +102,14 @@ public:
         B.count = size;
     }
 
-    NET_Buffer B{};
+    // К124: 16 КБ буфера не обнуляются на каждый пакет (их десятки за кадр и по два на каждый из 17 тысяч объектов при
+    // сохранении). Чтение за концом записанного само отдаёт нули (r, string_length).
+    NET_Buffer B;
     u32 r_pos{};
     u32 timeReceive{};
     bool w_allow{ true };
+
+    NET_Packet() { B.count = 0; }
 
 public:
     // writing - main

@@ -32,7 +32,16 @@ void R_occlusion::occq_destroy()
     used.clear();
     pool.clear();
     fids.clear();
+    ++epoch;
 }
+
+#if defined(USE_VK)
+bool R_occlusion::occq_ready(u32 ID)
+{
+    ScopeLock lock{ &render_lock };
+    return !enabled || ID >= used.size() || !used[ID].Q || IsDataAvailable(used[ID].Q);
+}
+#endif
 
 u32 R_occlusion::occq_begin(u32& ID)
 {
@@ -96,6 +105,11 @@ R_occlusion::occq_result R_occlusion::occq_get(u32& ID, bool* readyOut)
         return 0xffffffff;
 
     ScopeLock lock{ &render_lock };
+
+#if defined(USE_VK)
+    if (ID >= used.size() || !used[ID].Q)
+        return 0xffffffff; // запросы пересозданы (смена настроек) -- объект считается видимым
+#endif
 
     occq_result fragments = 0;
 

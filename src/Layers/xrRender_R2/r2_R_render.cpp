@@ -8,6 +8,9 @@
 #include "xrEngine/xr_object.h"
 
 #include "Layers/xrRender/FBasicVisual.h"
+#if defined(XR_PLATFORM_ANDROID)
+#include "xrEngine/PerfReport.h"
+#endif
 
 namespace xray::render::RENDER_NAMESPACE
 {
@@ -219,6 +222,11 @@ void CRender::Render()
         Target->phase_scene_prepare();
     }
 
+#if defined(USE_VK)
+    if (!o.oldshadowcascades)
+        r_sun.record_start();
+#endif
+
     BOOL split_the_scene_to_minimize_wait = FALSE;
     if (ps_r2_ls_flags.test(R2FLAG_EXP_SPLIT_SCENE))
         split_the_scene_to_minimize_wait = TRUE;
@@ -276,12 +284,18 @@ void CRender::Render()
     {
         PIX_EVENT(DEFER_TEST_LIGHT_VIS);
         light_Package& LP = Lights.package;
+        lights_cull(LP);
 
         // stats
         Stats.l_shadowed = LP.v_shadowed.size();
         Stats.l_unshadowed = LP.v_point.size() + LP.v_spot.size();
         Stats.l_total = Stats.l_shadowed + Stats.l_unshadowed;
 
+#if defined(USE_VK)
+        constexpr bool wait_vis = false; // ответов этого кадра не ждём -- всё рисуется одним пакетом
+#else
+        constexpr bool wait_vis = true;
+#endif
         // perform tests
         size_t count = 0;
         count = _max(count, LP.v_point.size());
@@ -293,7 +307,7 @@ void CRender::Render()
             {
                 light* L = LP.v_point[it];
                 L->vis_prepare(dsgraph.cmd_list);
-                if (L->vis.pending)
+                if (wait_vis && L->vis.pending)
                     LP_pending.v_point.push_back(L);
                 else
                     LP_normal.v_point.push_back(L);
@@ -302,7 +316,7 @@ void CRender::Render()
             {
                 light* L = LP.v_spot[it];
                 L->vis_prepare(dsgraph.cmd_list);
-                if (L->vis.pending)
+                if (wait_vis && L->vis.pending)
                     LP_pending.v_spot.push_back(L);
                 else
                     LP_normal.v_spot.push_back(L);
@@ -311,7 +325,7 @@ void CRender::Render()
             {
                 light* L = LP.v_shadowed[it];
                 L->vis_prepare(dsgraph.cmd_list);
-                if (L->vis.pending)
+                if (wait_vis && L->vis.pending)
                     LP_pending.v_shadowed.push_back(L);
                 else
                     LP_normal.v_shadowed.push_back(L);
@@ -375,7 +389,7 @@ void CRender::Render()
                 continue;
             try
             {
-                for (int id = 0; id < 3; ++id)
+                for (int id = 0; id < R__NUM_CONTEXTS; ++id)
                     Lights_LastFrame[it]->svis[id].flushoccq();
             }
             catch (...)
@@ -395,6 +409,34 @@ void CRender::Render()
 
     r_rain.sync();
 
+#if defined(USE_VK)
+    // До lights_start: он начинает разбирать список.
+    Target->lamps_frame_begin();
+    // В тумане засвеченная точка прежде обрезалась до смешивания с небом, а при сложении в кадре -- после: она выходит ярче.
+    // До 35 % тумана это не больше 25 из 255 у почти белых точек (в среднем 4), обычные точки не меняются вовсе. Кадр, где
+    // лампа достаёт дальше, считается через буфер света.
+    float lamp_far = 0.f;
+    if (Target->lamps_in_frame)
+    {
+        const auto& env = g_pGamePersistent->Environment().CurrentEnv;
+        const float clear = env.fog_near + 0.35f * std::max(env.fog_far - env.fog_near, 0.f);
+        const auto reaches_fog = [&](const xr_vector<light*>& lights)
+        {
+            for (const light* L : lights)
+                lamp_far = std::max(lamp_far, Device.vCameraPosition.distance_to(L->position) + L->range);
+        };
+        for (const light_Package* LP : { &LP_normal, &LP_pending })
+        {
+            reaches_fog(LP->v_point);
+            reaches_fog(LP->v_spot);
+            reaches_fog(LP->v_shadowed);
+        }
+        if (lamp_far > clear)
+            Target->lamps_in_frame = false;
+    }
+#endif
+    lights_start(LP_normal);
+
     // Directional light - fucking sun
     {
         PIX_EVENT(DEFER_SUN);
@@ -407,6 +449,7 @@ void CRender::Render()
         Target->accum_direct_blend(dsgraph.cmd_list);
     }
 
+    const auto self_illum = [&]
     {
         PIX_EVENT(DEFER_SELF_ILLUM);
         PHASE_COST("самосвечение");
@@ -428,13 +471,33 @@ void CRender::Render()
         dsgraph.cmd_list.set_CullMode(CULL_CCW);
         dsgraph.cmd_list.set_ColorWriteEnable();
         dsgraph.render_emissive();
-    }
+    };
+#if defined(USE_VK)
+    // Карты теней ламп -- до самосвечения: накопитель света не выгружается и не загружается лишний раз.
+    const bool lamps_onepass = ps_r2_lamp_onepass != 0;
+#else
+    constexpr bool lamps_onepass = false;
+#endif
+    if (!lamps_onepass)
+        self_illum();
 
     // Lighting, non dependant on OCCQ
     {
         PIX_EVENT(DEFER_LIGHT_NO_OCCQ);
         PHASE_COST("источники света");
-        render_lights(LP_normal);
+#if defined(USE_VK)
+        if (Target->lamps_in_frame)
+            render_lights(LP_normal, [&]
+            {
+                Target->phase_combine_light();
+                self_illum();
+            });
+        else
+#endif
+        if (lamps_onepass)
+            render_lights(LP_normal, self_illum);
+        else
+            render_lights(LP_normal);
     }
 
     // Lighting, dependant on OCCQ
@@ -448,6 +511,11 @@ void CRender::Render()
     {
         PIX_EVENT(DEFER_LIGHT_COMBINE);
         PHASE_COST("сведение и постобработка");
+#if defined(USE_VK)
+        if (Target->lamps_in_frame)
+            Target->phase_combine_frame();
+        else
+#endif
         Target->phase_combine();
     }
 
@@ -468,6 +536,9 @@ void CRender::render_forward()
         dsgraph.render_graph(1); // normal level, secondary priority
         dsgraph.PortalTraverser.fade_render(); // faded-portals
         dsgraph.render_sorted(); // strict-sorted geoms
+#if defined(USE_VK)
+        Target->bake.draw_depth(); // собранные слои пыли
+#endif
         g_pGamePersistent->Environment().RenderLast(); // rain/thunder-bolts
     }
 }

@@ -11,6 +11,7 @@
 #include "LightShadows.h"
 #include "LightProjector.h"
 #include "LightPPA.h"
+#include "R1P_LampCut.h"
 #include "Layers/xrRender/Light_DB.h"
 #include "xrCore/FMesh.hpp"
 
@@ -51,6 +52,23 @@ class cl_r1p_wet final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override;
 };
+class cl_r1p_water_grid final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
+class cl_r1p_water_level final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
+// Готовый вектор CRender: считается раз за кадр, до отрисовки.
+class cl_r1p_value final : public R_constant_setup
+{
+    const Fvector4& value;
+    void setup(CBackend& cmd_list, R_constant* C) override { cmd_list.set_c(C, value); }
+
+public:
+    explicit cl_r1p_value(const Fvector4& v) : value(v) {}
+};
 class cl_r1p_wet_sky final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override;
@@ -59,7 +77,15 @@ class cl_r1p_refl final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override;
 };
+class cl_r1p_refl_prev final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
 class cl_r1p_refl_pos final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
+class cl_r1p_water final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override;
 };
@@ -114,6 +140,7 @@ public:
     xr_vector<VertexStagingBuffer> nVB, xVB;
     xr_vector<VertexStagingBuffer> nVB2; // вторые потоки разделённой геометрии (Vulkan)
     xr_vector<IndexStagingBuffer> nIB, xIB;
+    r1p_lamp_cut r1p_cut; // R1P: отбор треугольников для неподвижных ламп
     xr_vector<dxRender_Visual*> Visuals;
     CPSLibrary PSLibrary;
     CLight_DB Lights;
@@ -158,9 +185,15 @@ public:
     cl_r1p_shadow_near r1p_shadow_binder_near;
     Fvector r1p_sun_dir{ 0.f, 0.f, 0.f }; // направление, с которым построена карта
     u32 r1p_shadow_frame{};
+    // Дальняя карта живёт несколько кадров; ближняя перерисовывается чаще и отсчитывается от её центра.
+    Fvector r1p_sun_center{ 0.f, 0.f, 0.f }; // центр дальней карты в осях солнца (вправо, вверх, вглубь)
+    Fvector r1p_sun_eye{ 0.f, 0.f, 0.f }, r1p_sun_look{ 0.f, 0.f, 0.f }; // камера, под которую она построена
+    Fvector r1p_sun_near_center{ 0.f, 0.f, 0.f };
+    float r1p_sun_half{};
+    u32 r1p_sun_far_frame{};
 
     // R1P: тени фонаря и ближайших ламп (R1P_LightShadow.cpp)
-    static constexpr u32 R1P_LIGHT_SLOTS = 4; // 0 -- фонарь, остальные -- лампы
+    static constexpr u32 R1P_LIGHT_SLOTS = 11; // 0 -- фонарь, остальные -- лампы
     struct r1p_light_slot
     {
         const light* source{}; // только для сравнения: источник мог быть уже удалён
@@ -178,21 +211,52 @@ public:
     cl_r1p_lshadow_pos r1p_lshadow_binder_pos;
 
     float r1p_wetness{ -1.f }; // влажность открытых поверхностей 0..1; -1 -- уровень только загружен
+    Fvector4 r1p_wet_now{}; // см. common.h
+    float r1p_wet_time{}; // игровое время прошлого кадра, с
+    bool r1p_drips_found{}; // есть ли в ресурсах игры карта потёков
     cl_r1p_wet r1p_wet_binder;
+    cl_r1p_value r1p_wet_now_binder{ r1p_wet_now };
+
+    // Уровень воды: под водой луж нет. Крупная сетка на весь уровень и окно 8x8 вокруг камеры для шейдеров.
+    static constexpr u32 R1P_WATER_WINDOW = 8;
+    struct
+    {
+        xr_vector<float> level; // высота воды в клетке; -flt_max -- воды нет
+        float x{}, z{}; // угол сетки
+        u32 w{}, h{};
+        bool built{};
+    } r1p_water_map;
+    Fvector4 r1p_water_grid{}; // xy -- угол окна, z -- 1 / клетка, w -- есть ли в окне вода
+    float r1p_water_level[R1P_WATER_WINDOW * R1P_WATER_WINDOW]{};
+    cl_r1p_water_grid r1p_water_grid_binder;
+    cl_r1p_water_level r1p_water_level_binder;
     cl_r1p_parallax r1p_parallax_binder;
     cl_r1p_wet_sky r1p_wet_sky_binder;
 
     // Отражения -- R1P_Reflection.cpp
     Fvector r1p_refl_pos{}, r1p_refl_next_pos{}; // точка съёмки готовой карты мира и снимаемой
+    float r1p_refl_time{}; // когда снята готовая карта, с
+    Fvector r1p_refl_prev_pos{}; // откуда снята прошлая карта: новая сменяет её плавно
+    float r1p_refl_prev_part() const; // её доля сейчас, 0..1
+    bool r1p_refl_blend{};
     Fmatrix r1p_ssr_matrix{ Fidentity }; // мир -> координаты прошлого кадра
     u32 r1p_refl_faces{}; // снято граней
+    u32 r1p_refl_front{}; // половина атласа с готовой картой; в другой идёт съёмка
     u32 r1p_water_frame{}; // кадр, когда в списки попала вода
     bool r1p_refl_ready{}, r1p_ssr_ready{};
     bool r1p_refl_pass{}; // идёт съёмка карты мира
     bool r1p_ssr_on{}; // решение на кадр: мир рисуется в свою цель, её копия нужна следующему
     cl_r1p_refl r1p_refl_binder;
     cl_r1p_refl_pos r1p_refl_pos_binder;
+    cl_r1p_refl_prev r1p_refl_prev_binder;
     cl_r1p_ssr_matrix r1p_ssr_matrix_binder;
+    cl_r1p_water r1p_water_binder;
+
+    // Лучи солнца -- R1P_SunShafts.cpp: камера, оси взгляда (вправо, вверх, вперёд), цвет
+    bool r1p_shafts_on{};
+    Fvector4 r1p_shafts[5]{};
+    cl_r1p_value r1p_shafts_binder[5]{ cl_r1p_value(r1p_shafts[0]), cl_r1p_value(r1p_shafts[1]), cl_r1p_value(r1p_shafts[2]),
+        cl_r1p_value(r1p_shafts[3]), cl_r1p_value(r1p_shafts[4]) };
 
     IRender_Sector::sector_id_t largest_sector_id{ IRender_Sector::INVALID_SECTOR_ID }; // «улица»: с неё идёт обход солнца
     bool r1_in_scope_view{}; // Calculate вызван для второго вида оптики
@@ -225,8 +289,12 @@ public:
     void render_r1p_sun_shadow();
     void render_r1p_light_shadows();
     void update_r1p_wetness();
+    void build_r1p_water_map();
+    void update_r1p_water_window();
     void render_r1p_reflection_map();
     void copy_r1p_ssr();
+    void update_r1p_sun_shafts();
+    void render_r1p_sun_shafts();
     void invalidate_r1p_reflections();
     bool r1p_reflections_wanted() const;
     void r1p_refl_copy(ref_shader& shader, const ref_rt& target, float x, float y, float w, float h, const Fvector4& depth,

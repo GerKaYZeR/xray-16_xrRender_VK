@@ -52,7 +52,11 @@
 namespace xray::render::RENDER_NAMESPACE
 {
 extern u32 ps_vk_lite; // «Для слабых устройств» (xrRender_R1.cpp)
-extern u32 ps_r1p;     // Улучшенный R1 (renderer_vk_r1p): пер-пиксельные нормали, спекуляр, тени (xrRender_R1.cpp)
+// Улучшенный R1 (xrRender_R1.cpp): 1 -- renderer_vk_r1p: пер-пиксельные нормали, спекуляр, тени; 2 -- полный
+// (renderer_vk_r1pf): ещё параллакс, намокание, лужи, отражения и лучи солнца.
+extern u32 ps_r1p;
+inline bool r1p_full() { return ps_r1p > 1; }
+inline bool r1p_parallax_on() { return r1p_full() && ps_r1p_parallax; }
 }
 #include "FStaticRender.h"
 
@@ -74,7 +78,7 @@ inline shared_str r1p_bump_texture(const shared_str& base)
 // Карта высот того же рельефа (альфа *_bump#); при выключенном параллаксе не грузится -- пустое имя.
 inline shared_str r1p_height_texture(const shared_str& base)
 {
-    if (!ps_r1p || !ps_r1p_parallax)
+    if (!r1p_parallax_on())
         return shared_str();
     string_path name;
     return strconcat(sizeof(name), name, r1p_bump_texture(base).c_str(), "#");

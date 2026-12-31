@@ -1,0 +1,8 @@
+#include "common.h"
+#include "iostructs\p_particle.h"
+
+// Собранные слои пыли над небом: сцены перед ними нет, видна последняя плитка -- все слои сразу.
+float4 _main( v2p I )
+{
+	return textureLod( s_base, I.tc0, 0.0 );
+}

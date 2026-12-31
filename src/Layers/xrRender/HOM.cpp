@@ -275,14 +275,35 @@ void CHOM::Render(CFrustum& base)
 
 Task& CHOM::DispatchMTRender()
 {
-    return TaskManager::AddTask([this]
+    // Окклюзия прошлого кадра может ещё считаться (кадр её не дождался): двух расчётов разом быть не должно.
+    int state = m_mt_state.load(std::memory_order_acquire);
+    while (state == MT_RUNNING || !m_mt_state.compare_exchange_weak(state, MT_PENDING, std::memory_order_acq_rel))
     {
-        ZoneScoped;
-        CFrustum ViewBase;
-        ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
-        Enable();
-        Render(ViewBase);
-    });
+        std::this_thread::yield();
+        state = m_mt_state.load(std::memory_order_acquire);
+    }
+    return TaskManager::AddTask([this] { EnsureRendered(); });
+}
+
+void CHOM::EnsureRendered()
+{
+    for (;;)
+    {
+        int state = m_mt_state.load(std::memory_order_acquire);
+        if (state == MT_DONE)
+            return;
+        if (state == MT_PENDING && m_mt_state.compare_exchange_strong(state, MT_RUNNING, std::memory_order_acq_rel))
+        {
+            ZoneScopedN("CHOM::EnsureRendered");
+            CFrustum ViewBase;
+            ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
+            Enable();
+            Render(ViewBase);
+            m_mt_state.store(MT_DONE, std::memory_order_release);
+            return;
+        }
+        std::this_thread::yield(); // считает другой поток, сам он никого не ждёт
+    }
 }
 
 ICF BOOL xform_b0(Fvector2& min, Fvector2& max, float& minz, const Fmatrix& X, float _x, float _y, float _z)
@@ -361,6 +382,10 @@ BOOL CHOM::visible(const Fbox2& B, float depth) const
 
 BOOL CHOM::visible(vis_data& vis) const
 {
+    // Закрытый предмет, о котором в этом кадре спросили ещё раз (второй портал, проход света), остаётся закрытым:
+    // видимым следующую проверку назначают не раньше чем через десять кадров.
+    if (vis.hom_tested == Device.dwFrame && vis.hom_frame == Device.dwFrame + 1)
+        return !bEnabled;
     if (Device.dwFrame < vis.hom_frame)
         return TRUE; // not at this time :)
     if (!bEnabled)

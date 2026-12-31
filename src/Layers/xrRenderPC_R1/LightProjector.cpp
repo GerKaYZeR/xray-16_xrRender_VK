@@ -25,6 +25,21 @@ const int time_min = 30 * 1000;
 const int time_max = 90 * 1000;
 const float P_ideal_size = 1.f;
 
+// Свет вокруг предмета без ламп: xyz -- рассеянный, w -- доля солнца
+static Fvector4 r1p_surroundings(CROS_impl& LT)
+{
+    const auto& desc = g_pGamePersistent->Environment().CurrentEnv;
+    const float hemi = LT.get_hemi();
+    return { desc.ambient.x + desc.hemi_color.x * hemi, desc.ambient.y + desc.hemi_color.y * hemi,
+        desc.ambient.z + desc.hemi_color.z * hemi, LT.get_sun() };
+}
+static Fvector r1p_env_light()
+{
+    const auto& desc = g_pGamePersistent->Environment().CurrentEnv;
+    return Fvector().set(desc.ambient).add(Fvector().set(desc.hemi_color.x, desc.hemi_color.y, desc.hemi_color.z));
+}
+static bool r1p_light_changed(float a, float b) { return _abs(a - b) > .015f + .1f * _max(a, b); }
+
 float clipD(float R) { return P_distance * (R / P_ideal_size); }
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -155,6 +170,11 @@ void CLightProjector::calculate()
     if (receivers.empty())
         return;
 
+    // Свет сменился, а ячейка живёт до полутора минут: дверь, снятая во вспышку выброса, потом светилась в тёмной комнате.
+    // Такие переснимаются сразу, но не больше трёх за кадр; остальные -- в следующих.
+    u32 stale_left = 3;
+    const Fvector env = r1p_env_light();
+
     // perform validate / markup
     for (u32 r_it = 0; r_it < receivers.size(); r_it++)
     {
@@ -190,6 +210,19 @@ void CLightProjector::calculate()
                 // inside, but maybe timelimit exceeded?
                 if (Device.dwTimeGlobal > cache[slot].dwTimeValid)
                     bValid = FALSE; // timeout
+                else if (ps_r1p && stale_left && ps_r1_proj_debug != 3) // 3 -- как раньше, для сравнения
+                {
+                    const Fvector4 now = r1p_surroundings(*LT);
+                    const recv& R = cache[slot];
+                    if (r1p_light_changed(now.x, R.light.x) || r1p_light_changed(now.y, R.light.y) ||
+                        r1p_light_changed(now.z, R.light.z) || _abs(now.w - R.light.w) > .15f ||
+                        r1p_light_changed(env.x, R.env.x) || r1p_light_changed(env.y, R.env.y) ||
+                        r1p_light_changed(env.z, R.env.z))
+                    {
+                        bValid = FALSE;
+                        --stale_left;
+                    }
+                }
             }
             else
                 bValid = FALSE; // out of bounds
@@ -340,7 +373,16 @@ void CLightProjector::calculate()
         RCache.SetViewport(viewport);
 
         // Clear color to ambience
-        Fvector& cap = LT->get_approximate();
+        Fvector cap = LT->get_approximate();
+        float cap_sun = (cap.x + cap.y + cap.z) / 4.f;
+        if (ps_r1p)
+        {
+            // Альфа -- доля солнца: из яркости выходило солнце и в закрытой комнате. Лампы добавляет r1p_obj_light.
+            R.light = r1p_surroundings(*LT);
+            R.env = env;
+            cap.set(R.light.x, R.light.y, R.light.z);
+            cap_sun = R.light.w;
+        }
 #if defined(USE_VK)
         // В DX9 очистка ограничена viewport -- только ячейкой объекта. Здесь
         // ClearRT стёр бы весь атлас: остальные объекты до своего пересчёта
@@ -349,10 +391,10 @@ void CLightProjector::calculate()
             Irect slotRect;
             slotRect.set(s_x * P_o_size, P_rt_size - (s_y + 1) * P_o_size,
                 (s_x + 1) * P_o_size, P_rt_size - s_y * P_o_size);
-            RCache.ClearRTRect(RT->pRT, Fcolor().set(cap.x, cap.y, cap.z, (cap.x + cap.y + cap.z) / 4.f), 1, &slotRect);
+            RCache.ClearRTRect(RT->pRT, Fcolor().set(cap.x, cap.y, cap.z, cap_sun), 1, &slotRect);
         }
 #else
-        RCache.ClearRT(RT, color_rgba_f(cap.x, cap.y, cap.z, (cap.x + cap.y + cap.z) / 4.f));
+        RCache.ClearRT(RT, color_rgba_f(cap.x, cap.y, cap.z, cap_sun));
 #endif
 
         // calculate uv-gen matrix and clamper

@@ -252,6 +252,7 @@ void CBlender_Compile::r1_bind_ffp()
         r_Sampler_clf("s_wsky1", r2_T_sky1);
         r_Sampler_clf("s_wrefl", r1p_RT_refl); // мир и прошлый кадр в лужах и воде
         r_Sampler_clf("s_wssr", r1p_RT_ssr);
+        r_Sampler("s_waterfall", "water\\water_flowing_nmap"); // потёки (r1p_drips)
     }
 }
 

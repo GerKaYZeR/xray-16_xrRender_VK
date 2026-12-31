@@ -33,7 +33,7 @@ v2p_flat _main (v_tree I)
 	// Final xform(s)
 	// Final xform
 	float3	Pe		= mul		(m_V,  f_pos				);
-	float 	hemi 	= I.Nh.w*c_scale.w + c_bias.w;
+	XR_MP float 	hemi 	= I.Nh.w*c_scale.w + c_bias.w;
     //float 	hemi 	= I.Nh.w;
 	o.hpos			= mul		(m_VP, f_pos				);
 	o.N 			= mul		(float3x3(m_xform_v), unpack_bx2(I.Nh)	);

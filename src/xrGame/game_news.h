@@ -5,6 +5,8 @@
 
 #define DEFAULT_NEWS_SHOW_TIME 5000
 
+class CUIStatic;
+
 struct GAME_NEWS_DATA : public ISerializable
 {
     enum eNewsType
@@ -21,6 +23,11 @@ struct GAME_NEWS_DATA : public ISerializable
     shared_str news_text;
     shared_str texture_name;
     ALife::_TIME_ID receive_time;
+
+    // Тень Чернобыля задаёт значок картинкой и вырезкой из неё (x, y, ширина, высота). Вырезка хранится в самом
+    // имени -- «картинка|x,y,ширина,высота», чтобы не менять формат сохранений.
+    void set_texture(pcstr name, const Frect& rect);
+    void init_icon(CUIStatic& icon) const;
 };
 
 using GAME_NEWS_VECTOR = xr_vector<GAME_NEWS_DATA>;

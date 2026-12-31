@@ -4,7 +4,7 @@ namespace xray::render::RENDER_NAMESPACE
 {
 void CRenderTarget::phase_smap_spot_clear(CBackend& cmd_list)
 {
-    rt_smap_depth->set_slice_write(cmd_list.context_id, R__SMAP_LIGHTS_SLICE);
+    rt_smap_depth->set_slice_write(cmd_list.context_id, smap_lights_slice);
     cmd_list.set_pass_targets(
         rt_smap_surf,
         nullptr,
@@ -33,7 +33,7 @@ void CRenderTarget::phase_smap_spot_clear(CBackend& cmd_list)
 
 void CRenderTarget::phase_smap_spot(CBackend& cmd_list, light* L)
 {
-    rt_smap_depth->set_slice_write(cmd_list.context_id, R__SMAP_LIGHTS_SLICE); // TODO: it is possible to increase lights batch size
+    rt_smap_depth->set_slice_write(cmd_list.context_id, smap_lights_slice); // TODO: it is possible to increase lights batch size
                                                             // by rendering into different smap array slices in parallel
     cmd_list.set_pass_targets(
         rt_smap_surf,

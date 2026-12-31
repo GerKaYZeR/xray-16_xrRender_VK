@@ -5,7 +5,8 @@
 
 // Тени фонаря игрока и ближайших ламп «Улучшенного R1» (renderer_vk_r1p). Один атлас глубины $user$r1p_lsmap, рисуется
 // до основного обхода сцены, читается проходами света add_spot/add_point (r1p_light_shadow в common.h).
-// Место 0 -- фонарь, каждый кадр. Места 1..3 -- лампы: за кадр обновляется не больше одной; у точечной шесть граней.
+// Место 0 -- фонарь, каждый кадр. Остальные -- лампы: за кадр обновляется одна, у точечной шесть граней. Лампа, только что
+// попавшая в список, ждать очереди не должна -- без карты она светит сквозь стены: таких за кадр до двух.
 
 namespace xray::render::RENDER_NAMESPACE
 {
@@ -28,7 +29,8 @@ struct tile
 
 tile slot_tile(u32 slot, bool point, u32 face)
 {
-    static constexpr u32 origin[CRender::R1P_LIGHT_SLOTS][2] = { { 0, 0 }, { 768, 0 }, { 768, 512 }, { 0, 1024 } };
+    static constexpr u32 origin[CRender::R1P_LIGHT_SLOTS][2] = { { 0, 0 }, { 768, 0 }, { 1536, 0 },
+        { 768, 512 }, { 1536, 512 }, { 0, 1024 }, { 768, 1024 }, { 1536, 1024 }, { 0, 1536 }, { 768, 1536 }, { 1536, 1536 } };
     const u32 x = origin[slot][0], y = origin[slot][1];
     if (point)
         return { x + (face % 3) * FACE_SIZE, y + (face / 3) * FACE_SIZE, FACE_SIZE };
@@ -288,8 +290,8 @@ void CRender::render_r1p_light_shadows()
         else if (slot.point != (it->second->flags.type == IRender_Light::POINT))
             slot.ready = false; // по старому адресу -- другой источник
     }
-    light* update = nullptr;
-    u32 update_slot = 0, best_age = 0;
+    light* update[2]{};
+    u32 update_slot[2]{}, updates = 0, best_age = 0;
     for (const auto& [dist, L] : lamps)
     {
         u32 place = 0;
@@ -304,17 +306,30 @@ void CRender::render_r1p_light_shadows()
         r1p_light_slot& slot = r1p_light_slots[place];
         slot.source = L;
         slot.point = L->flags.type == IRender_Light::POINT;
-        const u32 age = slot.ready ? Device.dwFrame - slot.frame : u32(-1);
+        if (!slot.ready)
+        {
+            if (best_age != u32(-1))
+                updates = 0; // новая вытесняет плановую
+            best_age = u32(-1);
+            if (updates < std::size(update))
+            {
+                update[updates] = L;
+                update_slot[updates++] = place;
+            }
+            continue;
+        }
+        const u32 age = Device.dwFrame - slot.frame;
         if (age >= LAMP_REFRESH && age > best_age)
         {
             best_age = age;
-            update = L;
-            update_slot = place;
+            update[0] = L;
+            update_slot[0] = place;
+            updates = 1;
         }
     }
 
     const bool draw_torch = torch && ps_r1p_torch_shadow;
-    if (!draw_torch && !update)
+    if (!draw_torch && !updates)
         return;
 
     const auto saved_options = dsgraph.o;
@@ -332,8 +347,8 @@ void CRender::render_r1p_light_shadows()
 
     if (draw_torch)
         render_r1p_light_slot(0, *torch);
-    if (update)
-        render_r1p_light_slot(update_slot, *update);
+    for (u32 i = 0; i < updates; ++i)
+        render_r1p_light_slot(update_slot[i], *update[i]);
 
     dsgraph.o = saved_options;
     RCache.set_ColorWriteEnable();

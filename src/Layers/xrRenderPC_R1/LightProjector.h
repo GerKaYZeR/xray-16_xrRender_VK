@@ -31,6 +31,8 @@ private:
         Fbox BB;
         u32 dwFrame;
         u32 dwTimeValid;
+        Fvector4 light; // свет окружения, с которым снята ячейка: рассеянный и доля солнца
+        Fvector env; // цвет солнца и неба в тот момент
     };
 
 private:

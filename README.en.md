@@ -15,10 +15,10 @@ No game files are included. You need your own licensed copy.
 
 | Platform | File | Release |
 | :--- | :--- | :--- |
-| Android 9+, arm64 | `OpenXrayMobile-1.6.02.002.28OBT-44-android-arm64.apk` | [1.6.02.002.28OBT](https://github.com/GerKaYZeR/xray-16_xrRender_VK/releases/tag/v1.6.02.002.28OBT) |
+| Android 9+, arm64 | `OpenXrayMobile-1.6.02.002.29OBT-45-android-arm64.apk` | [1.6.02.002.29OBT](https://github.com/GerKaYZeR/xray-16_xrRender_VK/releases/tag/v1.6.02.002.29OBT) |
 | Linux, x86_64 | `xray-16-xrRender_VK-1.6.02.002.25-linux-x86_64.tar.gz` | [1.6.02.002.25](https://github.com/GerKaYZeR/xray-16_xrRender_VK/releases/tag/v1.6.02.002.25) |
 
-The prebuilt Linux version does not have `renderer_vk_r1p` yet. To use it, build the engine from source.
+The prebuilt Linux version does not have `renderer_vk_r1p` and `renderer_vk_r1pf` yet. To use them, build the engine from source.
 
 ### Installing on Android
 
@@ -45,12 +45,34 @@ Choose a renderer in Options → Video or with the console command `renderer <na
 | :--- | :--- |
 | `renderer_vk_lite2`, `renderer_vk_lite` | lightweight static lighting for slow devices |
 | `renderer_vk_r1` | static lighting |
-| `renderer_vk_r1p` | enhanced static lighting: bump mapping, shadows, puddles |
+| `renderer_vk_r1p` | enhanced static lighting: bump mapping, highlights, shadows |
+| `renderer_vk_r1pf` | full enhanced static lighting: adds puddles, wet surfaces, reflections, sun shafts and parallax, for powerful devices |
 | `renderer_vk_r2a` | object dynamic lighting |
 | `renderer_vk` | dynamic lighting (R2) |
 | `renderer_vk3`, `renderer_vk_r3`, `renderer_vk_r4` | enhanced dynamic lighting (R3 and R4) |
 
 OpenGL versions are also available on PC: `renderer_r1` … `renderer_r4`.
+
+## What's new in 1.6.02.002.29OBT
+
+`renderer_vk_r1p` and `renderer_vk_r1pf` are forward renderers with no G-buffer: shadows, relief, highlights, puddles and reflections are computed directly while the world is drawn.
+
+- The enhanced static renderer is now two renderers. The regular one (`renderer_vk_r1p`) keeps relief, highlights and shadows. Puddles, wet surfaces, reflections, sun shafts and parallax are now only in the full one (`renderer_vk_r1pf`). To get them, select the full renderer in Options → Video.
+- **Known issue, Snapdragon 865 with Turnip:** the full renderer (`renderer_vk_r1pf`) occasionally hangs the GPU and the game closes; in our tests this took anywhere from 20 seconds to several minutes of play. We are still looking for the cause. If it happens to you, try the regular enhanced renderer (`renderer_vk_r1p`): it has not hung for us, but it was only tested briefly.
+- Lamps cost much less: each one now redraws only what it actually lights. On a Snapdragon 865, near the Clear Sky base with every lamp on, that means 45 FPS instead of 29. "Lamps in frame" in the advanced video settings sets how many lamps are shown; the default is 8 on phones and all of them on PC.
+- Up to 10 nearest lamps cast shadows instead of 3. Indoor light no longer leaks through walls near the player.
+- Doors, characters and objects are lit by the lamps around them and no longer pick up outdoor light indoors.
+- Sun shafts are now available, on phones too. The default is medium: on a Snapdragon 865 that means 26 FPS instead of 31 in Cordon.
+- Reflections are more transparent and their strength is adjustable. They no longer jitter while you move.
+- Rain streaks on walls are redone as a thin running film of water, like in the original renderer. They stop with the rain, and puddles dry up in 2–3 in-game hours.
+- On phones, puddles and water reflect only the static level geometry.
+- Water reflections near walls and walkways no longer smear into streaks.
+- Rain makes ripples on water, the shoreline is soft, and puddles no longer form under water.
+- Fixed black rectangles above campfires on the stock Snapdragon 865 driver.
+- Shadow of Chernobyl: the sky in puddles is no longer half as bright as the real one.
+- Shadow of Chernobyl: the icon in news and dialogs no longer shows the whole icon sheet squeezed into one.
+- Android: fixed a freeze when taking a screenshot and a black screen after unlocking.
+- New in Options → Video → Advanced: lamps in frame, lamp shadows up to 10, lamp light on objects, reflection strength, soft shoreline, sun shafts.
 
 ## What's new in 1.6.02.002.28OBT
 

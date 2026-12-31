@@ -579,6 +579,29 @@ VkImageView create_texture_view(const vk_texture& texture, u32 baseMip, const Vk
     return view;
 }
 
+// Вершинный шейдер, который читает картинки, есть только в чужих наборах шейдеров: до первого такого барьеры целей
+// ждут одну закраску, и сборка вершин следующего прохода не стоит за закраской предыдущего.
+std::atomic<bool> vertex_samples{ false };
+
+VkPipelineStageFlags stage_of(VkImageLayout layout, bool target)
+{
+    if (!g_vk_barrier_exact)
+        return VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+    switch (layout)
+    {
+    case VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL:
+    case VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL: return VK_PIPELINE_STAGE_TRANSFER_BIT;
+    case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
+        return target && !vertex_samples.load(std::memory_order_relaxed)
+            ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT
+            : VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+    case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL: return VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    case VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL:
+        return VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+    default: return VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+    }
+}
+
 void transition(VkCommandBuffer cmd, const vk_texture& texture, VkImageLayout from, VkImageLayout to)
 {
     VkImageMemoryBarrier barrier{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
@@ -590,7 +613,10 @@ void transition(VkCommandBuffer cmd, const vk_texture& texture, VkImageLayout fr
     barrier.subresourceRange = { aspect_of(texture.format), 0, texture.levels, 0, texture.layers };
     barrier.srcAccessMask = access_of(from);
     barrier.dstAccessMask = access_of(to);
-    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr,
+    const auto attachment = [](VkImageLayout layout)
+    { return layout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL || layout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL; };
+    const bool target = attachment(from) || attachment(to);
+    vkCmdPipelineBarrier(cmd, stage_of(from, target), stage_of(to, target), 0, 0, nullptr,
         0, nullptr, 1, &barrier);
 }
 
@@ -753,6 +779,10 @@ GLuint vk_texture_create(GLenum target, u32 width, u32 height, u32 depth, u32 le
     info.tiling = VK_IMAGE_TILING_OPTIMAL;
     info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VkImageStencilUsageCreateInfo stencilUsage{ VK_STRUCTURE_TYPE_IMAGE_STENCIL_USAGE_CREATE_INFO };
+    stencilUsage.stencilUsage = vk_stencil_target_usage;
+    if (kind == vk_texture_depth_target && HW.hasStencilUsage && vk_format_has_stencil(texture.format))
+        info.pNext = &stencilUsage;
     switch (kind)
     {
     case vk_texture_color_target:
@@ -761,11 +791,15 @@ GLuint vk_texture_create(GLenum target, u32 width, u32 height, u32 depth, u32 le
     case vk_texture_depth_target:
         info.usage = vk_depth_target_usage;
         break;
+    case vk_texture_depth_private:
+        info.usage = vk_depth_private_usage;
+        break;
     default:
         info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
         break;
     }
 
+    texture.usage = info.usage;
     if (vkCreateImage(HW.device, &info, nullptr, &texture.image) != VK_SUCCESS)
     {
         Msg("! Vulkan: vkCreateImage %ux%ux%u, %u levels, format %d failed", texture.width, texture.height,
@@ -1056,6 +1090,7 @@ bool vk_texture_brief_info(GLuint id, vk_texture_brief& out)
         out.target = texture->target;
         out.format = texture->format;
         out.samples = texture->samples;
+        out.kind = texture->kind;
         return true;
     });
 }
@@ -1072,6 +1107,12 @@ bool vk_buffer_brief_info(GLuint id, VkBuffer& buffer, void*& mapped)
         mapped = item->memory.mapped;
         return true;
     });
+}
+
+void vk_vertex_samples_images()
+{
+    if (!vertex_samples.exchange(true))
+        Msg("* Vulkan: вершинный шейдер читает картинки -- барьеры ждут и вершины");
 }
 
 void vk_texture_barrier(VkCommandBuffer cmd, GLuint id, VkImageLayout to)

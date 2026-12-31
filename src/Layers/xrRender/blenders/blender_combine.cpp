@@ -74,11 +74,21 @@ void CBlender_combine::Compile(CBlender_Compile& C)
         break;
     }
 #elif RENDER == R_GL
+#if defined(USE_VK)
+    const bool dust = C.iElement == 5; // то же сведение, но с собранными слоями пыли (ParticleBake)
+    if (dust && !RImplementation.o.sun_in_combine)
+        return;
+    switch (dust ? 0 : C.iElement)
+#else
     switch (C.iElement)
+#endif
     {
     case 0: // combine
 #if defined(USE_VK)
-        if (RImplementation.o.sun_in_combine)
+        if (dust)
+            C.r_Pass("combine_1", "combine_1_sun_dust_nomsaa", FALSE, FALSE, FALSE, TRUE, D3DBLEND_INVSRCALPHA,
+                     D3DBLEND_SRCALPHA);
+        else if (RImplementation.o.sun_in_combine)
             C.r_Pass("combine_1", "combine_1_sun_nomsaa", FALSE, FALSE, FALSE, TRUE, D3DBLEND_INVSRCALPHA,
                      D3DBLEND_SRCALPHA);
         else
@@ -105,6 +115,8 @@ void CBlender_combine::Compile(CBlender_Compile& C)
         {
             // Три каскада рядом в одной карте (render_sun::flush).
             C.r_Sampler_cmp("s_smap_atlas", "$user$smap_atlas");
+            if (dust)
+                C.r_Sampler_clf("s_dust", "$user$particles");
         }
 #endif
 

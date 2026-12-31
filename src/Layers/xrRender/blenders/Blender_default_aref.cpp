@@ -180,7 +180,7 @@ void CBlender_default_aref::CompileProgrammable(CBlender_Compile& C) const
             if (ps_r1p)
             {
                 C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
-                if (ps_r1p_parallax)
+                if (r1p_parallax_on())
                     C.SampledImage("s_bumpX", "s_bumpX", r1p_height_texture(C.L_textures[0]));
             }
         }
@@ -204,7 +204,7 @@ void CBlender_default_aref::CompileProgrammable(CBlender_Compile& C) const
             if (ps_r1p)
             {
                 C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
-                if (ps_r1p_parallax)
+                if (r1p_parallax_on())
                     C.SampledImage("s_bumpX", "s_bumpX", r1p_height_texture(C.L_textures[0]));
             }
         }
@@ -231,7 +231,7 @@ void CBlender_default_aref::CompileProgrammable(CBlender_Compile& C) const
             if (ps_r1p)
             {
                 C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
-                if (ps_r1p_parallax)
+                if (r1p_parallax_on())
                     C.SampledImage("s_bumpX", "s_bumpX", r1p_height_texture(C.L_textures[0]));
             }
         }
@@ -261,7 +261,7 @@ void CBlender_default_aref::CompileProgrammable(CBlender_Compile& C) const
             if (ps_r1p)
             {
                 C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
-                if (ps_r1p_parallax)
+                if (r1p_parallax_on())
                     C.SampledImage("s_bumpX", "s_bumpX", r1p_height_texture(C.L_textures[0]));
             }
         }

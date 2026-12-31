@@ -40,6 +40,9 @@ vf _main (v_vert v)
 	XR_MP float3 	L_final	= L_rgb + L_hemi + L_sun + L_ambient.rgb;
 
 	o.hpos 		= mul			(m_VP, P);			// xform, input in world coords
+#ifdef R1P
+	amount		= v.N.w;	// доля открытого неба: под крышей кругов от дождя нет
+#endif
 	o.c0		= float4		(L_final,amount);
 	o.fog 		= calc_fogging 		(P);				// fog, input in world coords
 

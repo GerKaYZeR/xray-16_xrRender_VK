@@ -1,0 +1,14 @@
+#include "common.h"
+
+// Сборка слоёв пыли в малом размере (PLAN 18.1): цвет, умноженный на непрозрачность, и сама непрозрачность.
+
+// ---- r1: входы пиксельного шейдера, туман и альфа-тест (обёртка gl_r1)
+layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
+layout(location = COLOR0)	in vec4	r1_v_COLOR0;
+layout(location = FOG)	in vec4	r1_v_FOG;
+out vec4 SV_Target;
+void main()
+{
+	vec4 c = r1_v_COLOR0 * texture(s_base, r1_v_TEXCOORD0.xy);
+	SV_Target = vec4(c.rgb * c.a, c.a);
+}

@@ -3,6 +3,7 @@
 #include "SoundRender_Core.h"
 #include "SoundRender_Source.h"
 #include "SoundRender_Stream.h"
+#include "SoundRender_WaveCache.h"
 #include "xrCore/MediaModule.h"
 
 CSoundRender_Source::~CSoundRender_Source() { unload(); }
@@ -35,6 +36,14 @@ bool CSoundRender_Source::LoadWave(pcstr pName)
 
     pname = pName;
 
+    WaveHead head{};
+    head.key = WaveCache::key_of(pname.c_str());
+    if (head.key && WaveCache::find(head.key, head))
+    {
+        apply(head);
+        return true;
+    }
+
     const SoundFormat format = SoundRender->supports_float_pcm ? SoundFormat::Float32 : SoundFormat::PCM;
     CSoundRender_Stream* stream = CSoundRender_Stream::open(pName, format);
 
@@ -46,19 +55,10 @@ bool CSoundRender_Source::LoadWave(pcstr pName)
         return false;
     }
 
-    m_data_info = {};
+    head.rate = stream->samples_per_sec;
+    head.channels = stream->channels;
 
-    m_data_info.samplesPerSec = stream->samples_per_sec;
-    m_data_info.channels = stream->channels;
-    m_data_info.format = format;
-    m_data_info.bitsPerSample = format == SoundFormat::Float32 ? 32 : 16;
-
-    m_data_info.blockAlign = m_data_info.bitsPerSample / 8 * m_data_info.channels;
-    m_data_info.avgBytesPerSec = m_data_info.samplesPerSec * m_data_info.blockAlign;
-    m_data_info.bytesPerBuffer = sdef_target_block * m_data_info.avgBytesPerSec / 1000;
-
-    dwBytesTotal = u32(stream->frames_total * m_data_info.blockAlign);
-    fTimeTotal = dwBytesTotal / float(m_data_info.avgBytesPerSec);
+    head.samples = u64(stream->frames_total);
 
     m_info = {};
 
@@ -75,7 +75,27 @@ bool CSoundRender_Source::LoadWave(pcstr pName)
         return false;
     });
 
+    head.info = m_info;
+    apply(head);
+    if (head.key)
+        WaveCache::add(head);
     return true;
+}
+
+void CSoundRender_Source::apply(const WaveHead& head)
+{
+    m_data_info = {};
+    m_data_info.samplesPerSec = head.rate;
+    m_data_info.channels = u16(head.channels);
+    m_data_info.format = SoundRender->supports_float_pcm ? SoundFormat::Float32 : SoundFormat::PCM;
+    m_data_info.bitsPerSample = m_data_info.format == SoundFormat::Float32 ? 32 : 16;
+    m_data_info.blockAlign = m_data_info.bitsPerSample / 8 * m_data_info.channels;
+    m_data_info.avgBytesPerSec = m_data_info.samplesPerSec * m_data_info.blockAlign;
+    m_data_info.bytesPerBuffer = sdef_target_block * m_data_info.avgBytesPerSec / 1000;
+
+    dwBytesTotal = u32(head.samples * m_data_info.blockAlign);
+    fTimeTotal = dwBytesTotal / float(m_data_info.avgBytesPerSec);
+    m_info = head.info;
 }
 
 // ogg -- первым: у звуков самих игр других вариантов нет, и лишних проверок для них не будет.

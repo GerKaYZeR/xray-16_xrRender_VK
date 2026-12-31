@@ -84,6 +84,7 @@ struct ShotJob
     string_path name{};
     xr_vector<u8> rgba;
     u32 w = 0, h = 0;
+    vk_readback frame; // кадр ещё едет с видеочипа
     std::vector<char> mem;
 };
 std::unique_ptr<ShotJob> s_job;
@@ -97,6 +98,7 @@ void shot_finish(bool wait)
         return;
     if (s_job->worker.joinable())
         s_job->worker.join();
+    vk_backend_readback_free(s_job->frame);
     if (s_job->mem.empty())
         Log("! Vulkan: не удалось собрать снимок для сохранения");
     else if (IWriter* fs = FS.w_open(s_job->name))
@@ -329,25 +331,26 @@ void ScreenshotCaptureGameSave()
         return;
     s_gamesave_pending = false;
 
-    CTimer shot_timer;
-    shot_timer.Start();
-    xr_vector<u8> rgba;
-    u32 w = 0, h = 0;
-    if (!read_frame(rgba, w, h) || !w || !h)
-        return;
-    Msg("* Снимок сохранения: чтение кадра %.0f мс", shot_timer.GetElapsed_sec() * 1000.f);
-
     // Дальше -- в фоне (решение пользователя 3.10: сохранение без фриза): сжатие
     // кадра, сборка DDS. Файл пишется из основного потока, когда всё готово
     // (s_shot_poll, его зовёт GamePersistent каждый кадр).
     shot_finish(true); // прежний снимок, если ещё идёт
     s_job = std::make_unique<ShotJob>();
     xr_strcpy(s_job->name, s_gamesave_name);
-    s_job->rgba = std::move(rgba);
-    s_job->w = w;
-    s_job->h = h;
+    // Ждёт видеочип фоновый поток: ожидание здесь останавливало игру на 100-150 мс при каждом сохранении.
+    if (!vk_backend_readback_start(RCache.get_present_FB(), s_job->w, s_job->h, s_job->frame) || !s_job->w || !s_job->h)
+    {
+        vk_backend_readback_free(s_job->frame);
+        s_job.reset();
+        return;
+    }
     ShotJob* job = s_job.get();
     job->worker = std::thread([job] {
+        if (!vk_backend_readback_wait(job->frame, job->rgba))
+        {
+            job->done = true;
+            return;
+        }
         // Уменьшаем качественным фильтром: двадцатикратное сжатие одним билинейным
         // проходом даёт кашу, а снимок делается раз в сохранение.
         xr_vector<u32> small(size_t(GAMESAVE_SIZE) * GAMESAVE_SIZE);

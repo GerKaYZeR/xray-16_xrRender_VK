@@ -35,14 +35,24 @@ void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
         }
     }
 
+#if defined(USE_VK)
+    // Без маски: рисуются только дальние стенки объёма там, где поверхность ближе них, а точки перед объёмом
+    // отбрасывает шейдер (accum_base.ps) -- той же формой, что и сетка объёма.
+    const bool fast = ps_r2_lamp_fast && !RImplementation.o.msaa && RImplementation.o.fp16_blend;
+#else
+    constexpr bool fast = false;
+#endif
+
+    // setup xform
+    L->xform_calc();
+    cmd_list.set_xform_world(L->m_xform);
+    cmd_list.set_xform_view(Device.mView);
+    cmd_list.set_xform_project(Device.mProject);
+    enable_scissor(L);
+    enable_dbt_bounds(L);
+
+    if (!fast)
     {
-        // setup xform
-        L->xform_calc();
-        cmd_list.set_xform_world(L->m_xform);
-        cmd_list.set_xform_view(Device.mView);
-        cmd_list.set_xform_project(Device.mProject);
-        enable_scissor(L);
-        enable_dbt_bounds(L);
 
         // *** similar to "Carmack's reverse", but assumes convex, non intersecting objects,
         // *** thus can cope without stencil clear with 127 lights
@@ -204,6 +214,32 @@ void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
         cmd_list.set_c("m_shadow", m_Shadow);
         cmd_list.set_ca("m_lmap", 0, m_Lmap._11, m_Lmap._21, m_Lmap._31, m_Lmap._41);
         cmd_list.set_ca("m_lmap", 1, m_Lmap._12, m_Lmap._22, m_Lmap._32, m_Lmap._42);
+#if defined(USE_VK)
+        if (lamps_dust)
+            bake.fold_constants();
+        if (fast)
+        {
+            // Точка в осях объёма: грань всенаправленного источника -- |x|, |y| <= z, конус -- шестнадцатигранник
+            // радиуса 0,5 при z = 1 (du_cone.cpp). Дальняя крышка не нужна: за дальностью источника света нет.
+            Fmatrix inv, m;
+            inv.invert(L->m_xform);
+            m.mul_43(inv, Device.mInvView);
+            cmd_list.set_ca("lamp_shape", 0, m._11, m._21, m._31, m._41);
+            cmd_list.set_ca("lamp_shape", 1, m._12, m._22, m._32, m._42);
+            cmd_list.set_ca("lamp_shape", 2, m._13, m._23, m._33, m._43);
+            if (IRender_Light::OMNIPART == L->flags.type)
+                cmd_list.set_ca("lamp_shape", 3, 1.f, 0.f, 1.f, 0.f);
+            else
+                cmd_list.set_ca("lamp_shape", 3, 2.f, 0.3978247f, 1.6955181f, 1.1329090f);
+        }
+        else
+        {
+            cmd_list.set_ca("lamp_shape", 0, 0.f, 0.f, 0.f, 0.f);
+            cmd_list.set_ca("lamp_shape", 1, 0.f, 0.f, 0.f, 0.f);
+            cmd_list.set_ca("lamp_shape", 2, 0.f, 0.f, 0.f, 1.f);
+            cmd_list.set_ca("lamp_shape", 3, 0.f, 0.f, 0.f, 0.f);
+        }
+#endif
 
         // Fetch4 : enable
         //		if (RImplementation.o.HW_smap_FETCH4)	{
@@ -212,7 +248,16 @@ void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
         //			HW.pDevice->SetSamplerState	( 0, D3DSAMP_MIPMAPLODBIAS, FOURCC_GET4 );
         //		}
 
-        if (!RImplementation.o.msaa)
+        if (fast)
+        {
+            cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00);
+            cmd_list.set_Z(TRUE);
+            cmd_list.set_ZFunc(D3DCMP_GREATER);
+            draw_volume(cmd_list, L);
+            cmd_list.set_ZFunc(D3DCMP_LESSEQUAL);
+            cmd_list.set_Z(FALSE);
+        }
+        else if (!RImplementation.o.msaa)
         {
             cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0xff, 0x00);
             draw_volume(cmd_list, L);
@@ -322,7 +367,8 @@ void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
 
     cmd_list.set_Scissor(0);
     // dwLightMarkerID					+=	2;	// keep lowest bit always setted up
-    increment_light_marker(cmd_list);
+    if (!fast)
+        increment_light_marker(cmd_list);
 
     u_DBT_disable();
 }

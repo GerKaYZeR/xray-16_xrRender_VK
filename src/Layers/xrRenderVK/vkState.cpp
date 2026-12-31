@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <atomic>
 #include "vkState.h"
 
 #include <mutex>
@@ -75,9 +76,11 @@ void vkState::UpdateRenderState(u32 name, u32 value)
 
     case XRDX11RS_ALPHATOCOVERAGE: blend.AlphaToCoverage = value ? TRUE : FALSE; break;
 
+    case D3DRS_ALPHATESTENABLE: alphaTest = value != 0; break;
+
+    case D3DRS_FOGENABLE: fog = value != 0; break;
+
     case D3DRS_LIGHTING:
-    case D3DRS_FOGENABLE:
-    case D3DRS_ALPHATESTENABLE:
     case D3DRS_ALPHAREF:
         // Устарело, как и в GL-рендере.
         break;
@@ -129,13 +132,16 @@ struct sampler_entry
 
 vk_spin_lock sampler_lock;
 xr_vector<sampler_entry> sampler_cache;
+// Поколение таблицы сэмплеров: растёт при её очистке (vk_samplers_shutdown). Память потока (vk_sampler_get)
+// сверяет его, чтобы не вернуть уничтоженный сэмплер.
+std::atomic<u32> sampler_generation{ 0 };
 
 bool same_sampler(const vk_sampler_desc& a, const vk_sampler_desc& b)
 {
     return a.addressU == b.addressU && a.addressV == b.addressV && a.addressW == b.addressW &&
         a.borderColor == b.borderColor && a.magFilter == b.magFilter && a.minFilter == b.minFilter &&
         a.mipFilter == b.mipFilter && a.maxMipLevel == b.maxMipLevel && a.maxAnisotropy == b.maxAnisotropy &&
-        a.compare == b.compare && a.compareFunc == b.compareFunc;
+        a.compare == b.compare && a.compareFunc == b.compareFunc && a.soft == b.soft;
 }
 
 VkSamplerAddressMode address_mode(u32 mode)
@@ -193,11 +199,43 @@ VkSampler vk_sampler_get(const vk_sampler_desc& desc)
 
     const float bias = ps_r__tf_Mipbias;
 
+    // Память потока на несколько последних сэмплеров (21.12, PLAN 14.1): запрос идёт на каждую текстуру каждой
+    // отрисовки со сменой набора текстур, а таблица общая -- под замком и с перебором. Совпадение -- без замка.
+    struct recent_sampler
+    {
+        vk_sampler_desc desc;
+        float bias;
+        VkSampler sampler;
+    };
+    static constexpr u32 RECENT = 8;
+    thread_local recent_sampler recent[RECENT]{};
+    thread_local u32 recentNext = 0;
+    thread_local u32 recentGeneration = u32(-1);
+    const u32 generation = sampler_generation.load(std::memory_order_acquire);
+    if (recentGeneration != generation)
+    {
+        for (recent_sampler& r : recent)
+            r.sampler = VK_NULL_HANDLE;
+        recentNext = 0;
+        recentGeneration = generation;
+    }
+    for (const recent_sampler& r : recent)
+        if (r.sampler && r.bias == bias && same_sampler(r.desc, desc))
+            return r.sampler;
+    const auto remember = [&](VkSampler sampler)
+    {
+        if (!sampler)
+            return sampler;
+        recent[recentNext] = { desc, bias, sampler };
+        recentNext = (recentNext + 1) % RECENT;
+        return sampler;
+    };
+
     std::scoped_lock guard(sampler_lock);
     for (const sampler_entry& entry : sampler_cache)
     {
         if (entry.bias == bias && same_sampler(entry.desc, desc))
-            return entry.sampler;
+            return remember(entry.sampler);
     }
 
     VkSamplerCreateInfo info{ VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
@@ -208,7 +246,7 @@ VkSampler vk_sampler_get(const vk_sampler_desc& desc)
     info.addressModeU = address_mode(desc.addressU);
     info.addressModeV = address_mode(desc.addressV);
     info.addressModeW = address_mode(desc.addressW);
-    info.mipLodBias = bias;
+    info.mipLodBias = std::min(bias + 0.25f * float(desc.soft), HW.gpuProperties.limits.maxSamplerLodBias);
     const bool anisotropic = desc.minFilter == D3DTEXF_ANISOTROPIC || desc.magFilter == D3DTEXF_ANISOTROPIC;
     info.anisotropyEnable = anisotropic && desc.maxAnisotropy > 1 ? VK_TRUE : VK_FALSE;
     info.maxAnisotropy = std::min(float(std::max(desc.maxAnisotropy, 1u)), HW.gpuProperties.limits.maxSamplerAnisotropy);
@@ -225,7 +263,7 @@ VkSampler vk_sampler_get(const vk_sampler_desc& desc)
         return VK_NULL_HANDLE;
     }
     sampler_cache.push_back({ desc, bias, sampler });
-    return sampler;
+    return remember(sampler);
 }
 
 void vk_samplers_shutdown()
@@ -237,5 +275,6 @@ void vk_samplers_shutdown()
             vkDestroySampler(HW.device, entry.sampler, nullptr);
     }
     sampler_cache.clear();
+    sampler_generation.fetch_add(1, std::memory_order_release);
 }
 } // namespace xray::render::RENDER_NAMESPACE

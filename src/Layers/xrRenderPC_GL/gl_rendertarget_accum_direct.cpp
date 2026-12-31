@@ -337,7 +337,10 @@ void CRenderTarget::accum_direct_combine(CBackend& cmd_list, u32 sub_phase, Fmat
 {
     // Накопитель по-прежнему очищается здесь -- его читают combine_1 и
     // наполняют прочие источники света.
-    phase_accumulator(cmd_list);
+#if defined(USE_VK)
+    if (!lamps_in_frame)
+#endif
+        phase_accumulator(cmd_list);
 
     light* sun = (light*)RImplementation.Lights.sun._get();
     Fvector L_dir;
@@ -370,7 +373,20 @@ void CRenderTarget::accum_direct_combine(CBackend& cmd_list, u32 sub_phase, Fmat
     const u32 slot = _min(sub_phase, 2u);
     sun_combine.shadow[slot] = m_shadow;
     if (slot < 2)
-        sun_combine.box[slot].mul(xform, Device.mInvView);
+    {
+        // Глубина коробки [0, 1] после m_TexelAdjust.
+        const float lo = 0.5f + fBias, hi = lo + 0.5f * fRange;
+        if (slot == 0)
+        {
+            sun_combine.box_z.x = lo;
+            sun_combine.box_z.y = hi;
+        }
+        else
+        {
+            sun_combine.box_z.z = lo;
+            sun_combine.box_z.w = hi;
+        }
+    }
     else
     {
         Fvector3 view_viewspace;

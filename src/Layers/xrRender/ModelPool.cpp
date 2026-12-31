@@ -1,5 +1,12 @@
 #include "stdafx.h"
 
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <unordered_map>
+
 #include "ModelPool.h"
 
 #include "xrMaterialSystem/GameMtlLib.h"
@@ -79,6 +86,113 @@ dxRender_Visual* CModelPool::Instance_Duplicate(dxRender_Visual* V)
         }
     return N;
 }
+
+#if defined(XR_PLATFORM_ANDROID)
+// К110. Файлы моделей из списка предзагрузки читаются и распаковываются тремя потоками впереди потока загрузки; разбор и
+// видеопамять остаются на нём. Чего не успели -- он читает сам, как раньше.
+namespace
+{
+class model_reader
+{
+    struct item
+    {
+        std::string path;
+        IReader* data{};
+        int state{}; // 0 -- ждёт, 1 -- читается, 2 -- готов, 3 -- забран или не нужен
+    };
+    static constexpr size_t CAP = 48u << 20;
+    std::mutex lock;
+    std::condition_variable changed;
+    std::deque<item> items;
+    std::unordered_map<std::string, item*> by_path;
+    xr_vector<std::thread> threads;
+    size_t next{}, bytes{};
+    bool stop{};
+
+    void run()
+    {
+        std::unique_lock guard(lock);
+        for (;;)
+        {
+            changed.wait(guard, [&] { return stop || next >= items.size() || bytes < CAP; });
+            if (stop || next >= items.size())
+                return;
+            item& it = items[next++];
+            if (it.state)
+                continue;
+            it.state = 1;
+            guard.unlock();
+            IReader* data = FS.r_open(it.path.c_str());
+            guard.lock();
+            it.data = data;
+            it.state = 2;
+            bytes += data ? data->length() : 0;
+            changed.notify_all();
+        }
+    }
+
+public:
+    void start(const CInifile::Sect& list)
+    {
+        for (const auto& line : list.Data)
+        {
+            string_path name, path;
+            xr_strcpy(name, line.first.c_str());
+            xr_strlwr(name);
+            if (strext(name))
+                *strext(name) = 0;
+            xr_strcat(name, ".ogf");
+            if (!FS.exist(path, "$level$", name) && !FS.exist(path, "$game_meshes$", name))
+                continue;
+            if (by_path.count(path))
+                continue;
+            items.push_back({ path });
+            by_path.emplace(path, &items.back());
+        }
+        for (int i = 0; i < 3 && !items.empty(); ++i)
+            threads.emplace_back([this] { run(); });
+    }
+
+    IReader* take(pcstr path)
+    {
+        if (threads.empty())
+            return nullptr;
+        std::unique_lock guard(lock);
+        const auto found = by_path.find(path);
+        if (found == by_path.end())
+            return nullptr;
+        item& it = *found->second;
+        changed.wait(guard, [&] { return it.state != 1; });
+        IReader* data = it.state == 2 ? it.data : nullptr;
+        if (data)
+            bytes -= data->length();
+        it.data = nullptr;
+        it.state = 3;
+        changed.notify_all();
+        return data;
+    }
+
+    void finish()
+    {
+        {
+            std::scoped_lock guard(lock);
+            stop = true;
+        }
+        changed.notify_all();
+        for (std::thread& t : threads)
+            t.join();
+        threads.clear();
+        for (item& it : items)
+            if (it.data)
+                FS.r_close(it.data);
+        items.clear();
+        by_path.clear();
+        next = bytes = 0;
+        stop = false;
+    }
+} g_model_reader;
+} // namespace
+#endif
 
 dxRender_Visual* CModelPool::Instance_Load(const char* N, BOOL allow_register)
 {
@@ -172,7 +286,13 @@ dxRender_Visual* CModelPool::Instance_Load(const char* N, BOOL allow_register)
         Msg("- Uncached model loading: %s", fn);
 #endif // DEBUG
 
+#if defined(XR_PLATFORM_ANDROID)
+    IReader* data = g_model_reader.take(fn);
+    if (!data)
+        data = FS.r_open(fn);
+#else
     IReader* data = FS.r_open(fn);
+#endif
     ogf_header H;
     data->r_chunk_safe(OGF_HEADER, &H, sizeof(H));
     dxRender_Visual* V = Instance_Create(H.type);
@@ -556,12 +676,18 @@ void CModelPool::Prefetch()
     string256 section;
     strconcat(sizeof(section), section, "prefetch_visuals_", g_pGamePersistent->m_game_params.m_game_type);
     const CInifile::Sect& sect = pSettings->r_section(section);
+#if defined(XR_PLATFORM_ANDROID)
+    g_model_reader.start(sect);
+#endif
     for (auto I = sect.Data.cbegin(); I != sect.Data.cend(); ++I)
     {
         const CInifile::Item& item = *I;
         dxRender_Visual* V = Create(item.first.c_str());
         Delete(V, FALSE);
     }
+#if defined(XR_PLATFORM_ANDROID)
+    g_model_reader.finish();
+#endif
     Logging(TRUE);
 }
 

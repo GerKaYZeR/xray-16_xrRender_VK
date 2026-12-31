@@ -25,7 +25,7 @@ float4 _main ( v2p I, uint iSample )
         // ----- shadow
 	float4	P4	= float4(I.vPos, 1.0);
         float4	PS	= mul( m_shadow, P4);
-        float	s	= 1.0;
+        XR_MP float	s	= 1.0;
         #ifdef	USE_SHADOW
 //                #ifdef	USE_SJITTER
 //                  s         = shadowtest        (PS,tcJ);
@@ -36,7 +36,7 @@ float4 _main ( v2p I, uint iSample )
         #endif
 
         // ----- lightmap
-        float4	lightmap = float4(1.0);
+        XR_MP float4	lightmap = float4(1.0);
         #ifdef	USE_LMAP
                 #ifdef	USE_LMAPXFORM
 					PS.x	= dot( P4, m_lmap[0]);
@@ -47,7 +47,7 @@ float4 _main ( v2p I, uint iSample )
 
 	// ----- attenuate
 	float rsqr	= dot( I.lightToPos, I.lightToPos); // distance 2 light (squared)
-  	float  att 	= saturate( 1.0 - rsqr * Ldynamic_pos.w ); // q-linear attenuate
+  	XR_MP float  att 	= saturate( 1.0 - rsqr * Ldynamic_pos.w ); // q-linear attenuate
 	//float  att 	= saturate( 1 - (rsqr * Ldynamic_pos.w)*(rsqr * Ldynamic_pos.w) ); // q-linear attenuate
   	//float  att 	= 10.0*(1.0/(1.0+0.1*rsqr));
 	//float  att 	= 1.0/rsqr;
@@ -59,7 +59,7 @@ float4 _main ( v2p I, uint iSample )
 	float time = timers.z*0.1;	
 	PS.xy /= 3.0;
 	PS.x += time;
-	float4	t_noise	= tex2D(s_noise,PS.xy);
+	XR_MP float4	t_noise	= tex2D(s_noise,PS.xy);
 	PS.x -= time;
 	PS.y -= time*0.70091;
 	t_noise *= tex2D(s_noise,PS.xy);
@@ -70,8 +70,8 @@ float4 _main ( v2p I, uint iSample )
 	//float maxIntens = 1.0/100.0;
 	//float maxIntens = 1.0/40.0;	
 	//float maxIntens = 1.0/10.0;
-	float maxIntens = I.fDensity;
-	float3	result = float3(maxIntens * s * att);
+	XR_MP float maxIntens = I.fDensity;
+	XR_MP float3	result = float3(maxIntens * s * att);
 	result *= lightmap.rgb;
 	result *= Ldynamic_color.rgb * t_noise.rgb;
 

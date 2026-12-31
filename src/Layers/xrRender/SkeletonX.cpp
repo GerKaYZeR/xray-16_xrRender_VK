@@ -79,6 +79,22 @@ void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iO
         // transfer matrices
         ref_constant array = cmd_list.get_c(s_bones_array_const);
         u32 count = RMS_bonecount;
+#if defined(USE_VK)
+        // Кости одним куском: по три вызова на кость стоили дороже самой записи.
+        Fvector4 rows[64 * 3];
+        if (count <= 64)
+        {
+            for (u32 mid = 0; mid < count; mid++)
+            {
+                const Fmatrix& M = Parent->LL_GetTransform_R(u16(mid));
+                rows[mid * 3 + 0].set(M._11, M._21, M._31, M._41);
+                rows[mid * 3 + 1].set(M._12, M._22, M._32, M._42);
+                rows[mid * 3 + 2].set(M._13, M._23, M._33, M._43);
+            }
+            cmd_list.set_ca_rows(&*array, 0, rows, count * 3);
+            count = 0;
+        }
+#endif
         for (u32 mid = 0; mid < count; mid++)
         {
             Fmatrix& M = Parent->LL_GetTransform_R(u16(mid));

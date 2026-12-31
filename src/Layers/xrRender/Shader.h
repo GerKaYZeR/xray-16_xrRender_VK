@@ -99,6 +99,7 @@ struct ECORE_API SPass : public xr_resource_flagged
     ref_cs cs; // may be NULL = don't use compute shader at all
 #elif defined(USE_OGL)
     ref_pp pp; // may be NULL = don't use program pipeline at all
+    mutable std::atomic<s8> aref{ -1 }; // в имени программы есть aref (-1 -- ещё не смотрели)
 #endif
     ref_ctable constants; // may be NULL
 
@@ -106,18 +107,21 @@ struct ECORE_API SPass : public xr_resource_flagged
     ref_constant_list C;
     ref_matrix_list M;
 
-#if defined(USE_VK) && RENDER == R_R1
-    // r1 на Vulkan: тот же вершинный шейдер без пиксельного, цвет не пишется -- проход глубины для
-    // непрозрачной статики (A2 плана оптимизации 4.10). nullptr -- проход не годится (альфа-тест, смешение).
-    resptr_core<SPass, resptr_base<SPass>> zfill;
-#endif
-
     SPass() = default;
     ~SPass();
 
     bool equal(const SPass& other) const;
 };
 typedef resptr_core<SPass, resptr_base<SPass>> ref_pass;
+
+#if defined(USE_OGL)
+// Имя программы прохода «вершинный|пиксельный|геометрический». В pass.ps смотреть нельзя: после связывания (_LinkPP) там
+// пусто (r_End) или заглушка «null» (PassEnd).
+inline pcstr pass_program_name(const SPass& pass)
+{
+    return pass.pp && pass.pp->cName.c_str() ? pass.pp->cName.c_str() : "";
+}
+#endif
 
 //////////////////////////////////////////////////////////////////////////
 struct ECORE_API ShaderElement : public xr_resource_flagged
@@ -143,7 +147,7 @@ using ref_selement = resptr_core<ShaderElement, resptr_base<ShaderElement>>;
 //////////////////////////////////////////////////////////////////////////
 struct ECORE_API Shader : public xr_resource_flagged
 {
-    ref_selement E[6]; // R1 - 0=norm_lod0(det), 1=norm_lod1(normal), 2=L_point, 3=L_spot, 4=L_for_models, 5=smap,
+    ref_selement E[8]; // R1 - 0=norm_lod0(det), 1=norm_lod1(normal), 2=L_point, 3=L_spot, 4=L_for_models, 5=smap,
     // R2 - 0=deffer, 1=norm_lod1(normal), 2=psm, 3=ssm, 4=dsm
     Shader() = default;
     ~Shader();
@@ -168,6 +172,8 @@ enum SE_R1
     SE_R1_LSPOT = 3, // add: spot light
     SE_R1_LMODELS = 4, // lighting info for models or shadowing from models
     SE_R1_SHADOW = 5, // sun shadow depth pass (R1P)
+    SE_R1_NORMAL_SPOT = 6, // NORMAL_HQ и фонарик игрока за одно рисование (r1_flashlight.h)
+    SE_R1_NORMAL_SPOT_LQ = 7, // то же для моделей без тени проектора (NORMAL_LQ)
 };
 
 //#define SE_R2_NORMAL_HQ 0 // high quality/detail

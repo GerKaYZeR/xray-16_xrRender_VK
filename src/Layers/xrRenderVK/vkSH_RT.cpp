@@ -66,7 +66,12 @@ void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount /*= 1*/
     pSliceRT.resize(n_slices > 1 ? n_slices : 0);
 
     const VkFormat format = vk_format_from_d3d(f);
-    const vk_texture_kind kind = vk_format_has_depth(format) ? vk_texture_depth_target : vk_texture_color_target;
+    vk_texture_kind kind = vk_format_has_depth(format) ? vk_texture_depth_target : vk_texture_color_target;
+#if RENDER != R_R1
+    // Глубину мира читают из цели положения, сама она -- только вложение.
+    if (kind == vk_texture_depth_target && SampleCount <= 1 && 0 == xr_strcmp(Name, "$user$base_depth"))
+        kind = vk_texture_depth_private;
+#endif
 
     for (u32 i = 0; i < n_slices; ++i)
     {

@@ -1,6 +1,7 @@
 #include "common.h"
 
-// Копия цвета; в альфе: грань карты мира (w=1) -- 1 минус расстояние в долях дальности, 0 -- небо;
+// Копия цвета; в альфе: грань карты мира (w=1) -- расстояние в долях дальности, 2 -- небо (вблизи половинная точность
+// даёт миллиметры; при обратной записи шаг был 7 см, и отражения рябили полосками);
 // прошлый кадр (w=0) -- глубина в метрах.
 uniform sampler2D	s_base0;
 uniform highp sampler2D	s_depth0;
@@ -18,7 +19,7 @@ void main()
 	half3	c	= textureLod(s_base0, uv, 0.0).rgb;
 	if (r1p_copy_depth.w > 0.5) {
 		float2	st	= r1_v_TEXCOORD0.xy * 2.0 - 1.0;
-		SV_Target	= float4(c, z >= 0.99999 ? 0.0 : saturate(1.0 - w * length(float3(st, 1.0)) / r1p_copy_depth.z));
+		SV_Target	= float4(c, z >= 0.99999 ? 2.0 : min(w * length(float3(st, 1.0)) / r1p_copy_depth.z, 1.0));
 	} else
 		SV_Target	= float4(c, min(w, r1p_copy_depth.z));
 }

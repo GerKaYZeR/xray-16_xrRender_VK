@@ -26,6 +26,8 @@ constexpr pcstr RENDERER_VK_LITE2_MODE = "renderer_vk_lite2";
 // id -4, рядом с облегчёнными (-2, -3): условия показа в скриптах опций (render_id>=2 и т.п.) считают номер
 // ступенью R2..R4, и с прежним 6 меню показывало настройки, которых у R1 нет. К тому же 6 -- номер renderer_rgl.
 constexpr pcstr RENDERER_VK_R1P_MODE = "renderer_vk_r1p";
+// Полный улучшенный R1: ещё параллакс, намокание, лужи, отражения и лучи солнца -- всё, что тянут не все телефоны.
+constexpr pcstr RENDERER_VK_R1PF_MODE = "renderer_vk_r1pf";
 
 u32 ps_vk_lite = 0;
 u32 ps_r1p = 0;
@@ -47,6 +49,7 @@ public:
             modes.emplace_back(RENDERER_VK_LITE_MODE, -2);
             modes.emplace_back(RENDERER_VK_R1_MODE, 0);
             modes.emplace_back(RENDERER_VK_R1P_MODE, -4);
+            modes.emplace_back(RENDERER_VK_R1PF_MODE, -5);
         }
         return modes;
     }
@@ -66,10 +69,11 @@ public:
     {
         ZoneScoped;
         R_ASSERT3(mode && (0 == xr_strcmp(mode, RENDERER_VK_R1_MODE) || 0 == xr_strcmp(mode, RENDERER_VK_LITE_MODE) ||
-            0 == xr_strcmp(mode, RENDERER_VK_LITE2_MODE) || 0 == xr_strcmp(mode, RENDERER_VK_R1P_MODE)),
+            0 == xr_strcmp(mode, RENDERER_VK_LITE2_MODE) || 0 == xr_strcmp(mode, RENDERER_VK_R1P_MODE) ||
+            0 == xr_strcmp(mode, RENDERER_VK_R1PF_MODE)),
             "Wrong mode passed to xrRender_VK_R1", mode);
         ps_vk_lite = 0 == xr_strcmp(mode, RENDERER_VK_LITE2_MODE) ? 2 : (0 == xr_strcmp(mode, RENDERER_VK_LITE_MODE) ? 1 : 0);
-        ps_r1p = 0 == xr_strcmp(mode, RENDERER_VK_R1P_MODE) ? 1 : 0;
+        ps_r1p = 0 == xr_strcmp(mode, RENDERER_VK_R1PF_MODE) ? 2 : (0 == xr_strcmp(mode, RENDERER_VK_R1P_MODE) ? 1 : 0);
         // Патч 1 (28.10) снял с этих режимов сокращённую дальность, мелкие объекты и туман, и у игроков на слабых
         // устройствах начались нагрев, троттлинг и падение FPS (жалобы после патча 001; в патче 000 было так, как ниже).
         // Дальность по-прежнему меняется настройкой «Дальность прорисовки» (rs_vis_distance) -- множитель действует поверх неё.

@@ -1,6 +1,9 @@
 #pragma once
 
 #include "Layers/xrRender/ColorMapManager.h"
+#if defined(USE_VK)
+#include "Layers/xrRender/ParticleBake.h"
+#endif
 
 class light;
 
@@ -15,6 +18,26 @@ namespace xray::render::RENDER_NAMESPACE
 
 class CRenderTarget
 {
+public:
+#if defined(USE_VK)
+    bool lamps_in_frame{}; // свет ламп этого кадра прибавляется к кадру после combine_1, буфера света нет
+    bool lamps_ready{}; // combine_1 уже нарисован
+    bool lamps_dust{}; // и гасится слоями пыли, как весь мир
+    void lamps_frame_begin();
+    PS::particle_bake bake; // большие полупрозрачные спрайты (пыль, туман) -- одним слоем
+
+#endif
+    struct
+    {
+        Fmatrix previous, current;
+        Fvector2 blur_scale;
+        u32 gpu_id;
+        bool menu_pp;
+    } combine_state{}; // от phase_combine_light к phase_combine_frame
+    void phase_combine_light();
+    void phase_combine_frame();
+
+private:
     // Размер, в котором рисуется мир. Совпадает с экраном, пока масштаб
     // единица.
     u32 scene_width{};
@@ -272,7 +295,9 @@ public:
     void phase_downsamp();
     void phase_wallmarks();
     void phase_smap_direct(CBackend& cmd_list, light* L, u32 sub_phase);
+    void phase_smap_direct_atlas(CBackend& cmd_list, u32 cascade, bool clear = true); // 6.1: сразу в общую карту, только глубина
     void phase_smap_direct_tsh(CBackend& cmd_list, light* L, u32 sub_phase);
+    u32 smap_lights_slice{ R__SMAP_LIGHTS_SLICE }; // срез карты теней, куда рисуется текущая партия ламп
     void phase_smap_spot_clear(CBackend& cmd_list);
     void phase_smap_spot(CBackend& cmd_list, light* L);
     void phase_smap_spot_tsh(CBackend& cmd_list, light* L);
@@ -306,7 +331,7 @@ public:
     struct sun_combine_data
     {
         Fmatrix shadow[3]; // вид -> текстура карты теней каскада
-        Fmatrix box[2]; // вид -> объём ближнего и среднего каскада
+        Fvector4 box_z{}; // пределы глубины коробок ближнего (x, y) и среднего (z, w) каскадов в координатах тени
         Fvector4 view_proj{}; // для затухания дальнего края
         float mask_scale{}; // маска освещённости: -sqrt(яркость)
         u32 frame{ u32(-1) }; // кадр, в котором солнце посчитано так

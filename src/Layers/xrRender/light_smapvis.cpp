@@ -46,6 +46,13 @@ void smapvis::begin()
         // do nothing -> we just prepare for testing process
         break;
     case state_working:
+#if defined(USE_VK)
+        if (testQ_pending) // ответ ещё в пути (приходит через два кадра): следующий предмет проверим после него
+        {
+            mark();
+            break;
+        }
+#endif
         // mark already known to be invisible visuals, set breakpoint
         testQ_V = 0;
         // Запрос, ответ на который ещё ждут, не теряем (обнуление имени = утечка имён Vulkan, 8.11)
@@ -90,7 +97,11 @@ bool smapvis::end_deferred()
     case state_working:
         // feedback should be called at this time -> clear feedback
         // issue query
+#if defined(USE_VK)
+        return testQ_V != nullptr && !testQ_pending;
+#else
         return testQ_V != nullptr;
+#endif
     case state_usingTC:
         // nothing to do
         break;
@@ -107,7 +118,11 @@ void smapvis::issue_query(R_dsgraph_structure& dsgraph)
     dsgraph.insert_static(testQ_V);
     dsgraph.render_graph(0);
     RImplementation.occq_end(testQ_id);
+#if defined(USE_VK)
+    testQ_frame = Device.dwFrame + 2; // раньше ответа нет: видеочип отстаёт на кадр, места запросов чередуются через кадр
+#else
     testQ_frame = Device.dwFrame + 1; // get result on next frame
+#endif
 }
 
 void smapvis::flushoccq()
@@ -143,8 +158,8 @@ void smapvis::flushoccq()
 }
 void smapvis::resetoccq()
 {
-    if (testQ_frame == (Device.dwFrame + 1))
-        testQ_frame--;
+    if (testQ_frame > Device.dwFrame)
+        testQ_frame = Device.dwFrame;
     flushoccq();
 }
 

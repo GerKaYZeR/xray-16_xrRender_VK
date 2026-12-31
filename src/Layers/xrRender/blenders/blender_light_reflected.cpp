@@ -22,6 +22,8 @@ void CBlender_accum_reflected::Compile(CBlender_Compile& C)
 #elif RENDER == R_GL
     C.r_Pass("accum_volume", "accum_indirect_nomsaa", false, FALSE,FALSE, blend, D3DBLEND_ONE, dest);
     C.r_Sampler_rtf("s_position", r2_RT_P);
+    C.r_Sampler_rtf("s_diffuse", r2_RT_albedo); // свет сразу в кадр (lamp_frame.h)
+    C.r_Sampler_clf("s_dust", "$user$particles");
     C.r_Sampler_rtf("s_normal", r2_RT_N);
     C.r_Sampler_clw("s_material", r2_material);
     C.r_Sampler_rtf("s_accumulator", r2_RT_accum);

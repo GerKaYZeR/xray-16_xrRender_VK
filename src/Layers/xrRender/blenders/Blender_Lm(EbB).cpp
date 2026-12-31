@@ -255,7 +255,7 @@ void CBlender_LmEbB::CompileProgrammable(CBlender_Compile& C) const
         if (ps_r1p)
         {
             C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
-            if (ps_r1p_parallax)
+            if (r1p_parallax_on())
                 C.r_Sampler("s_bumpX", r1p_height_texture(C.L_textures[0]));
         }
 #endif
@@ -270,7 +270,7 @@ void CBlender_LmEbB::CompileProgrammable(CBlender_Compile& C) const
         if (ps_r1p)
         {
             C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
-            if (ps_r1p_parallax)
+            if (r1p_parallax_on())
                 C.r_Sampler("s_bumpX", r1p_height_texture(C.L_textures[0]));
         }
         C.r_End();
@@ -283,7 +283,7 @@ void CBlender_LmEbB::CompileProgrammable(CBlender_Compile& C) const
         if (ps_r1p)
         {
             C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
-            if (ps_r1p_parallax)
+            if (r1p_parallax_on())
                 C.r_Sampler("s_bumpX", r1p_height_texture(C.L_textures[0]));
         }
         C.r_End();

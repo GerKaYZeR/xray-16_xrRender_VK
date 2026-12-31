@@ -44,18 +44,6 @@ void CDetailManager::hw_Render(CBackend& cmd_list)
 {
     using namespace detail_manager;
 
-    // Render-prepare
-    //	Update timer
-    //	Can't use Device.fTimeDelta since it is smoothed! Don't know why, but smoothed value looks more choppy!
-    float fDelta = Device.fTimeGlobal - m_global_time_old;
-    if (fDelta < 0 || fDelta > 1)
-        fDelta = 0.03f;
-    m_global_time_old = Device.fTimeGlobal;
-
-    m_time_rot_1 += PI_MUL_2 * fDelta / swing_current.rot1;
-    m_time_rot_2 += PI_MUL_2 * fDelta / swing_current.rot2;
-    m_time_pos += fDelta * swing_current.speed;
-
     //float		tm_rot1		= (PI_MUL_2*Device.fTimeGlobal/swing_current.rot1);
     //float		tm_rot2		= (PI_MUL_2*Device.fTimeGlobal/swing_current.rot2);
     float tm_rot1 = m_time_rot_1;
@@ -132,6 +120,27 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
             // качание ветром (вершины уходят вбок не дальше амплитуды на высоту куста) и ещё 0.25 м.
             const float cull_amp = 1.f + 2.f * std::max(_abs(swing_current.amp1), _abs(swing_current.amp2));
             const float cull_r = (Object.bv_sphere.P.magnitude() + Object.bv_sphere.R) * cull_amp;
+#if defined(USE_VK) && RENDER != R_R1
+            // Ни одного слота в этой карте теней -- незачем и настраивать проход.
+            bool any_slot = true;
+            if (m_rows_valid && m_render_cull && O < m_clusters[var_id].size())
+            {
+                any_slot = false;
+                for (const cull_cluster& cluster : m_clusters[var_id][O])
+                {
+                    const float reach = cluster.radius + cull_r * cluster.max_scale + 0.25f;
+                    bool outside = false;
+                    for (u32 p = 0; p < m_render_cull->p_count && !outside; ++p)
+                        outside = m_render_cull->planes[p].classify(cluster.center) > reach;
+                    if (!outside)
+                    {
+                        any_slot = true;
+                        break;
+                    }
+                }
+            }
+            if (any_slot)
+#endif
             for (u32 iPass = 0; iPass < Object.shader->E[lod_id]->passes.size(); ++iPass)
             {
                 // Setup matrices + colors (and flush it as necessary)
@@ -203,6 +212,72 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
                     }
                     continue;
                 }
+#if RENDER != R_R1
+                // Карта теней: сначала слот целиком, потом кусты пограничных слотов. Набор кустов тот же, что у обхода ниже.
+                if (m_rows_valid && m_render_cull && O < m_clusters[var_id].size())
+                {
+                    const Fvector4* pre = m_rows[var_id][O].data();
+                    const Fvector4* cull_items = m_cull_items[var_id][O].data();
+                    const u32 planes = u32(m_render_cull->p_count);
+                    const u32 batch = u32(hw_BatchSize);
+                    const auto draw = [&]()
+                    {
+                        flush_rows();
+                        RImplementation.BasicStats.DetailCount += dwBatch;
+                        const u32 verts = dwBatch * Object.number_vertices;
+                        cmd_list.Render(D3DPT_TRIANGLELIST, vOffset, 0, verts, iOffset, dwBatch * Object.number_indices / 3);
+                        cmd_list.stat.r.s_details.add(verts);
+                        dwBatch = 0;
+                    };
+                    for (const cull_cluster& cluster : m_clusters[var_id][O])
+                    {
+                        const float reach = cluster.radius + cull_r * cluster.max_scale + 0.25f;
+                        bool outside = false, inside = true;
+                        for (u32 p = 0; p < planes; ++p)
+                        {
+                            const float d = m_render_cull->planes[p].classify(cluster.center);
+                            if (d > reach)
+                            {
+                                outside = true;
+                                break;
+                            }
+                            inside &= d + cluster.radius <= 0.25f;
+                        }
+                        if (outside)
+                            continue;
+                        if (inside)
+                        {
+                            for (u32 done = 0; done < cluster.count;)
+                            {
+                                const u32 take = std::min(cluster.count - done, batch - dwBatch);
+                                std::memcpy(rows + dwBatch * 4, pre + size_t(cluster.first + done) * 4, size_t(take) * 4 * sizeof(Fvector4));
+                                dwBatch += take;
+                                done += take;
+                                if (dwBatch == batch)
+                                    draw();
+                            }
+                            continue;
+                        }
+                        for (u32 i = cluster.first; i < cluster.first + cluster.count; ++i)
+                        {
+                            const Fvector4& item = cull_items[i];
+                            const Fvector at{ item.x, item.y, item.z };
+                            const float r = cull_r * item.w + 0.25f;
+                            bool visible = true;
+                            for (u32 p = 0; p < planes && visible; ++p)
+                                visible = m_render_cull->planes[p].classify(at) <= r;
+                            if (!visible)
+                                continue;
+                            std::memcpy(rows + dwBatch * 4, pre + size_t(i) * 4, 4 * sizeof(Fvector4));
+                            if (++dwBatch == batch)
+                                draw();
+                        }
+                    }
+                    if (dwBatch)
+                        draw();
+                    continue;
+                }
+#endif
 #endif
 
                 for (auto items : vis)

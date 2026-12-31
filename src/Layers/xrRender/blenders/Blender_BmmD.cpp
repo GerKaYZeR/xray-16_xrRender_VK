@@ -148,7 +148,7 @@ void CBlender_BmmD::CompileProgrammable(CBlender_Compile& C) const
         if (!r1p_terrain)
         {
             C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
-            if (ps_r1p_parallax)
+            if (r1p_parallax_on())
                 C.r_Sampler("s_bumpX", r1p_height_texture(C.L_textures[0]));
             return;
         }
@@ -186,6 +186,17 @@ void CBlender_BmmD::CompileProgrammable(CBlender_Compile& C) const
         bind_bump();
         C.r_End();
         break;
+#if defined(USE_VK)
+    case SE_R1_NORMAL_SPOT:
+        C.r_Pass("fl_impl_dt", "fl_impl_dt", TRUE);
+        C.r_Sampler("s_base", C.L_textures[0]);
+        C.r_Sampler("s_lmap", C.L_textures[1]);
+        C.r_Sampler("s_detail", oT2_Name);
+        C.r_Sampler_clf("s_fl_lmap", "internal" DELIMITER "internal_light_att");
+        C.r_Sampler_clf("s_fl_att", TEX_SPOT_ATT);
+        C.r_End();
+        break;
+#endif
     case SE_R1_LPOINT:
         C.r_Pass("impl_point", r1p_terrain ? "r1p_add_point_impl" : "add_point", FALSE, TRUE, FALSE, TRUE, D3DBLEND_ONE, D3DBLEND_ONE, TRUE);
         C.r_Sampler("s_base", C.L_textures[0]);

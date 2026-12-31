@@ -28,7 +28,8 @@ namespace xray::render::RENDER_NAMESPACE
 #define r1p_RT_face "$user$r1p_face"
 #define r1p_RT_face_zb "$user$r1p_face_zb"
 #define r1p_RT_ssr "$user$r1p_ssr" // прошлый кадр вполовину, в альфе -- глубина
-#define R1P_REFL_FACE 256
+#define r1p_RT_shafts "$user$r1p_shafts" // лучи солнца вполовину
+#define R1P_REFL_FACE 512
 
 #define r1_RT_async_ss "$user$async_ss" // surface
 
@@ -41,6 +42,8 @@ namespace xray::render::RENDER_NAMESPACE
 #define r2_RT_luminance_cur "$user$tonemap" // --- result
 
 static constexpr auto c_ldynamic_props = "L_dynamic_props";
+static constexpr auto c_r1p_obj_light = "r1p_obj_light";
+static constexpr auto c_r1p_obj_dir = "r1p_obj_dir";
 static constexpr auto c_sbase = "s_base";
 static constexpr auto c_ssky0 = "s_sky0";
 static constexpr auto c_ssky1 = "s_sky1";

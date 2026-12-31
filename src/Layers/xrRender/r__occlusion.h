@@ -56,5 +56,9 @@ public:
     // ready == false: ответа ещё нет, значение не значит ничего. Вызывающий
     // решает сам, что делать -- обычно оставить прошлый ответ.
     occq_result occq_get(u32& ID, bool* ready = nullptr);
+#if defined(USE_VK)
+    bool occq_ready(u32 ID); // ответ есть; запрос остаётся за хозяином
+#endif
+    u32 epoch{}; // растёт при пересоздании: старые номера запросов больше ничьи
 };
 } // namespace xray::render::RENDER_NAMESPACE

@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#if defined(USE_VK)
+#include "Layers/xrRenderVK/vkBackend.h"
+#endif
 
 namespace xray::render::RENDER_NAMESPACE
 {
@@ -35,6 +38,21 @@ void CRenderTarget::phase_smap_direct(CBackend& cmd_list, light *L, u32 sub_phas
     // Stencil	- disable
     cmd_list.set_Stencil(FALSE);
 }
+
+#if defined(USE_VK)
+void CRenderTarget::phase_smap_direct_atlas(CBackend& cmd_list, u32 cascade, bool clear)
+{
+    const u32 size = rt_smap_depth->dwWidth;
+    vk_backend_set_depth_area(cmd_list.context_id, rt_smap_atlas->pRT, cascade * size, 0, size, size);
+    // Без цвета: в карте теней его никто не читает, а с ним пиксельный шейдер травы считал весь G-буфер.
+    cmd_list.set_pass_targets(nullptr, nullptr, nullptr, rt_smap_atlas);
+    const D3D_VIEWPORT viewport = { cascade * size, 0u, size, size, 0.f, 1.f };
+    cmd_list.SetViewport(viewport);
+    if (clear) // во вторичном буфере очистка -- дело прохода, который открывает поток кадра
+        cmd_list.ClearZB(rt_smap_atlas, 1.0f, 0);
+    cmd_list.set_Stencil(FALSE);
+}
+#endif
 
 void CRenderTarget::phase_smap_direct_tsh(CBackend& cmd_list, light *L, u32 sub_phase)
 {

@@ -37,6 +37,8 @@ struct R_dsgraph_structure
         Fmatrix xform{};
         CFrustum view_frustum{};
         const CFrustum* camera_frustum{ nullptr }; // свет R1P: предметы вне кадра не перерисовывать (обход порталов прежний)
+        Fsphere light_volume{ { 0.f, 0.f, 0.f }, 0.f }; // свет R1P: докуда он достаёт, радиус 0 -- не проверять
+        Fbox light_box; // и какие стены его держат
         IRender_Sector::sector_id_t sector_id;
         bool pmask[2];
         bool pmask_wmark;

@@ -131,6 +131,8 @@ target_sources(xrRender_GL PRIVATE
     ../xrRender/occRasterizer_core.cpp
     ../xrRender/occRasterizer.cpp
     ../xrRender/occRasterizer.h
+    ../xrRender/ParticleBake.cpp
+    ../xrRender/ParticleBake.h
     ../xrRender/ParticleEffect.cpp
     ../xrRender/ParticleEffectDef.cpp
     ../xrRender/ParticleEffectDef.h

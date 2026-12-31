@@ -1,0 +1,31 @@
+#include "common.h"
+#include "iostructs\p_particle.h"
+
+// Собранные слои пыли -- на экран одним проходом (PLAN 18.1). Плитка m атласа хранит m ближайших слоёв. Доля дальнего слоя плитки
+// перед сценой -- та же, что у мягких частиц в particle.ps: цвет гаснет как f*f, непрозрачность как f. Поэтому плитки
+// складываются по очереди: mix( предыдущая, эта, доля ).
+uniform float4 bake_z;		// глубина плиток
+uniform float4 bake_step;	// x -- ширина плитки в атласе
+
+float4 _main( v2p I )
+{
+	float d = texelFetch( s_position, int2( gl_FragCoord.xy ), 0 ).z;
+	d = d > 0.0 ? d : 100000.0;	// небо: глубины нет
+#ifdef USE_SOFT_PARTICLES
+	XR_MP float4 x = saturate( ( float4( d - 0.1 ) - bake_z ) * 1.3 );
+	XR_MP float4 b = 1.0 - x;
+	XR_MP float4 f = mix( 2.0 * x * x, 1.0 - 2.0 * b * b, step( 0.5, x ) );	// Contrast( x, 2 ) без ветвления и pow
+	XR_MP float4 g = f * f;
+#else
+	XR_MP float4 f = step( bake_z, float4( d ) );
+	XR_MP float4 g = f;
+#endif
+	float2 tc = I.tc0;
+	XR_MP float4 c = textureLod( s_base, tc, 0.0 ) * float4( g.xxx, f.x );
+	tc.x += bake_step.x;
+	c = mix( c, textureLod( s_base, tc, 0.0 ), float4( g.yyy, f.y ) );
+	tc.x += bake_step.x;
+	c = mix( c, textureLod( s_base, tc, 0.0 ), float4( g.zzz, f.z ) );
+	tc.x += bake_step.x;
+	return mix( c, textureLod( s_base, tc, 0.0 ), float4( g.www, f.w ) );
+}

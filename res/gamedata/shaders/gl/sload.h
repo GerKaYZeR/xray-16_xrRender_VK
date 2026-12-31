@@ -2,6 +2,7 @@
 #define SLOAD_H
 
 #include "common.h"
+#include "mip_dither.h"
 
 #ifdef	MSAA_ALPHATEST_DX10_1
 // HLSL-производные экранного пространства -- в GLSL dFdx/dFdy.
@@ -26,16 +27,16 @@ const float2 MSAAOffsets[8] = float2[8]( float2(1,-3), float2(-1,3), float2(5,1)
 //////////////////////////////////////////////////////////////////////////////////////////
 struct	surface_bumped
 {
-	float4	base;
-	float3	normal;
-	float	gloss;
-	float	height;
+	XR_MP float4	base;
+	XR_MP float3	normal;
+	XR_MP float	gloss;
+	XR_MP float	height;
 
 };
 
-float4 tbase( float2 tc )
+XR_MP float4 tbase( float2 tc )
 {
-   return	tex2D( s_base, tc );
+   return	tex2Dm( s_base, tc );
 }
 
 #if defined(ALLOW_STEEPPARALLAX) && defined(USE_STEEPPARALLAX)
@@ -71,12 +72,11 @@ void UpdateTC( inout p_bumped I )
 
 		for( int i=0; float(i) < nNumSteps; ++i )
 		{
-			if (fCurrHeight < fCurrentBound)
-			{	
-				vTexCurrentOffset += vTexOffsetPerStep;		
-				fCurrHeight = textureLod( s_bumpX, vTexCurrentOffset.xy, 0.0 ).a; 
-				fCurrentBound -= fStepSize;
-			}
+			if (!(fCurrHeight < fCurrentBound))	// found: the remaining steps used to spin idle
+				break;
+			vTexCurrentOffset += vTexOffsetPerStep;
+			fCurrHeight = textureLod( s_bumpX, vTexCurrentOffset.xy, 0.0 ).a;
+			fCurrentBound -= fStepSize;
 		}
 
 /*
@@ -117,7 +117,7 @@ void UpdateTC( inout p_bumped I)
 								 I.M1.y, I.M2.y, I.M3.y,
 								 I.M1.z, I.M2.z, I.M3.z), -I.position.xyz);
 								 
-	float	height	= tex2D( s_bumpX, I.tcdh.xy ).w;	//
+	float	height	= tex2Dm( s_bumpX, I.tcdh.xy ).w;	//
 			//height  /= 2;
 			//height  *= 0.8;
 			height	= height*(parallax.x) + (parallax.y);	//
@@ -136,16 +136,27 @@ void UpdateTC( inout p_bumped I)
 
 #endif	//	USE_PARALLAX
 
+#if defined(SLOAD_AREF) && defined(VULKAN)
+layout(constant_id = 202) const uint xr_aref_first = 0u;	// 4096: прозрачная точка уходит до чтения рельефа и узора
+#endif
+
 surface_bumped sload_i( p_bumped I)
 {
 	surface_bumped	S;
    
 	UpdateTC(I);	//	All kinds of parallax are applied here.
 
-	float4 	Nu	= tex2D( s_bump, I.tcdh.xy );		// IN:	normal.gloss
-	float4 	NuE	= tex2D( s_bumpX, I.tcdh.xy);		// IN:	normal_error.height
-
+#if defined(SLOAD_AREF) && defined(VULKAN)
 	S.base		= tbase(I.tcdh.xy);				//	IN:  rgb.a
+	if ( ( xr_aref_first & 4096u ) != 0u )
+		clip	(S.base.w-def_aref);
+#endif
+	XR_MP float4 	Nu	= tex2Dm( s_bump, I.tcdh.xy );		// IN:	normal.gloss
+	XR_MP float4 	NuE	= tex2Dm( s_bumpX, I.tcdh.xy);		// IN:	normal_error.height
+
+#if !defined(SLOAD_AREF) || !defined(VULKAN)
+	S.base		= tbase(I.tcdh.xy);				//	IN:  rgb.a
+#endif
 	S.normal	= Nu.wzy + (NuE.xyz - 1.0);	//	(Nu.wzyx - 0.5) + (E-0.5)
 	S.gloss		= Nu.x*Nu.x;					//	S.gloss = Nu.x*Nu.x;
 	S.height	= NuE.z;
@@ -153,18 +164,18 @@ surface_bumped sload_i( p_bumped I)
 
 #ifdef        USE_TDETAIL
 #ifdef        USE_TDETAIL_BUMP
-	float4 NDetail		= tex2D( s_detailBump, I.tcdbump);
-	float4 NDetailX		= tex2D( s_detailBumpX, I.tcdbump);
+	XR_MP float4 NDetail		= tex2Dm( s_detailBump, I.tcdbump);
+	XR_MP float4 NDetailX		= tex2Dm( s_detailBumpX, I.tcdbump);
 	S.gloss				= S.gloss * NDetail.x * 2.0;
 	//S.normal			+= NDetail.wzy-0.5;
 	S.normal			+= NDetail.wzy + NDetailX.xyz - 1.0; //	(Nu.wzyx - 0.5) + (E-0.5)
 
-	float4 detail		= tex2D( s_detail, I.tcdbump);
+	XR_MP float4 detail		= tex2Dm( s_detail, I.tcdbump);
 	S.base.rgb			= S.base.rgb * detail.rgb * 2.0;
 
 //	S.base.rgb			= float3(1,0,0);
 #else        //	USE_TDETAIL_BUMP
-	float4 detail		= tex2D( s_detail, I.tcdbump);
+	XR_MP float4 detail		= tex2Dm( s_detail, I.tcdbump);
 	S.base.rgb			= S.base.rgb * detail.rgb * 2.0;
 	S.gloss				= S.gloss * detail.w * 2.0;
 #endif        //	USE_TDETAIL_BUMP
@@ -184,8 +195,8 @@ surface_bumped sload_i( p_bumped I, float2 pixeloffset )
 
 	UpdateTC(I);	//	All kinds of parallax are applied here.
 
-	float4 	Nu	= tex2D( s_bump, I.tcdh.xy );		// IN:	normal.gloss
-	float4 	NuE	= tex2D( s_bumpX, I.tcdh.xy);	// IN:	normal_error.height
+	XR_MP float4 	Nu	= tex2D( s_bump, I.tcdh.xy );		// IN:	normal.gloss
+	XR_MP float4 	NuE	= tex2D( s_bumpX, I.tcdh.xy);	// IN:	normal_error.height
 
 	S.base		= tbase(I.tcdh.xy);				//	IN:  rgb.a
 	S.normal	= Nu.wzy + (NuE.xyz - 1.0);	//	(Nu.wzyx - 0.5) + (E-0.5)
@@ -201,13 +212,13 @@ surface_bumped sload_i( p_bumped I, float2 pixeloffset )
 #endif
 #endif
 
-	float4 NDetail		= tex2D( s_detailBump, I.tcdbump);
-	float4 NDetailX		= tex2D( s_detailBumpX, I.tcdbump);
+	XR_MP float4 NDetail		= tex2D( s_detailBump, I.tcdbump);
+	XR_MP float4 NDetailX		= tex2D( s_detailBumpX, I.tcdbump);
 	S.gloss				= S.gloss * NDetail.x * 2.0;
 	//S.normal			+= NDetail.wzy-0.5;
 	S.normal			+= NDetail.wzy + NDetailX.xyz - 1.0; //	(Nu.wzyx - 0.5) + (E-0.5)
 
-	float4 detail		= tex2D( s_detail, I.tcdbump);
+	XR_MP float4 detail		= tex2D( s_detail, I.tcdbump);
 	S.base.rgb			= S.base.rgb * detail.rgb * 2.0;
 
 //	S.base.rgb			= float3(1,0,0);
@@ -215,7 +226,7 @@ surface_bumped sload_i( p_bumped I, float2 pixeloffset )
 #ifdef MSAA_ALPHATEST_DX10_1
 	I.tcdbump.xy += pixeloffset.x * ddx(I.tcdbump.xy) + pixeloffset.y * ddy(I.tcdbump.xy);
 #endif
-	float4 detail		= tex2D( s_detail, I.tcdbump);
+	XR_MP float4 detail		= tex2D( s_detail, I.tcdbump);
 	S.base.rgb			= S.base.rgb * detail.rgb * 2.0;
 	S.gloss				= S.gloss * detail.w * 2.0;
 #endif        //	USE_TDETAIL_BUMP

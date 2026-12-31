@@ -1,0 +1,33 @@
+#include "common.h"
+
+uniform highp sampler2D	s_base0;		// лучи в меньшем разрешении, в альфе -- глубина (м)
+uniform highp sampler2D	s_depth0;
+uniform highp float4	r1p_copy_depth;
+uniform highp float4	r1p_copy_region;	// xy -- доля источника, занятая кадром; zw -- тексель лучей
+uniform highp float4	r1p_shafts_color;	// w -- занятая доля цели лучей
+
+layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
+layout(location = FOG)	in vec4	r1_v_FOG;
+out highp vec4 SV_Target;
+void main()
+{
+	highp float2	uv	= r1_v_TEXCOORD0.xy;
+	highp float	z	= textureLod(s_depth0, uv * r1p_copy_region.xy, 0.0).x;
+	highp float	w	= min(r1p_copy_depth.y / max(r1p_copy_depth.x - z, 0.000001), r1p_copy_depth.z);
+	highp float2	d	= r1p_copy_region.zw;
+	uv	*= r1p_shafts_color.w;
+	highp float2	edge	= float2(r1p_shafts_color.w) - 0.5 * d;
+	float2	a	= textureLod(s_base0, min(uv + float2(-0.5, -1.5) * d, edge), 0.0).xw;
+	float2	b	= textureLod(s_base0, min(uv + float2( 1.5, -0.5) * d, edge), 0.0).xw;
+	float2	c	= textureLod(s_base0, min(uv + float2( 0.5,  1.5) * d, edge), 0.0).xw;
+	float2	e	= textureLod(s_base0, min(uv + float2(-1.5,  0.5) * d, edge), 0.0).xw;
+	// Ближнее не размывается в дальнее.
+	highp float4	k	= 1.0 / (0.02 + abs(float4(a.y, b.y, c.y, e.y) - w) / w);
+	float	s	= dot(k, float4(a.x, b.x, c.x, e.x)) / dot(k, float4(1.0));
+	// Полступени шума: на небе плавный переход не ложится полосами.
+	float	g	= frac(52.9829189 * frac(dot(floor(gl_FragCoord.xy), float2(0.06711056, 0.00583715)))) - 0.5;
+	// Мягкий потолок: небо у самого солнца не выбеливается, слабые лучи остаются как есть.
+	float3	l	= r1p_shafts_color.rgb * s;
+	l		/= 1.0 + 1.1 * max(l.r, max(l.g, l.b));
+	SV_Target	= float4(max(l + g / 255.0, 0.0), 0.0);
+}

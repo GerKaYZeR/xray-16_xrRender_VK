@@ -2,6 +2,9 @@
 #include "r2.h"
 
 #include "Layers/xrRender/ShaderResourceTraits.h"
+#include "Layers/xrRender/varying_precision.h"
+#include "Layers/xrRender/sampler_precision.h"
+#include "Layers/xrRender/vertex_s16.h"
 #include "xrCore/FileCRC32.h"
 
 namespace xray::render::RENDER_NAMESPACE
@@ -283,6 +286,11 @@ HRESULT CRender::shader_compile(pcstr name, IReader* fs, pcstr pFunctionName,
 
     xr_sprintf(c_name, "// %s.%s", name, pTarget);
     options.add(c_name);
+#if defined(XR_PLATFORM_ANDROID)
+    // Половинная точность цвета/света в шейдерах shaders/gl (XR_MP, shared/common.h); r2_fp16 0 -- полная, для сравнения.
+    if (!ps_r2_fp16)
+        options.add("#define XR_MP");
+#endif
 
     // Shadow map size
     {
@@ -598,6 +606,39 @@ HRESULT CRender::shader_compile(pcstr name, IReader* fs, pcstr pFunctionName,
         sources.compile(fs, options);
 
         // Compile the shader from sources
+#if defined(XR_PLATFORM_ANDROID)
+        // Выходы/входы цвета и тумана (COLORn, FOG) -> mediump (varying_precision.h, PLAN 15.1); r2_fp16 0 -- полная точность.
+        std::string relaxedText;
+        unsigned varyings = 0;
+        if (pTarget[0] == 'v' || (ps_r2_fp16 && pTarget[0] == 'p'))
+        {
+            std::string text;
+            for (size_t i = 0; i < sources.length(); ++i)
+                text += sources.get()[i];
+            relaxedText = text;
+            if (pTarget[0] == 'v')
+            {
+                unsigned inputs = 0; // PLAN 16.1: SNORM x32767 (vertex_s16.h)
+                relaxedText = vertex_s16::apply(relaxedText, inputs);
+                varyings += inputs;
+            }
+            unsigned samplers = 0;
+            if (ps_r2_fp16)
+            {
+                unsigned v = 0;
+                relaxedText = varying_precision::relax(relaxedText, pTarget[0], v);
+                varyings += v;
+                relaxedText = sampler_precision::relax(relaxedText, samplers);
+            } // цветовые текстуры -- выборка в 16 бит (PLAN 15.2)
+            varyings += samplers;
+        }
+        if (varyings)
+        {
+            pcstr one = relaxedText.c_str();
+            program = create_shader(pTarget, &one, 1, filename, result, nullptr);
+        }
+        else
+#endif
         program = create_shader(pTarget, sources.get(), sources.length(), filename, result, nullptr);
 
         if (GLAD_GL_ARB_get_program_binary && GLAD_GL_ARB_separate_shader_objects && program)

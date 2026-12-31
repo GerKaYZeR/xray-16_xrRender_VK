@@ -217,6 +217,10 @@ void CROS_impl::update(IRenderable* O)
     if (MODE & IRender_ObjectSpecific::TRACE_LIGHTS)
     {
         Fvector lacc = {0, 0, 0};
+#if RENDER == R_R1
+        Fvector fill = {0, 0, 0}, fill_dir = {0, 0, 0};
+        float fill_sum = 0.f;
+#endif
 #if RENDER != R_R1
         float hemi_cube_light[NUM_FACES] = {0, 0, 0, 0, 0, 0};
 #endif
@@ -242,6 +246,21 @@ void CROS_impl::update(IRenderable* O)
 #else
             float r = L->range;
             float a = clampr(1.f - d / (r + EPS), 0.f, 1.f) * (L->flags.bStatic ? 1.f : 2.f);
+            // Статические лампы уже в карте света под предметом; фонарь у камеры стены и сами предметы не заполняет.
+            if (!L->flags.bStatic && L->flags.type != IRender_Light::DIRECT &&
+                L->position.distance_to(Device.vCameraPosition) > 2.f)
+            {
+                float k = a;
+                if (L->flags.type == IRender_Light::SPOT && d > EPS &&
+                    Fvector().sub(position, L->position).div(d).dotproduct(L->direction) < _cos(L->cone * .5f))
+                    k *= .25f; // вне конуса -- только отражённое от комнаты
+                fill.x += lights[lit].color.r * k;
+                fill.y += lights[lit].color.g * k;
+                fill.z += lights[lit].color.b * k;
+                const float e = lights[lit].color.intensity() * k;
+                fill_dir.mad(Fvector().sub(L->position, position).normalize_safe(), e);
+                fill_sum += e;
+            }
 #endif
             lacc.x += lights[lit].color.r * a;
             lacc.y += lights[lit].color.g * a;
@@ -268,6 +287,17 @@ void CROS_impl::update(IRenderable* O)
         //		lacc.z		*= desc.lmap_color.z;
         //		Msg				("- rgb[%f,%f,%f]",lacc.x,lacc.y,lacc.z);
         accum.add(lacc);
+#if RENDER == R_R1
+        lamps.set(fill);
+        if (fill_sum > EPS)
+            lamps_dir.set(fill_dir).div(fill_sum); // света нет -- направление прежнее
+        if (lamps_first)
+        {
+            lamps_smooth.set(lamps);
+            lamps_dir_smooth.set(lamps_dir);
+        }
+        lamps_first = false;
+#endif
     }
     else
         accum.set(.1f, .1f, .1f);
@@ -360,6 +390,10 @@ void CROS_impl::update_smooth(IRenderable* O)
     float l_i = 1.f - l_f;
     hemi_smooth = hemi_value * l_f + hemi_smooth * l_i;
     sun_smooth = sun_value * l_f + sun_smooth * l_i;
+#if RENDER == R_R1
+    lamps_smooth.mul(l_i).mad(lamps, l_f);
+    lamps_dir_smooth.mul(l_i).mad(lamps_dir, l_f);
+#endif
     for (size_t i = 0; i < NUM_FACES; ++i)
     {
         hemi_cube_smooth[i] = hemi_cube[i] * l_f + hemi_cube_smooth[i] * l_i;

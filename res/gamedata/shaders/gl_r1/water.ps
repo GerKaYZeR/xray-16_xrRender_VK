@@ -11,17 +11,57 @@ struct   v2p
 };
 
 
+#ifdef R1P
+uniform highp float4	r1p_water_params;	// x=глубина мягкого берега (м), 0 -- граница резкая
+uniform sampler2D	s_nmap;	// water_normal, как у R2
+
+// Вода «Улучшенного R1»: рябь по карте нормалей, отражение по углу взгляда. Прежняя формула гасила отражение дважды
+// (долей из вершины и прозрачностью текстуры): оставалось не больше четверти, и вода выглядела плоской.
+half4	r1p_water	(float2 tc, float3 pos_w, half3 light, half sky)	{
+	half4	base	= tex2D	(s_base, tc);
+	float	t	= r1p_wet.z;
+	half2	w	= tex2D(s_nmap, pos_w.xz * 0.13 + t * float2(0.021, 0.013)).xy
+			+ tex2D(s_nmap, pos_w.xz * 0.41 + t * float2(-0.034, 0.027)).xy - 1.0;
+	float3	view	= eye_position - pos_w;
+	float	dist	= length(view);
+	half3	V	= view / max(dist, 0.001);
+	w		*= 0.3 / (1.0 + dist * 0.03);	// вдали рябь мельче пикселя
+	w		+= r1p_rain_rings(pos_w, smoothstep(0.1, 0.4, sky));	// под крышей дождя нет
+	half3	N	= normalize(half3(w.x, 1.0, w.y));
+	half3	R	= reflect(-V, N);
+	R.y		= max(R.y, 0.02);
+	half	k	= 1.0 - saturate(dot(N, V));
+	half	f	= (0.12 + 0.88 * k * k * k) * mix(1.0, 0.3, smoothstep(0.75, 1.0, base.a))	// ряска почти не отражает
+			* r1p_refl_pos.w;
+	half	a	= 1.0 - (1.0 - base.a) * (1.0 - f);
+	half3	c	= base.rgb * light * 2.0 * (base.a * (1.0 - f)) + r1p_reflect(pos_w, normalize(R)) * f;
+	c		/= max(a, 0.004);
+#ifdef R1P_FULL
+	if (r1p_water_params.x > 0.0) {
+		// Мягкий берег: глубина дна -- из прошлого кадра (вода в глубину не пишет).
+		float4	h	= mul(m_r1p_ssr, float4(pos_w, 1.0));
+		float2	uv	= h.xy / h.w;
+		if (all(greaterThan(uv, float2(0.0))) && all(lessThan(uv, float2(1.0)))) {
+			float	d	= textureLod(s_wssr, uv, 0.0).a;
+			float	deep	= view.y * (d / h.w - 1.0);	// толща воды по вертикали
+			if (d > h.w * 0.995)	// ближе -- предмет перед водой
+				a	*= smoothstep(0.0, r1p_water_params.x, deep);
+		}
+	}
+#endif
+	return	half4(c, a);
+}
+#endif
+
 ////////////////////////////////////////////////////////////////////////////////
 // Pixel
 half4   _main  ( v2p I )
 {
-
-	half4	t_base		= tex2D   (s_base,I.tbase);
 #ifdef R1P
-	half3	t_env		= r1p_reflect(I.pos_w, normalize(I.tenv));	// небо погоды, мир вокруг, прошлый кадр
+	return	r1p_water(I.tbase, I.pos_w, I.c0.rgb, I.c0.a);
 #else
+	half4	t_base		= tex2D   (s_base,I.tbase);
 	half3	t_env		= texCUBE  (s_env, I.tenv).rgb;
-#endif
 
 	half3	refl		= lerp    (t_env,t_base.rgb,I.c0.a);
 	half3	color		= lerp    (refl, t_base.rgb,t_base.a);
@@ -32,6 +72,7 @@ half4   _main  ( v2p I )
 	half	alpha		= t_base.a;
 	// out
   return  half4   (final,   t_base.a );  //t_base.a + (1-I.c0.a));  //half4  (final, t_base.a );
+#endif
 }
 
 // ---- r1: входы пиксельного шейдера, туман и альфа-тест (обёртка gl_r1)

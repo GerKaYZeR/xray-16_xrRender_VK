@@ -101,6 +101,8 @@ void CEngineAPI::SelectRenderer()
         else if (!xr_strcmp(selected_mode, "renderer_vk")) human = "Динамическое освещение (R2)";
         else if (!xr_strcmp(selected_mode, "renderer_vk3") || !xr_strcmp(selected_mode, "renderer_vk_r3")) human = "Динамическое освещение (R3)";
         else if (!xr_strcmp(selected_mode, "renderer_vk_r4")) human = "Полное динамическое освещение (R4)";
+        else if (!xr_strcmp(selected_mode, "renderer_vk_r1pf")) human = "Полное улучшенное статическое освещение (ещё параллакс, лужи, отражения и лучи)";
+        else if (!xr_strcmp(selected_mode, "renderer_vk_r1pf")) human = "Полное улучшенное статическое освещение (ещё параллакс, лужи, отражения и лучи)";
         else if (!xr_strcmp(selected_mode, "renderer_vk_r1p")) human = "Улучшенное статическое освещение (R1, пер-пиксельные нормали, спекуляр, тени)";
         Msg("* Рендер игры: %s -- %s", selected_mode, human);
     }

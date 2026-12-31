@@ -141,8 +141,17 @@
 	<string id="ui_mm_r1p_torch_shadow">
 		<text>Тени от фонаря</text>
 	</string>
+	<string id="ui_mm_r1p_lamps">
+		<text>Ламп в кадре</text>
+	</string>
+	<string id="ui_mm_r1p_lamps_all">
+		<text>все</text>
+	</string>
 	<string id="ui_mm_r1p_lamp_shadows">
 		<text>Тени от ламп</text>
+	</string>
+	<string id="ui_mm_r1p_obj_light">
+		<text>Свет ламп на предметах</text>
 	</string>
 	<string id="ui_mm_r1p_wet">
 		<text>Мокрые поверхности</text>
@@ -152,6 +161,12 @@
 	</string>
 	<string id="ui_mm_r1p_refl_world">
 		<text>Мир в отражениях</text>
+	</string>
+	<string id="ui_mm_r1p_refl_power">
+		<text>Сила отражений</text>
+	</string>
+	<string id="ui_mm_r1p_water_shore">
+		<text>Мягкий берег</text>
 	</string>
 	<string id="ui_mm_r1p_ssr">
 		<text>Отражения с экрана</text>

@@ -1,4 +1,8 @@
 #include "stdafx.h"
+#if defined(USE_VK)
+#include "Layers/xrRenderVK/vkBackend.h"
+#include "Layers/xrRender/ParticleBounds.h"
+#endif
 #include "xrEngine/IGame_Persistent.h"
 #include "xrEngine/Environment.h"
 #include "Layers/xrRender/dxEnvironmentRender.h"
@@ -13,16 +17,92 @@ float hclip(float v, float dim) { return 2.f * v / dim - 1.f; }
 
 void CRenderTarget::phase_combine()
 {
+    phase_combine_light();
+    phase_combine_frame();
+}
+
+#if defined(USE_VK)
+namespace
+{
+// Прямоугольник, который задевают искажения кадра (строки цели, отсчёт снизу). false -- посчитать нельзя, нужен весь экран.
+bool distort_rect(R_dsgraph_structure& dsgraph, int W, int H, Irect& rect)
+{
+    PS::screen_bounds b;
+    auto& map = dsgraph.mapDistort;
+    for (auto* it = map.begin(); it != map.end(); ++it)
+    {
+        const auto& item = it->second;
+        dxRender_Visual* visual = item.pVisual;
+        if (visual->Type == MT_PARTICLE_EFFECT)
+        {
+            if (!static_cast<PS::CParticleEffect*>(visual)->ForEachBounds(
+                    [&](const Fvector& c, const Fvector& t, const Fvector& r) { b.quad(c, t, r); },
+                    [&](const Fvector& c, float r) { b.sphere(c, r); },
+                    [](u32 color) { return PS::CParticleEffect::Faint(PS::CPEDef::faintColor, color); }))
+                return false;
+            continue;
+        }
+        const bool skinned = visual->Type == MT_SKELETON_GEOMDEF_ST || visual->Type == MT_SKELETON_GEOMDEF_PM;
+        if (skinned)
+        {
+            // Габарит детали -- в исходной позе; берём габарит всей модели.
+            IRenderVisual* root = item.pObject ? item.pObject->GetRenderData().visual : nullptr;
+            if (!root)
+                return false;
+            visual = static_cast<dxRender_Visual*>(root);
+        }
+        Fvector center;
+        item.Matrix.transform_tiny(center, visual->vis.sphere.P);
+        const float scale = std::max({ item.Matrix.i.magnitude(), item.Matrix.j.magnitude(), item.Matrix.k.magnitude() });
+        b.sphere(center, visual->vis.sphere.R * scale * (skinned ? 1.3f : 1.f));
+    }
+    rect.set(0, 0, 0, 0);
+    if (b.area() <= 0.f)
+        return true;
+    rect.set(std::max(iFloor((std::max(b.x0, -1.f) * .5f + .5f) * W) - 4, 0),
+        std::max(iFloor((std::max(b.y0, -1.f) * .5f + .5f) * H) - 4, 0),
+        std::min(iCeil((std::min(b.x1, 1.f) * .5f + .5f) * W) + 4, W),
+        std::min(iCeil((std::min(b.y1, 1.f) * .5f + .5f) * H) + 4, H));
+    return true;
+}
+} // namespace
+
+// Лампы можно прибавить прямо к кадру (lamp_frame.h), если combine_1 линеен по их свету: формула SoC, тонмаппинг выключен.
+void CRenderTarget::lamps_frame_begin()
+{
+    const auto& o = RImplementation.o;
+    lamps_in_frame = ps_r2_lamp_frame && ps_r2_lamp_onepass && ps_r2_lamp_fast && o.sun_in_combine && o.gbuffer_opt &&
+        o.fp16_blend && !o.msaa && ShadowOfChernobylMode && !ps_r2_ls_flags.test(R2FLAG_TONEMAP) &&
+        !ps_r2_ls_flags.test(R2FLAG_GI) && !(g_pGamePersistent && g_pGamePersistent->OnRenderPPUI_query());
+    lamps_dust = lamps_ready = false;
+    if (lamps_in_frame)
+        reset_light_marker(RCache);
+}
+#endif
+
+// Первая половина: небо и свет мира. Между ней и второй лампы прибавляются к тому же кадру (lamps_in_frame).
+void CRenderTarget::phase_combine_light()
+{
     PIX_EVENT(phase_combine);
 
     //	TODO: DX11: Remove half pixel offset
-    bool _menu_pp = g_pGamePersistent ? g_pGamePersistent->OnRenderPPUI_query() : false;
+    bool& _menu_pp = combine_state.menu_pp;
+    _menu_pp = g_pGamePersistent ? g_pGamePersistent->OnRenderPPUI_query() : false;
 
     u32 Offset = 0;
-    Fvector2 p0, p1;
+
+#if defined(USE_VK)
+    if (!_menu_pp)
+    {
+        PHASE_COST("  слои пыли");
+        // своя малая цель -- до прохода сведения
+        bake.prepare(scene_width, scene_height,
+            !RImplementation.o.msaa && RImplementation.o.sun_in_combine && ps_vk_sky_skip && s_combine->E[5]);
+    }
+#endif
 
     //*** exposure-pipeline
-    u32 gpu_id = Device.dwFrame % HW.Caps.iGPUNum;
+    const u32 gpu_id = combine_state.gpu_id = Device.dwFrame % HW.Caps.iGPUNum;
     {
         t_LUM_src->surface_set(GL_TEXTURE_2D, rt_LUM_pool[gpu_id * 2 + 0]->pRT);
         t_LUM_dest->surface_set(GL_TEXTURE_2D, rt_LUM_pool[gpu_id * 2 + 1]->pRT);
@@ -78,11 +158,30 @@ void CRenderTarget::phase_combine()
         // RCache.set_ColorWriteEnable					();
         //	Moved to shader!
         // RCache.set_Z(FALSE);
+#if defined(USE_VK)
+        // Свет в кадр (combine_1) кладёт мир поверх неба с прозрачностью skyblend = туман^2, а ближе начала тумана она ровно
+        // ноль: небо и облака там не видны. Они рисуются на глубине начала тумана и проходят только там, где мир дальше.
+        if (g_vk_sky_far && !_menu_pp)
+        {
+            const float fogNear = g_pGamePersistent->Environment().CurrentEnv.fog_near;
+            const float fogFar = g_pGamePersistent->Environment().CurrentEnv.fog_far;
+            const Fmatrix& P = Device.mProject;
+            // Туман считается по расстоянию до точки, глубина -- вдоль взгляда: в углу экрана она меньше всего. Метр запаса -- на
+            // сдвиг точки по рельефу (def_virtualh).
+            const float corner = 1.f / _sqrt(1.f + 1.f / (P._11 * P._11) + 1.f / (P._22 * P._22));
+            const float z = (fogNear - 1.f) * corner;
+            if (fogFar > fogNear && z > 1.f)
+                vk_backend_flat_depth(std::clamp(((P._33 * z + P._43) / z + 1.f) * 0.5f - 1e-6f, 0.f, 1.f));
+        }
+#endif
         g_pGamePersistent->Environment().RenderSky();
 
         //	Igor: Render clouds before compine without Z-test
         //	to avoid siluets. HOwever, it's a bit slower process.
         g_pGamePersistent->Environment().RenderClouds();
+#if defined(USE_VK)
+        vk_backend_flat_depth(-1.f);
+#endif
 
         //	Moved to shader!
         // RCache.set_Z(TRUE);
@@ -98,8 +197,9 @@ void CRenderTarget::phase_combine()
     //}
 
     // calc m-blur matrices
-    Fmatrix m_previous, m_current;
-    Fvector2 m_blur_scale;
+    Fmatrix& m_previous = combine_state.previous;
+    Fmatrix& m_current = combine_state.current;
+    Fvector2& m_blur_scale = combine_state.blur_scale;
     {
         static Fmatrix m_saved_viewproj;
 
@@ -197,12 +297,24 @@ void CRenderTarget::phase_combine()
         RImplementation.Vertex.Unlock(4, g_combine->vb_stride);
 
         // Draw
+#if defined(USE_VK)
+        // Слои пыли -- здесь же; небо, которого combine_1 не касается, докладывает draw_depth.
+        const bool dust = bake.fold_ready();
+#else
+        constexpr bool dust = false;
+#endif
         if (!RImplementation.o.msaa)
-            RCache.set_Element(s_combine->E[0]);
+            RCache.set_Element(s_combine->E[dust ? 5 : 0]);
         else
             RCache.set_Element(s_combine_msaa[0]->E[0]);
         RCache.set_Geometry(g_combine);
 
+#if defined(USE_VK)
+        if (dust)
+            bake.fold();
+        // Буфера света в этом кадре нет: читать нечего.
+        vk_backend_lamp_frame(dwAccumulatorClearMark != Device.dwFrame ? 512u : 0u);
+#endif
         RCache.set_c("m_v2w", Device.mInvView);
         RCache.set_c("L_ambient", ambclr);
 
@@ -218,8 +330,7 @@ void CRenderTarget::phase_combine()
             RCache.set_c("m_sun_shadow0", sc.shadow[0]);
             RCache.set_c("m_sun_shadow1", sc.shadow[1]);
             RCache.set_c("m_sun_shadow2", sc.shadow[2]);
-            RCache.set_c("m_sun_box0", sc.box[0]);
-            RCache.set_c("m_sun_box1", sc.box[1]);
+            RCache.set_c("sun_combine_z", sc.box_z);
             RCache.set_c("view_shadow_proj", sc.view_proj);
         }
 
@@ -262,7 +373,27 @@ void CRenderTarget::phase_combine()
             }
             RCache.set_Stencil(FALSE, D3DCMP_EQUAL, 0x01, 0xff, 0);
         }
+#if defined(USE_VK)
+        lamps_dust = lamps_in_frame && dust;
+        lamps_ready = lamps_in_frame;
+        vk_backend_lamp_frame(lamps_in_frame ? 2048u | (lamps_dust ? 4096u : 0u) : 0u);
+#endif
     }
+}
+
+void CRenderTarget::phase_combine_frame()
+{
+    const bool _menu_pp = combine_state.menu_pp;
+    const u32 gpu_id = combine_state.gpu_id;
+    const Fmatrix& m_previous = combine_state.previous;
+    const Fmatrix& m_current = combine_state.current;
+    const Fvector2& m_blur_scale = combine_state.blur_scale;
+    u32 Offset = 0;
+    Fvector2 p0, p1;
+#if defined(USE_VK)
+    vk_backend_lamp_frame(0);
+    lamps_in_frame = lamps_ready = false;
+#endif
 
     // Forward rendering
     {
@@ -303,7 +434,18 @@ void CRenderTarget::phase_combine()
     // for msaa we need a resolved color buffer - Holger
     {
         PHASE_COST("  засветка");
+#if defined(USE_VK)
+        // К59 [≈]: размытая засветка меняется медленно, пересчёт через кадр. Первый кадр, меню и новая цель -- всегда.
+        static u32 bloomFrame = 0, bloomTarget = 0;
+        if (!ps_r2_bloom_half || _menu_pp || Device.dwPrecacheFrame || bloomTarget != rt_Bloom_1->pRT || Device.dwFrame - bloomFrame != 1)
+        {
+            phase_bloom();
+            bloomFrame = Device.dwFrame;
+            bloomTarget = rt_Bloom_1->pRT;
+        }
+#else
         phase_bloom();
+#endif
     } // HDR RT invalidated here
 
     // RImplementation.rmNormal();
@@ -312,10 +454,32 @@ void CRenderTarget::phase_combine()
     // Distortion filter
     auto& dsgraph = RImplementation.get_imm_context();
     BOOL bDistort = RImplementation.o.distortion_enabled; // This can be modified
+    Irect distortRect{ 0, 0, 0, 0 }; // искажения только в этом участке экрана (отсчёт сверху)
     {
         PHASE_COST("  искажение");
         if ((0 == dsgraph.mapDistort.size()) && !_menu_pp)
             bDistort = FALSE;
+#if defined(USE_VK)
+        // Жар костра занимает малую часть экрана: карта искажений рисуется и читается только там, где он есть.
+        const int W = int(get_width(RCache)), H = int(get_height(RCache));
+        Irect rect;
+        const bool part = bDistort && ps_r2_distort_local && !_menu_pp && !RImplementation.o.msaa &&
+            !ps_r2_ls_flags.test(R2FLAG_AA) && distort_rect(dsgraph, W, H, rect);
+        if (part)
+        {
+            if (rect.x2 <= rect.x1 || rect.y2 <= rect.y1)
+            {
+                bDistort = FALSE;
+                dsgraph.mapDistort.clear();
+            }
+            else
+            {
+                const int screenH = int(Device.dwHeight); // set_Scissor считает от высоты экрана
+                distortRect.set(rect.x1, screenH - rect.y2, rect.x2, screenH - rect.y1);
+                vk_backend_set_color_area(rt_Generic_1_r->pRT, rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1);
+            }
+        }
+#endif
         if (bDistort)
         {
             PIX_EVENT(render_distort_objects);
@@ -326,6 +490,10 @@ void CRenderTarget::phase_combine()
             RCache.set_ColorWriteEnable();
             dsgraph.render_distort();
         }
+#if defined(USE_VK)
+        if (part)
+            vk_backend_set_color_area(0, 0, 0, 0, 0);
+#endif
     }
 
     RCache.set_Stencil(FALSE);
@@ -481,34 +649,46 @@ void CRenderTarget::phase_combine()
         vDofKernel.mul(ps_r2_dof_kernel_size);
 
         // Draw COLOR
-        if (!RImplementation.o.msaa)
+        const auto draw = [&](bool distort)
         {
-            if (ps_r2_ls_flags.test(R2FLAG_AA))
-                RCache.set_Element(s_combine->E[bDistort ? 3 : 1]); // look at blender_combine.cpp
+            if (!RImplementation.o.msaa)
+            {
+                if (ps_r2_ls_flags.test(R2FLAG_AA))
+                    RCache.set_Element(s_combine->E[distort ? 3 : 1]); // look at blender_combine.cpp
+                else
+                    RCache.set_Element(s_combine->E[distort ? 4 : 2]); // look at blender_combine.cpp
+            }
             else
-                RCache.set_Element(s_combine->E[bDistort ? 4 : 2]); // look at blender_combine.cpp
-        }
-        else
-        {
-            if (ps_r2_ls_flags.test(R2FLAG_AA))
-                RCache.set_Element_keep_constants(s_combine_msaa[0]->E[bDistort ? 3 : 1]); // look at blender_combine.cpp
-            else
-                RCache.set_Element_keep_constants(s_combine_msaa[0]->E[bDistort ? 4 : 2]); // look at blender_combine.cpp
-        }
-        RCache.set_c("e_barrier", ps_r2_aa_barier.x, ps_r2_aa_barier.y, ps_r2_aa_barier.z, 0.f);
-        RCache.set_c("e_weights", ps_r2_aa_weight.x, ps_r2_aa_weight.y, ps_r2_aa_weight.z, 0.f);
-        RCache.set_c("e_kernel", ps_r2_aa_kernel, ps_r2_aa_kernel, ps_r2_aa_kernel, 0.f);
-        RCache.set_c("m_current", m_current);
-        RCache.set_c("m_previous", m_previous);
-        RCache.set_c("m_blur", m_blur_scale.x, m_blur_scale.y, 0.f, 0.f);
-        Fvector3 dof;
-        g_pGamePersistent->GetCurrentDof(dof);
-        RCache.set_c("dof_params", dof.x, dof.y, dof.z, ps_r2_dof_sky);
-        //.		RCache.set_c				("dof_params",	ps_r2_dof.x, ps_r2_dof.y, ps_r2_dof.z, ps_r2_dof_sky);
-        RCache.set_c("dof_kernel", vDofKernel.x, vDofKernel.y, ps_r2_dof_kernel_size, 0.f);
+            {
+                if (ps_r2_ls_flags.test(R2FLAG_AA))
+                    RCache.set_Element_keep_constants(s_combine_msaa[0]->E[distort ? 3 : 1]); // look at blender_combine.cpp
+                else
+                    RCache.set_Element_keep_constants(s_combine_msaa[0]->E[distort ? 4 : 2]); // look at blender_combine.cpp
+            }
+            RCache.set_c("e_barrier", ps_r2_aa_barier.x, ps_r2_aa_barier.y, ps_r2_aa_barier.z, 0.f);
+            RCache.set_c("e_weights", ps_r2_aa_weight.x, ps_r2_aa_weight.y, ps_r2_aa_weight.z, 0.f);
+            RCache.set_c("e_kernel", ps_r2_aa_kernel, ps_r2_aa_kernel, ps_r2_aa_kernel, 0.f);
+            RCache.set_c("m_current", m_current);
+            RCache.set_c("m_previous", m_previous);
+            RCache.set_c("m_blur", m_blur_scale.x, m_blur_scale.y, 0.f, 0.f);
+            Fvector3 dof;
+            g_pGamePersistent->GetCurrentDof(dof);
+            RCache.set_c("dof_params", dof.x, dof.y, dof.z, ps_r2_dof_sky);
+            //.		RCache.set_c				("dof_params",	ps_r2_dof.x, ps_r2_dof.y, ps_r2_dof.z, ps_r2_dof_sky);
+            RCache.set_c("dof_kernel", vDofKernel.x, vDofKernel.y, ps_r2_dof_kernel_size, 0.f);
 
-        RCache.set_Geometry(g_aa_AA);
-        RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+            RCache.set_Geometry(g_aa_AA);
+            RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+        };
+        // Без жара кадр сводит короткий шейдер; участок с жаром ложится сверху.
+        const bool local = distortRect.x2 > distortRect.x1;
+        draw(bDistort && !local);
+        if (local)
+        {
+            RCache.set_Scissor(&distortRect);
+            draw(true);
+            RCache.set_Scissor(nullptr);
+        }
     }
     RCache.set_Stencil(FALSE);
 

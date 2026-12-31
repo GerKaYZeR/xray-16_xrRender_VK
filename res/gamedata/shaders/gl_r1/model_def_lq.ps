@@ -34,6 +34,7 @@ half4 	_main	( v2p I )
 	half2	wet	= r1p_model_wet(I.norm_w.xyz);
 	half	sh	= r1p_sun_shadow(I.pos_w.xyz, I.norm_w.xyz);	// тень солнца
 	light		= saturate(calc_model_hemi(N) + L_ambient.rgb + L_dynamic_props.xyz * calc_sun(N) * sh);
+	light		+= r1p_lamp_fill(N);
 	half3	view_dir  = normalize(eye_position - I.pos_w.xyz);
 	half3	light_dir = normalize(-L_sun_dir_w);
 	half	spec	  = calc_specular(N, view_dir, light_dir, r1p_spec_power(wet.x), r1p_spec_int(wet.x));

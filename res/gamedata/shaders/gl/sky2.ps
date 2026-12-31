@@ -4,13 +4,20 @@
 TextureCube	s_sky0;
 TextureCube	s_sky1;
 
+// 1 -- у обеих погод одна картинка, вторая не читается; 2 -- тонмаппинг выключен, множитель 1.
+#ifdef VULKAN
+layout(constant_id = 202) const uint xr_sky_one = 0u;
+#else
+const uint xr_sky_one = 0u;
+#endif
+
 //////////////////////////////////////////////////////////////////////////////////////////
 // Pixel
 _out _main( v2p I )
 {
-	float3         	s0  	= texCUBE        (s_sky0,I.tc0).rgb;
-	float3         	s1      = texCUBE        (s_sky1,I.tc1).rgb;
-	float3		sky	= I.factor.xyz*lerp( s0, s1, I.factor.w );
+	XR_MP float3         	s0  	= texCUBE        (s_sky0,I.tc0).rgb;
+	XR_MP float3         	s1      = ( xr_sky_one & 1u ) != 0u ? s0 : texCUBE( s_sky1, I.tc1 ).rgb;
+	XR_MP float3		sky	= I.factor.xyz*lerp( s0, s1, I.factor.w );
 #ifndef USE_SHOC_RESOURCES
 			sky	*= 0.33;
 #endif // !USE_SHOC_RESOURCES
@@ -22,7 +29,7 @@ _out _main( v2p I )
 	o.low        	=	sky.xyzz;
 	o.high        	=	o.low/def_hdr;
 #else // USE_VTF
-	float scale	=	tex2D(s_tonemap, float2(0.5,0.5)).x;
+	XR_MP float scale	=	( xr_sky_one & 2u ) != 0u ? 1.0 : tex2D(s_tonemap, float2(0.5,0.5)).x;
         tonemap			(o.low, o.high, sky, scale*2.0);
 #endif // USE_VTF
 

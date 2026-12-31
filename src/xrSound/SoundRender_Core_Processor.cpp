@@ -8,6 +8,7 @@
 #include "SoundRender_Emitter.h"
 #include "SoundRender_Target.h"
 #include "SoundRender_Source.h"
+#include "SoundRender_WaveCache.h"
 
 void CSoundRender_Core::update(const Fvector& P, const Fvector& D, const Fvector& N, const Fvector& R)
 {
@@ -15,6 +16,7 @@ void CSoundRender_Core::update(const Fvector& P, const Fvector& D, const Fvector
 
     if (0 == bReady)
         return;
+    WaveCache::flush();
     Stats.Update.Begin();
     isLocked = true;
 

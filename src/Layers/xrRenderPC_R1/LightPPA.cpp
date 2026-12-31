@@ -9,6 +9,7 @@
 #include "Layers/xrRender/FBasicVisual.h"
 #include "Layers/xrRender/blenders/blender_light.h"
 #include "xrEngine/CustomHUD.h"
+#include "xrMaterialSystem/GameMtlLib.h"
 
 namespace xray::render::RENDER_NAMESPACE
 {
@@ -220,6 +221,86 @@ static void r1_light_box(const Fvector& C, float R, Fvector (&P)[8])
 }
 #endif
 
+// Лампа под потолком или на стене светит полушарием: всё, что целиком за этой стеной, под ней не перерисовывается. Стена --
+// это пять лучей в одну сторону (прямой и четыре рядом), упёршихся в непрозрачное не дальше 0,6 м: абажур или труба так
+// не проходят. Только для ламп, простоявших секунду на месте; одна лампа за кадр.
+Fbox CLightR_Manager::r1p_walls(light& L)
+{
+    constexpr float REACH = 0.6f, SIDE = 0.7f, MARGIN = 0.4f;
+    if (L.r1p_reach_pos.distance_to_sqr(L.position) > _sqr(0.02f))
+    {
+        L.r1p_reach_pos = L.position;
+        L.r1p_reach_time = Device.fTimeGlobal;
+        L.r1p_reach_ready = false;
+        L.r1p_reach.set(-flt_max, -flt_max, -flt_max, flt_max, flt_max, flt_max);
+    }
+    static u32 last_frame = 0;
+    if (!L.r1p_reach_ready && ps_r1p && g_pGameLevel && Device.fTimeGlobal - L.r1p_reach_time > 1.f && last_frame != Device.dwFrame)
+    {
+        last_frame = Device.dwFrame;
+        L.r1p_reach_ready = true;
+        CDB::TRI* tris = g_pGameLevel->ObjectSpace.GetStaticTris();
+        for (u32 side = 0; side < 6; ++side)
+        {
+            const u32 axis = side / 2;
+            Fvector dir{ 0.f, 0.f, 0.f };
+            dir[axis] = side & 1 ? 1.f : -1.f;
+            float depth = 0.f;
+            bool wall = true;
+            for (int ray = 0; ray < 5 && wall; ++ray)
+            {
+                Fvector from = L.position;
+                if (ray)
+                {
+                    from[(axis + 1) % 3] += ray & 1 ? SIDE : -SIDE;
+                    from[(axis + 2) % 3] += ray & 2 ? SIDE : -SIDE;
+                }
+                collide::rq_result hit;
+                wall = g_pGameLevel->ObjectSpace.RayPick(from, dir, REACH, collide::rqtStatic, hit, nullptr) && hit.element >= 0;
+                if (!wall)
+                    break;
+                const SGameMtl* material = GMLib.GetMaterialByIdx(tris[hit.element].material);
+                wall = !material || material->fVisTransparencyFactor < 0.1f; // стекло и сетка свет пропускают
+                depth = std::max(depth, hit.range);
+            }
+            if (wall)
+                (side & 1 ? L.r1p_reach.vMax : L.r1p_reach.vMin)[axis] = (depth + MARGIN) * dir[axis];
+        }
+    }
+    Fbox box;
+    for (u32 axis = 0; axis < 3; ++axis)
+    {
+        box.vMin[axis] = L.position[axis] + (ps_r1p_lamp_walls ? std::max(L.r1p_reach.vMin[axis], -L.range) : -L.range);
+        box.vMax[axis] = L.position[axis] + (ps_r1p_lamp_walls ? std::min(L.r1p_reach.vMax[axis], L.range) : L.range);
+    }
+    return box;
+}
+
+// vk_profile: раз в 300 кадров -- что перерисовала каждая лампа.
+static u32 s_lamp_calls, s_lamp_polys;
+static u32 r1p_wall_count(const light& L)
+{
+    u32 count = 0;
+    for (u32 axis = 0; axis < 3; ++axis)
+        count += (L.r1p_reach.vMin[axis] > -flt_max) + (L.r1p_reach.vMax[axis] < flt_max);
+    return count;
+}
+static void r1p_lamp_cost(const light& L, u32 priority)
+{
+#if defined(USE_VK)
+    if (g_vk_profile && ps_r1p && priority == 0 && Device.dwFrame % 300 == 0)
+        Msg("* R1P лампа: %s%s, %.0f м, дальность %.1f, цвет %.2f %.2f %.2f, доля %.2f, стен %u -- отрисовок %u, треугольников %u",
+            L.flags.type == IRender_Light::POINT ? "точка" : "прожектор", L.flags.bShadow ? " с тенью" : "",
+            Device.vCameraPosition.distance_to(L.position), L.range, L.color.r, L.color.g, L.color.b, L.r1p_fade, r1p_wall_count(L),
+            u32(RCache.stat.render.calls) - s_lamp_calls, u32(RCache.stat.render.polys) - s_lamp_polys);
+#endif
+}
+static void r1p_lamp_cost_start()
+{
+    s_lamp_calls = RCache.stat.render.calls;
+    s_lamp_polys = RCache.stat.render.polys;
+}
+
 void CLightR_Manager::render_point(u32 _priority)
 {
     auto &dsgraph = RImplementation.get_imm_context();
@@ -249,6 +330,7 @@ void CLightR_Manager::render_point(u32 _priority)
             continue; // свет не попадает на экран
 #endif
         RImplementation.BasicStats.Lights.Begin();
+        r1p_lamp_cost_start();
 
         // 1. Calculate light frustum
         Fvector L_dir, L_up, L_right, L_pos;
@@ -277,7 +359,7 @@ void CLightR_Manager::render_point(u32 _priority)
 
         // 2. Set global light-params to be used by shading
         RImplementation.r1_dlight_light = L;
-        RImplementation.r1_dlight_scale = clampr(lc_scale, 0.f, 1.f);
+        RImplementation.r1_dlight_scale = clampr(lc_scale, 0.f, 1.f) * (ps_r1p ? L->r1p_fade : 1.f);
         RImplementation.r1_dlight_tcgen = L_texgen;
 
         // Матрица выше -- пирамида в 2 градуса вниз от лампы: предметы сбоку в неё не попадали и света не получали.
@@ -316,8 +398,12 @@ void CLightR_Manager::render_point(u32 _priority)
         dsgraph.o.precise_portals = true;
         dsgraph.o.camera_frustum = ps_r1p ? &RImplementation.ViewBase : nullptr;
 
+        dsgraph.o.light_volume.set(L->position, ps_r1p ? L->range : 0.f);
+        dsgraph.o.light_box = r1p_walls(*L);
+        RImplementation.r1p_cut.begin(*L);
         dsgraph.build_subspace();
         dsgraph.o.camera_frustum = nullptr;
+        dsgraph.o.light_volume.R = 0.f;
 
         if (_priority == 1)
             dsgraph.r_pmask(true, true);
@@ -339,12 +425,14 @@ void CLightR_Manager::render_point(u32 _priority)
             RCache.set_Scissor(&l_scissor);
 #endif
         dsgraph.render_graph(_priority);
+        RImplementation.r1p_cut.end();
 #if defined(XR_PLATFORM_ANDROID)
         if (l_use_scissor)
             RCache.set_Scissor(nullptr);
 #endif
         if (bHUD && _priority == 0)
             dsgraph.render_hud();
+        r1p_lamp_cost(*L, _priority);
 
         RImplementation.BasicStats.Lights.End();
     }
@@ -467,6 +555,7 @@ void CLightR_Manager::render_spot(u32 _priority)
             continue; // свет не попадает на экран
 #endif
         RImplementation.BasicStats.Lights.Begin();
+        r1p_lamp_cost_start();
 
         // 1. Calculate light frustum
         Fvector L_dir, L_up, L_right, L_pos;
@@ -496,7 +585,7 @@ void CLightR_Manager::render_spot(u32 _priority)
 
         // 2. Set global light-params to be used by shading
         RImplementation.r1_dlight_light = L;
-        RImplementation.r1_dlight_scale = clampr(lc_scale, 0.f, 1.f);
+        RImplementation.r1_dlight_scale = clampr(lc_scale, 0.f, 1.f) * (ps_r1p ? L->r1p_fade : 1.f);
         RImplementation.r1_dlight_tcgen = L_texgen;
 
         // 3. Calculate visibility for light + build soring tree
@@ -524,8 +613,12 @@ void CLightR_Manager::render_spot(u32 _priority)
         dsgraph.o.precise_portals = true;
         dsgraph.o.camera_frustum = ps_r1p ? &RImplementation.ViewBase : nullptr;
 
+        dsgraph.o.light_volume.set(L->position, ps_r1p ? L->range : 0.f);
+        dsgraph.o.light_box = r1p_walls(*L);
+        RImplementation.r1p_cut.begin(*L);
         dsgraph.build_subspace();
         dsgraph.o.camera_frustum = nullptr;
+        dsgraph.o.light_volume.R = 0.f;
 
         if (_priority == 1)
             dsgraph.r_pmask(true, true);
@@ -549,12 +642,14 @@ void CLightR_Manager::render_spot(u32 _priority)
             RCache.set_Scissor(&l_scissor);
 #endif
         dsgraph.render_graph(_priority);
+        RImplementation.r1p_cut.end();
 #if defined(XR_PLATFORM_ANDROID)
         if (l_use_scissor)
             RCache.set_Scissor(nullptr);
 #endif
         if (bHUD && _priority == 0)
             dsgraph.render_hud();
+        r1p_lamp_cost(*L, _priority);
         //RCache.set_ClipPlanes(false, &L_combine);
 
         RImplementation.BasicStats.Lights.End();
@@ -681,8 +776,46 @@ void CLightR_Manager::render_ffp_light(const light& L)
     RImplementation.BasicStats.Lights.End();
 }
 
+// Каждая лампа заново рисует всё, что освещает: в лагере с десятком фонарей это половина кадра. Остаются ps_r1p_lamps
+// самых заметных (яркость на видимый размер), остальные гаснут за треть секунды, а не пропадают разом.
+void CLightR_Manager::r1p_budget()
+{
+    static xr_vector<std::pair<float, light*>> order;
+    order.clear();
+    const u32 frame = Device.dwFrame;
+    for (auto* list : { &selected_spot, &selected_point })
+        for (light* L : *list)
+        {
+            const float dist = std::max(Device.vCameraPosition.distance_to(L->position) - 0.5f * L->range, 1.f);
+            const float bright = std::max({ L->color.r, L->color.g, L->color.b });
+            const bool shown = L->r1p_fade_frame + 2 >= frame && L->r1p_fade > 0.5f;
+            order.emplace_back(bright * _sqr(L->range / dist) * (shown ? 1.25f : 1.f), L);
+        }
+    const size_t limit = ps_r1p_lamps ? size_t(ps_r1p_lamps) : order.size();
+    if (order.size() > limit)
+        std::sort(order.begin(), order.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    for (size_t i = 0; i < order.size(); ++i)
+    {
+        light* L = order[i].second;
+        const float goal = i < limit ? 1.f : 0.f;
+        if (L->r1p_fade_frame + 2 < frame)
+            L->r1p_fade = goal; // только появилась (вспышка выстрела, включённый фонарь): без задержки
+        else
+        {
+            const float step = Device.fTimeDelta * 3.f;
+            L->r1p_fade = goal > L->r1p_fade ? std::min(L->r1p_fade + step, goal) : std::max(L->r1p_fade - step, goal);
+        }
+        L->r1p_fade_frame = frame;
+    }
+    const auto off = [](const light* L) { return L->r1p_fade <= 0.01f; };
+    selected_spot.erase(std::remove_if(selected_spot.begin(), selected_spot.end(), off), selected_spot.end());
+    selected_point.erase(std::remove_if(selected_point.begin(), selected_point.end(), off), selected_point.end());
+}
+
 void CLightR_Manager::render(u32 _priority)
 {
+    if (ps_r1p && _priority == 0)
+        r1p_budget();
     if (RImplementation.o.ffp)
     {
         if (ps_r1_flags.test(R1FLAG_DLIGHTS))

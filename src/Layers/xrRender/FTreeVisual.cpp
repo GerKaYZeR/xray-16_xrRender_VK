@@ -134,11 +134,18 @@ struct FTreeVisual_setup
     }
 };
 
-void FTreeVisual::Render(CBackend& cmd_list, float /*LOD*/, bool use_fast_geo)
+static FTreeVisual_setup tvs;
+
+// Ветер кадра. Зовётся потоком кадра до того, как деревья начнут рисовать рабочие потоки.
+void tree_prepare_frame()
 {
-    static FTreeVisual_setup tvs;
     if (tvs.dwFrame != Device.dwFrame)
         tvs.calculate();
+}
+
+void FTreeVisual::Render(CBackend& cmd_list, float /*LOD*/, bool use_fast_geo)
+{
+    tree_prepare_frame();
 // setup constants
 #if RENDER != R_R1
     Fmatrix xform_v;

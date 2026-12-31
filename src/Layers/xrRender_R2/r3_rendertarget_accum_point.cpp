@@ -33,41 +33,50 @@ void CRenderTarget::accum_point(CBackend& cmd_list, light* L)
     enable_scissor(L);
     enable_dbt_bounds(L);
 
-    // *****************************	Mask by stencil		*************************************
-    // *** similar to "Carmack's reverse", but assumes convex, non intersecting objects,
-    // *** thus can cope without stencil clear with 127 lights
-    // *** in practice, 'cause we "clear" it back to 0x1 it usually allows us to > 200 lights :)
-    cmd_list.set_Element(s_accum_mask->E[SE_MASK_POINT]); // masker
-    //	Done in blender!
-    // RCache.set_ColorWriteEnable		(FALSE);
+#if defined(USE_VK)
+    // Без маски, как в accum_spot; отбор точек не нужен: вне шара света и так нет.
+    const bool fast = ps_r2_lamp_fast && !RImplementation.o.msaa && RImplementation.o.fp16_blend && !L->flags.bShadow;
+#else
+    constexpr bool fast = false;
+#endif
+    if (!fast)
+    {
+        // *****************************	Mask by stencil		*************************************
+        // *** similar to "Carmack's reverse", but assumes convex, non intersecting objects,
+        // *** thus can cope without stencil clear with 127 lights
+        // *** in practice, 'cause we "clear" it back to 0x1 it usually allows us to > 200 lights :)
+        cmd_list.set_Element(s_accum_mask->E[SE_MASK_POINT]); // masker
+        //	Done in blender!
+        // RCache.set_ColorWriteEnable		(FALSE);
 
-    // backfaces: if (1<=stencil && zfail)	stencil = light_id
-    cmd_list.set_CullMode(CULL_CW);
-    if (!RImplementation.o.msaa)
-    {
-        cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0x01, 0xff,
-            D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
-    }
-    else
-    {
-        cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0x01, 0x7f,
-            D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
-    }
-    draw_volume(cmd_list, L);
+        // backfaces: if (1<=stencil && zfail)	stencil = light_id
+        cmd_list.set_CullMode(CULL_CW);
+        if (!RImplementation.o.msaa)
+        {
+            cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0x01, 0xff,
+                D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
+        }
+        else
+        {
+            cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0x01, 0x7f,
+                D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
+        }
+        draw_volume(cmd_list, L);
 
-    // frontfaces: if (1<=stencil && zfail)	stencil = 0x1
-    cmd_list.set_CullMode(CULL_CCW);
-    if (!RImplementation.o.msaa)
-    {
-        cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0xff,
-            D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
+        // frontfaces: if (1<=stencil && zfail)	stencil = 0x1
+        cmd_list.set_CullMode(CULL_CCW);
+        if (!RImplementation.o.msaa)
+        {
+            cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0xff,
+                D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
+        }
+        else
+        {
+            cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0x7f, 0x7f,
+                D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
+        }
+        draw_volume(cmd_list, L);
     }
-    else
-    {
-        cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0x7f, 0x7f,
-            D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
-    }
-    draw_volume(cmd_list, L);
 
     // nv-stencil recompression
     if (RImplementation.o.nvstencil)
@@ -113,6 +122,10 @@ void CRenderTarget::accum_point(CBackend& cmd_list, light* L)
         cmd_list.set_c("Ldynamic_pos", L_pos.x, L_pos.y, L_pos.z, 1 / (L_R * L_R));
         cmd_list.set_c("Ldynamic_color", L_clr.x, L_clr.y, L_clr.z, L_spec);
         cmd_list.set_c("m_texgen", m_Texgen);
+#if defined(USE_VK)
+        if (lamps_dust)
+            bake.fold_constants();
+#endif
 
         // Fetch4 : enable
         //		if (RImplementation.o.HW_smap_FETCH4)	{
@@ -123,7 +136,16 @@ void CRenderTarget::accum_point(CBackend& cmd_list, light* L)
 
         cmd_list.set_CullMode(CULL_CW); // back
         // Render if (light_id <= stencil && z-pass)
-        if (!RImplementation.o.msaa)
+        if (fast)
+        {
+            cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00);
+            cmd_list.set_Z(TRUE);
+            cmd_list.set_ZFunc(D3DCMP_GREATER);
+            draw_volume(cmd_list, L);
+            cmd_list.set_ZFunc(D3DCMP_LESSEQUAL);
+            cmd_list.set_Z(FALSE);
+        }
+        else if (!RImplementation.o.msaa)
         {
             cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID, 0xff, 0x00);
             draw_volume(cmd_list, L);
@@ -233,7 +255,8 @@ void CRenderTarget::accum_point(CBackend& cmd_list, light* L)
     cmd_list.set_Scissor(0);
 
     // dwLightMarkerID					+=	2;	// keep lowest bit always setted up
-    increment_light_marker(cmd_list);
+    if (!fast)
+        increment_light_marker(cmd_list);
 
     u_DBT_disable();
 }

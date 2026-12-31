@@ -1,6 +1,9 @@
 #include "stdafx.h"
 
+#include <future>
 #include <mutex>
+
+#include "xrEngine/IGame_Level.h"
 
 namespace xray::render::RENDER_NAMESPACE
 {
@@ -49,6 +52,34 @@ struct memory_state
     u64 reserved{};
     u64 used{};
     u64 cached_bytes{}; // сколько из reserved занято блоками про запас
+
+    // К110: пока грузится уровень, следующий общий блок выделяется в стороне, пока заполняется текущий: драйвер обнуляет
+    // страницы 15-40 мс на блок, а блоков за загрузку десятки.
+    std::future<VkDeviceMemory> spare;
+    u32 spareType{};
+
+    void spare_order(u32 type)
+    {
+        if (spare.valid() || !g_pGameLevel || g_pGameLevel->bReady)
+            return;
+        spareType = type;
+        spare = std::async(std::launch::async, [device = HW.device, type]
+        {
+            VkMemoryAllocateInfo info{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
+            info.allocationSize = BLOCK_SIZE;
+            info.memoryTypeIndex = type;
+            VkDeviceMemory memory{};
+            return vkAllocateMemory(device, &info, nullptr, &memory) == VK_SUCCESS ? memory : VkDeviceMemory{};
+        });
+    }
+
+    void spare_drop()
+    {
+        if (!spare.valid())
+            return;
+        if (const VkDeviceMemory memory = spare.get(); memory && HW.device)
+            vkFreeMemory(HW.device, memory, nullptr);
+    }
 };
 
 memory_state& state()
@@ -237,7 +268,12 @@ static bool memory_allocate_once(const VkMemoryRequirements& requirements, vk_me
     info.allocationSize = dedicated ? requirements.size : BLOCK_SIZE;
     info.memoryTypeIndex = u32(type);
     const u64 alloc_t0 = CPU::QPC();
-    const VkResult alloc_res = vkAllocateMemory(HW.device, &info, nullptr, &block.memory);
+    const bool general = !dedicated && !host;
+    if (general && s.spare.valid() && s.spareType == u32(type))
+        block.memory = s.spare.get();
+    const VkResult alloc_res = block.memory ? VK_SUCCESS : vkAllocateMemory(HW.device, &info, nullptr, &block.memory);
+    if (general && alloc_res == VK_SUCCESS)
+        s.spare_order(u32(type));
     {
         const u64 us = (CPU::QPC() - alloc_t0) * 1000000ull / CPU::qpc_freq;
         if (us > 3000)
@@ -371,6 +407,8 @@ void vk_memory_trim(u32 now_ms, bool all)
 {
     memory_state& s = state();
     std::scoped_lock guard(s.lock);
+    if (g_pGameLevel && g_pGameLevel->bReady)
+        s.spare_drop();
     if (!s.cached_bytes || !HW.device)
         return;
     for (memory_block& b : s.blocks)
@@ -398,6 +436,7 @@ void vk_memory_shutdown()
 {
     memory_state& s = state();
     std::scoped_lock guard(s.lock);
+    s.spare_drop();
     if (HW.device)
     {
         for (memory_block& block : s.blocks)

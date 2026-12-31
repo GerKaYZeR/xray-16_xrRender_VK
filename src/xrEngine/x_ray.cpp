@@ -621,6 +621,16 @@ int CApplication::Run()
                         if (event.window.event != SDL_WINDOWEVENT_FOCUS_LOST)
                             androidWasInBackground = true;
                         android_trim_memory("игра ушла в фон");
+                        // Из фона игру закрывают смахиванием -- это не вылет драйвера: отметка сборки конвейеров (vkBackend.cpp)
+                        // не должна пережить такой выход, иначе следующий запуск выбросит дисковый кэш конвейеров.
+                        {
+                            string_path mark;
+                            FS.update_path(mark, "$app_data_root$", "vk_pipeline_building.mark");
+                            for (char* c = mark; *c; ++c)
+                                if (*c == 0x5c)
+                                    *c = '/';
+                            remove(mark);
+                        }
 
                         // Настройки сохраняем здесь, а не при выходе.
                         //

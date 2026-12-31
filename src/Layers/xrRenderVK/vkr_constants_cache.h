@@ -75,6 +75,13 @@ private:
         xr_vector<u8>& globals = target->values;
         if (size_t(offset) + size > globals.size())
             return;
+        // Запись в незаполненный хвост массива: дальше он копируется целиком.
+        if (target->arrayMax > target->arrayUsed && offset < target->arrayStart + target->arrayMax &&
+            offset + size > target->arrayStart + target->arrayUsed)
+        {
+            target->arrayUsed = target->arrayMax;
+            target->dirty = true;
+        }
         u8* destination = globals.data() + offset;
         if (0 == std::memcmp(destination, data, size))
             return;
@@ -244,7 +251,32 @@ public:
         R_constant_load L = element(C, e);
         if (RC_1x4 == L.cls && sizeof(Fvector4) == L.index)
         {
-            write(owner(L), L.location, rows, count * u32(sizeof(Fvector4)));
+            const u32 bytes = count * u32(sizeof(Fvector4));
+            vk_program_runtime::context_globals* target = owner(L);
+            if (!target || size_t(L.location) + bytes > target->values.size())
+                return;
+            if (e)
+            {
+                write(target, L.location, rows, bytes);
+                return;
+            }
+            // Массив с начала: всё, что за этой записью, отрисовке не нужно и на видеочип не копируется.
+            if (target->arrayStart != u32(L.location))
+            {
+                target->arrayStart = L.location;
+                target->arrayMax = 0;
+                target->arrayUploaded = 0;
+            }
+            target->arrayUsed = bytes;
+            target->arrayMax = std::max(target->arrayMax, bytes);
+            u8* destination = target->values.data() + L.location;
+            if (bytes > target->arrayUploaded)
+                target->dirty = true;
+            if (0 != std::memcmp(destination, rows, bytes))
+            {
+                std::memcpy(destination, rows, bytes);
+                target->dirty = true;
+            }
             return;
         }
         for (u32 i = 0; i < count; ++i)

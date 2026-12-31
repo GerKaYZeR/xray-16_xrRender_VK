@@ -187,6 +187,20 @@ void CBlender_Tree::CompileProgrammable(CBlender_Compile& C) const
             C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
         C.r_End();
         break;
+#if defined(USE_VK)
+    case SE_R1_NORMAL_SPOT:
+        // Only opaque props (logs, fences, trunks): blended leaves take light under other alpha rules and keep their own pass.
+        if (!oNotAnTree.value || oBlend.value)
+            break;
+        C.r_Pass(C.bDetail_Diffuse ? "fl_tree_s_dt" : "fl_tree_s", C.bDetail_Diffuse ? "fl_vert_dt" : "fl_vert", TRUE, TRUE,
+            TRUE, TRUE, D3DBLEND_ONE, D3DBLEND_ZERO, TRUE, tree_aref);
+        C.r_Sampler("s_base", C.L_textures[0]);
+        C.r_Sampler("s_detail", C.detail_texture);
+        C.r_Sampler_clf("s_fl_lmap", "internal" DELIMITER "internal_light_att");
+        C.r_Sampler_clf("s_fl_att", TEX_SPOT_ATT);
+        C.r_End();
+        break;
+#endif
     case SE_R1_LPOINT:
         C.r_Pass((oNotAnTree.value) ? "tree_s_point" : "tree_w_point", "add_point", FALSE, TRUE, FALSE, TRUE,
             D3DBLEND_ONE, D3DBLEND_ONE, TRUE, 0);

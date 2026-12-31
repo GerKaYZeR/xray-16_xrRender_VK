@@ -90,6 +90,40 @@ Fmatrix& Fmatrix::identity()
 	return *this;
 }
 
+#if defined(__aarch64__)
+#include <arm_neon.h>
+
+// К117: произведения матриц столбцами NEON. Компилятор сам их не собирает: записи в результат могут менять исходные матрицы, и
+// каждое число перечитывалось заново. Порядок действий и округление прежние (умножение и сложение отдельно, без FMA).
+static ICF float32x4_t mul_row(float32x4_t a0, float32x4_t a1, float32x4_t a2, float32x4_t b)
+{
+	return vaddq_f32(vaddq_f32(vmulq_laneq_f32(a0, b, 0), vmulq_laneq_f32(a1, b, 1)), vmulq_laneq_f32(a2, b, 2));
+}
+
+Fmatrix& Fmatrix::mul(const Fmatrix& A, const Fmatrix& B)
+{
+	VERIFY((this != &A) && (this != &B));
+	const float32x4_t a0 = vld1q_f32(A.m[0]), a1 = vld1q_f32(A.m[1]), a2 = vld1q_f32(A.m[2]), a3 = vld1q_f32(A.m[3]);
+	const float32x4_t b0 = vld1q_f32(B.m[0]), b1 = vld1q_f32(B.m[1]), b2 = vld1q_f32(B.m[2]), b3 = vld1q_f32(B.m[3]);
+	vst1q_f32(m[0], vaddq_f32(mul_row(a0, a1, a2, b0), vmulq_laneq_f32(a3, b0, 3)));
+	vst1q_f32(m[1], vaddq_f32(mul_row(a0, a1, a2, b1), vmulq_laneq_f32(a3, b1, 3)));
+	vst1q_f32(m[2], vaddq_f32(mul_row(a0, a1, a2, b2), vmulq_laneq_f32(a3, b2, 3)));
+	vst1q_f32(m[3], vaddq_f32(mul_row(a0, a1, a2, b3), vmulq_laneq_f32(a3, b3, 3)));
+	return *this;
+}
+
+Fmatrix& Fmatrix::mul_43(const Fmatrix& A, const Fmatrix& B)
+{
+	VERIFY((this != &A) && (this != &B));
+	const float32x4_t a0 = vld1q_f32(A.m[0]), a1 = vld1q_f32(A.m[1]), a2 = vld1q_f32(A.m[2]), a3 = vld1q_f32(A.m[3]);
+	const float32x4_t b0 = vld1q_f32(B.m[0]), b1 = vld1q_f32(B.m[1]), b2 = vld1q_f32(B.m[2]), b3 = vld1q_f32(B.m[3]);
+	vst1q_f32(m[0], vsetq_lane_f32(0.f, mul_row(a0, a1, a2, b0), 3));
+	vst1q_f32(m[1], vsetq_lane_f32(0.f, mul_row(a0, a1, a2, b1), 3));
+	vst1q_f32(m[2], vsetq_lane_f32(0.f, mul_row(a0, a1, a2, b2), 3));
+	vst1q_f32(m[3], vsetq_lane_f32(1.f, vaddq_f32(mul_row(a0, a1, a2, b3), a3), 3));
+	return *this;
+}
+#else
 // Multiply RES = A[4x4]*B[4x4] (WITH projection)
 Fmatrix& Fmatrix::mul(const Fmatrix& A, const Fmatrix& B)
 {
@@ -141,6 +175,7 @@ Fmatrix& Fmatrix::mul_43(const Fmatrix& A, const Fmatrix& B)
 	m[3][3] = 1;
 	return *this;
 }
+#endif
 
 Fmatrix& Fmatrix::invert(const Fmatrix& a)   // important: this is 4x3 invert, not the 4x4 one
 {

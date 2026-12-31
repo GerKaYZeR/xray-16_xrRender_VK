@@ -97,6 +97,8 @@ public:
     // Поворот прохода драйвером (VK_QCOM_render_pass_transform): итоговый
     // проход рисуется прямо в повёрнутую картинку экрана (vkBackend.cpp).
     bool hasRenderPassTransform{};
+    bool hasBufferMarker{}; // VK_AMD_buffer_marker: отметка у каждой отрисовки (vk_draw_marks)
+    PFN_vkCmdWriteBufferMarkerAMD cmdWriteBufferMarker{};
     bool hasShadingRateAttachment{};
     // Запасной путь для видеочипов без Vulkan 1.3 / dynamic rendering (Mali-G57
     // и др., Vulkan 1.2): классические VkRenderPass с imageless framebuffer, а
@@ -131,6 +133,9 @@ public:
     // Глубина NDC [-1, 1], как в GL: без этого расширения пришлось бы править
     // проекции и шейдеры (PROGRESS.md, соглашения координат).
     bool hasDepthClipControl{};
+    bool hasCullDistance{}; // отбрасывание треугольника целиком по расстояниям из вершинного шейдера
+    bool hasStoreNone{};    // STORE_OP_NONE: вложение только читается, выгружать нечего
+    bool hasStencilUsage{}; // VK_EXT_separate_stencil_usage: D24S8 читается без трафарета и остаётся сжатой
     bool hasAstcDecodeMode{}; // VK_EXT_astc_decode_mode: ASTC распаковывается в 8 бит на канал (vkResources.cpp)
     bool hasTextureBC{}; // чип читает сжатые BC (Adreno и др.); иначе -- распаковка на процессоре
 
@@ -168,6 +173,8 @@ public:
     // Цепочка показа больше не годится: окно сменило размер или поверхность
     // потеряна. Пересоздаётся в начале следующего вывода кадра.
     void SwapchainLost() { swapchainDirty = true; }
+    // Показ удался, но цепочка не под нынешний экран (телефон перевернули): пересобрать, когда поворот устоится.
+    void SwapchainSuboptimal();
     // Есть ли куда показывать кадр. В фоне поверхности нет, и кадр приходится
     // доводить до конца без вывода -- иначе его команды копятся без отправки.
     bool SwapchainUsable() const { return swapchain != VK_NULL_HANDLE && !swapchainDirty; }

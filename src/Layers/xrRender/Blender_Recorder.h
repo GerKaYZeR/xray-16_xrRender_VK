@@ -135,10 +135,6 @@ public:
     // r1 на Vulkan: альфа-тест и туман фиксированного конвейера DX9 выполняет
     // пиксельный шейдер (константа r1_ffp, см. r_End).
     u32 r1_aref{ u32(-1) }; // порог 0..255; -1 -- тест выключен
-    bool r1_zfill_ok{};     // проход непрозрачный, без альфа-теста, вершинный шейдер -- простой мировой (lmap, vert)
-    bool r1_vs_simple{}, r1_blend{}, r1_zwrite{}, r1_ztest{};
-    string64 r1_vs_name{};
-    void r1_make_zfill(ref_pass& main_pass); // Blender_Recorder_R2.cpp
     bool r1_fog{};
     void r1_bind_ffp(); // Blender_Recorder_R2.cpp
     // Карта теней солнца (renderer_vk_r1p), элемент SE_R1_SHADOW: проход только глубины, грани с обеих сторон.

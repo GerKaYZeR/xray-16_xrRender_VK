@@ -1,0 +1,9 @@
+#include "common.h"
+#include "iostructs\p_particle.h"
+
+// Сборка слоёв пыли в малом размере (PLAN 18.1): цвет, умноженный на непрозрачность, и сама непрозрачность.
+float4 _main( v2p I )
+{
+	XR_MP float4 c = I.c * tex2D( s_base, I.tc0 );
+	return float4( c.rgb * c.a, c.a );
+}

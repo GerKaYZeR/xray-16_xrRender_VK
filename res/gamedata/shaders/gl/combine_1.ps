@@ -78,6 +78,16 @@ Texture2D s_occ;
 #include "sun_combine.h"
 #endif
 
+// Shared-term lighting (combine_fast.h): compact G-buffer, no MSAA.
+#if defined(VULKAN) && defined(GBUFFER_OPTIMIZATION) && !defined(USE_MSAA) && !defined(USE_GAMMA_22)
+#define COMBINE_FAST
+#include "combine_fast.h"
+#endif
+
+#ifdef DUST_IN_COMBINE
+#include "dust_layers.h"
+#endif
+
 #include "iostructs\p_combine.h"
 
 //	TODO:	DX10: Replace Sample with Load
@@ -87,23 +97,37 @@ _out _main ( _input I )
 _out _main ( _input I, uint iSample )
 #endif
 {
+#ifdef COMBINE_FAST
+	// Order matters for Adreno registers: the sun first, colour and accumulated light only after it.
+	gbuffer_data gbd = combine_load( I.tc0.xy, I.pos2d );
+	combine_terms	terms	= combine_prepare( gbd.P, gbd.N );
+	XR_MP float4	L = float4( 0.0 );
+#ifdef SUN_IN_COMBINE
+	L		= sun_combine_fast( gbd, terms );
+#endif
+	terms.V		= combine_eye( I.pos2d );
+	XR_MP float4	D = tex2D( s_diffuse, I.tc0.xy );	// rgb.gloss
+	float4	P = float4( gbd.P, gbd.mtl );
+	float4	N = float4( gbd.N, gbd.hemi );
+#else
 	gbuffer_data gbd = gbuffer_load_data( GLD_P(I.tc0.xy, I.pos2d, ISAMPLE) );
 	
 	// Sample the buffers:
 	float4	P = float4( gbd.P, gbd.mtl );	// position.(mtl or sun)
 	float4	N = float4( gbd.N, gbd.hemi );		// normal.hemi
-	float4	D = float4( gbd.C, gbd.gloss );		// rgb.gloss
+	XR_MP float4	D = float4( gbd.C, gbd.gloss );		// rgb.gloss
 #ifndef USE_MSAA
-	float4	L = tex2D( s_accumulator, I.tc0.xy);	// diffuse.specular
+	XR_MP float4	L = tex2D( s_accumulator, I.tc0.xy);	// diffuse.specular
 #ifdef SUN_IN_COMBINE
 	L += sun_combine( gbd, I.tc0.xy );
 #endif
 #else
 #	ifdef GBUFFER_OPTIMIZATION
-	float4	L = texelFetch( s_accumulator, int2(I.pos2d.xy), int(ISAMPLE));	// diffuse.specular
+	XR_MP float4	L = texelFetch( s_accumulator, int2(I.pos2d.xy), int(ISAMPLE));	// diffuse.specular
 #	else
-	float4	L = texelFetch( s_accumulator, int2(I.tc0.xy * pos_decompression_params2.xy), int(ISAMPLE) );
+	XR_MP float4	L = texelFetch( s_accumulator, int2(I.tc0.xy * pos_decompression_params2.xy), int(ISAMPLE) );
 #	endif
+#endif
 #endif
 
 #ifdef USE_SUPER_SPECULAR
@@ -132,7 +156,7 @@ _out _main ( _input I, uint iSample )
 #endif
 
 	// hemisphere
-	float3 hdiffuse, hspecular;
+	XR_MP float3 hdiffuse, hspecular;
 
 	//  Calculate SSAO
 
@@ -173,7 +197,11 @@ _out _main ( _input I, uint iSample )
 #endif
 #endif // USE_HDAO
 	
-	hmodel	(hdiffuse, hspecular, mtl, N.w, D.w, P.xyz, N.xyz);
+#ifdef COMBINE_FAST
+		hmodel_fast( hdiffuse, hspecular, mtl, N.w, D.w, N.xyz, terms );
+#else
+		hmodel	(hdiffuse, hspecular, mtl, N.w, D.w, P.xyz, N.xyz);
+#endif
 //      hmodel		(hdiffuse, hspecular, mtl, 1, D.w, P.xyz, N.xyz);
 //	hdiffuse*=hdiffuse;			//. high contrast hemi
 //	hdiffuse*=(D.rgb*0.8 + 0.2);	// rise texture contrast for diffuse lighting
@@ -182,17 +210,22 @@ _out _main ( _input I, uint iSample )
 	hdiffuse *= occ;
 	hspecular *= occ;
 
-        float4         light       = float4         (L.rgb + hdiffuse, L.w)        ;
-        float4         C           = D*light       ;                             // rgb.gloss * light(diffuse.specular)
+#ifdef COMBINE_FAST
+	// 512: лампы прибавит lamp_frame.h, буфера света в этом кадре нет
+	if ( ( xr_env_one & 512u ) == 0u )
+		L += tex2D( s_accumulator, I.tc0.xy );	// diffuse.specular
+#endif
+        XR_MP float4         light       = float4         (L.rgb + hdiffuse, L.w)        ;
+        XR_MP float4         C           = D*light       ;                             // rgb.gloss * light(diffuse.specular)
 //        float3         spec        = (C.rgb*0.5 + 0.5)*C.w + hspecular + hspecular + hspecular;			// replicated specular
-	float3         spec        = C.www         + hspecular;      // replicated specular
+	XR_MP float3         spec        = C.www         + hspecular;      // replicated specular
 
 #ifdef         USE_SUPER_SPECULAR
                       spec      = (C.rgb*0.5 + 0.5)*C.w + hspecular        ;
 #endif
 //		float3       color     = C.rgb + D.rgb*spec     ;
 //		float3       color     = C.rgb + (D.rgb*spec+spec)/0.5;
-		float3       color     = C.rgb + spec     ;
+		XR_MP float3       color     = C.rgb + spec     ;
 //		float3       color     = C.rgb + D.rgb*spec+hspecular+hspecular     ;	//	More realistic and contrast specular - Ugrumiy edition
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -226,10 +259,14 @@ _out _main ( _input I, uint iSample )
 
         // here should be distance fog
         float3        	pos        		= P.xyz;
+#ifdef COMBINE_FAST
+        float         	distance		= terms.dist;
+#else
         float         	distance		= length		(pos);
-        float         	fog				= saturate		(distance*fog_params.w + fog_params.x); //
+#endif
+        XR_MP float         	fog				= saturate		(distance*fog_params.w + fog_params.x); //
                       	color			= lerp     		(color,fog_color.rgb,fog);        			//
-        float        	skyblend		= saturate		(fog*fog);
+        XR_MP float        	skyblend		= saturate		(fog*fog);
 
 #ifdef         DBG_TMAPPING
         color                        	= D.xyz;
@@ -237,9 +274,9 @@ _out _main ( _input I, uint iSample )
 
 	// final tone-mapping
 #ifdef USE_VTF
-        float          	tm_scale        = I.tc0.w;                // interpolated from VS
+        XR_MP float          	tm_scale        = I.tc0.w;                // interpolated from VS
 #else // USE_VTF
-        float          	tm_scale        = tex2D        (s_tonemap,I.tc0).x;
+        XR_MP float          	tm_scale        = ( xr_env_one & 1024u ) != 0u ? 1.0 : tex2D( s_tonemap, I.tc0 ).x;	// 1024: тонмаппинг выключен
 #endif // USE_VTF
 
 
@@ -259,6 +296,9 @@ _out _main ( _input I, uint iSample )
         tonemap        	(o.low, o.high, color, tm_scale )	;
                         o.low.a         = skyblend	;
 						o.high.a		= skyblend	;
+#ifdef DUST_IN_COMBINE
+	o.low = dust_over( o.low, I.tc0.xy, P.z );
+#endif
 //		o.low	= skyblend;
 //		o.hight	= 0;
 

@@ -72,6 +72,11 @@ private:
     float sun_smooth;
 
     Fvector approximate;
+#if RENDER == R_R1
+    Fvector lamps{}, lamps_smooth{}; // рассеянный свет ламп вокруг (R1P); lamps -- последняя проба
+    Fvector lamps_dir{}, lamps_dir_smooth{}; // откуда он в основном идёт; короче единицы -- со всех сторон
+    bool lamps_first{ true };
+#endif
 
 #if RENDER != R_R1
     Fvector last_position;
@@ -110,6 +115,16 @@ public:
             update_smooth();
         return approximate;
     }
+
+#if RENDER == R_R1
+    const Fvector& get_lamps()
+    {
+        if (dwFrameSmooth != Device.dwFrame)
+            update_smooth();
+        return lamps_smooth;
+    }
+    const Fvector& get_lamps_dir() const { return lamps_dir_smooth; }
+#endif
 
     const float* get_hemi_cube()
     {

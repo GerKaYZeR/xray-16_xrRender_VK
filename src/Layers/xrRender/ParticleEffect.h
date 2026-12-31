@@ -62,7 +62,7 @@ public:
     virtual void Render(CBackend& cmd_list, float LOD, bool use_fast_geo) override;
 
 private:
-    void ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particle* particles);
+    u32 ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particle* particles); // сколько спрайтов записано
 
 public:
     virtual void Copy(dxRender_Visual* pFrom);
@@ -75,6 +75,108 @@ public:
     BOOL Compile(CPEDef* def);
 
     CPEDef* GetDefinition() const { return m_Def; }
+    // Частица, которая картинку не меняет: погасла по тому каналу, которым её смешивает шейдер эффекта.
+    static bool Faint(u32 mode, u32 color)
+    {
+        constexpr u32 limit = 1; // 1/255 самого яркого цвета -- меньше шага экрана
+        if (mode & CPEDef::faintAlpha)
+            return (color >> 24) <= limit;
+        if (mode & CPEDef::faintColor)
+            return ((color >> 16) & 0xFF) <= limit && ((color >> 8) & 0xFF) <= limit && (color & 0xFF) <= limit;
+        return false;
+    }
+    // Спрайты, которые уже нарисованы одним собранным слоем (CRenderTarget::bake_prepare), -- по номерам, на один кадр.
+    u64 m_BakedMask{};
+    u32 m_BakedFrame{ u32(-1) };
+    // Простые спрайты к камере: callback(номер, центр, верх, право, tc угла, tc угла, цвет). false -- эффект другой.
+    template <typename Callback>
+    bool ForEachSprite(Callback&& callback) const
+    {
+        if (!m_Def || !m_Def->m_Flags.is(CPEDef::dfSprite) || m_Def->m_Flags.is(CPEDef::dfAlignToPath) ||
+            m_Def->m_Flags.is(CPEDef::dfCulling) || m_RT_Flags.is(flRT_HUDmode))
+            return false;
+        PAPI::Particle* particles = nullptr;
+        u32 count = 0;
+        PAPI::ParticleManager()->GetParticles(m_HandleEffect, particles, count);
+        for (u32 i = 0; i < count && i < 64; ++i)
+        {
+            const PAPI::Particle& m = particles[i];
+            float rx = m.size.x * .5f, ry = m.size.y * .5f;
+            if (m_Def->m_Flags.is(CPEDef::dfVelocityScale))
+            {
+                const float speed = _sqrt(m.vel.x * m.vel.x + m.vel.y * m.vel.y + m.vel.z * m.vel.z);
+                rx += speed * m_Def->m_VelocityScale.x;
+                ry += speed * m_Def->m_VelocityScale.y;
+            }
+            Fvector p, right, top;
+            p.set(m.pos.x, m.pos.y, m.pos.z);
+            if (m_RT_Flags.is(flRT_XFORM))
+                m_XFORM.transform_tiny(p);
+            const float sina = std::sin(m.rot.x), cosa = std::cos(m.rot.x);
+            right.set(Device.vCameraTop).mul(rx * sina).mad(Device.vCameraRight, rx * cosa);
+            top.set(Device.vCameraTop).mul(ry * cosa).mad(Device.vCameraRight, -ry * sina);
+            Fvector2 lt, rb;
+            lt.set(0.f, 0.f);
+            rb.set(1.f, 1.f);
+            if (m_Def->m_Flags.is(CPEDef::dfFramed))
+                m_Def->m_Frame.CalculateTC(iFloor(float(m.frame) / 255.f), lt, rb);
+            callback(i, p, top, right, lt, rb, m.color);
+        }
+        return true;
+    }
+    // Где на самом деле нарисуются частицы: quad(центр, верх, право) -- спрайт с углами ±верх±право, sphere(центр,
+    // радиус) -- для редких выравниваний. Те же размеры и поворот, что в ParticleRenderStream. false -- режим рук.
+    // skip(цвет) -- какие частицы не считать.
+    template <typename Quad, typename Sphere, typename Skip>
+    bool ForEachBounds(Quad&& quad, Sphere&& sphere, Skip&& skip) const
+    {
+        if (m_RT_Flags.is(flRT_HUDmode))
+            return false;
+        PAPI::Particle* particles = nullptr;
+        u32 count = 0;
+        PAPI::ParticleManager()->GetParticles(m_HandleEffect, particles, count);
+        const bool xform = m_RT_Flags.is(flRT_XFORM);
+        for (u32 i = 0; i < count; ++i)
+        {
+            const PAPI::Particle& m = particles[i];
+            if (skip(m.color))
+                continue;
+            float rx = m.size.x * .5f, ry = m.size.y * .5f;
+            const float speed = _sqrt(m.vel.x * m.vel.x + m.vel.y * m.vel.y + m.vel.z * m.vel.z);
+            if (m_Def->m_Flags.is(CPEDef::dfVelocityScale))
+            {
+                rx += speed * m_Def->m_VelocityScale.x;
+                ry += speed * m_Def->m_VelocityScale.y;
+            }
+            Fvector p, T, R;
+            p.set(m.pos.x, m.pos.y, m.pos.z);
+            if (xform)
+                m_XFORM.transform_tiny(p);
+            if (m_Def->m_Flags.is(CPEDef::dfAlignToPath))
+            {
+                if (speed < EPS_S || m_Def->m_Flags.is(CPEDef::dfFaceAlign))
+                {
+                    sphere(p, _sqrt(rx * rx + ry * ry));
+                    continue;
+                }
+                T.set(m.vel.x / speed, m.vel.y / speed, m.vel.z / speed);
+                if (xform)
+                    m_XFORM.transform_dir(T);
+                R.crossproduct(T, Device.vCameraDirection).normalize_safe();
+            }
+            else
+            {
+                T = Device.vCameraTop;
+                R = Device.vCameraRight;
+            }
+            const float sina = std::sin(m.rot.x), cosa = std::cos(m.rot.x);
+            Fvector right, top;
+            right.set(T).mul(rx * sina).mad(R, rx * cosa);
+            top.set(T).mul(ry * cosa).mad(R, -ry * sina);
+            quad(p, top, right);
+        }
+        return true;
+    }
     int GetHandleEffect() const { return m_HandleEffect; }
     int GetHandleActionList() { return m_HandleActionList; }
     virtual void Play();

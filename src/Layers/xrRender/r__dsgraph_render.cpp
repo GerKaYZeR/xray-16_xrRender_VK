@@ -39,22 +39,6 @@ bool cmp_pass(const T& left, const T& right)
     return left->second.ssa > right->second.ssa;
 }
 
-#if defined(USE_VK) && defined(XR_PLATFORM_ANDROID)
-// Near first (r2_front_to_back): the GPU's early depth test (Adreno LRZ) then
-// rejects hidden fragments before shading. Opaque geometry only, so the image
-// does not change. Key: distance from the camera to the near side of the
-// bounding sphere, squared-free so radius can be subtracted.
-static float f2b_dist(const Fvector& cam, const dxRender_Visual* v)
-{
-    return cam.distance_to(v->vis.sphere.P) - v->vis.sphere.R;
-}
-static float f2b_dist(const Fvector& cam, const _MatrixItem& item)
-{
-    Fvector c;
-    item.Matrix.transform_tiny(c, item.pVisual->vis.sphere.P);
-    return cam.distance_to(c) - item.pVisual->vis.sphere.R;
-}
-#endif
 
 void R_dsgraph_structure::render_graph(u32 _priority)
 {
@@ -64,154 +48,161 @@ void R_dsgraph_structure::render_graph(u32 _priority)
     cmd_list.set_xform_world(Fidentity);
     const bool sun_smap = is_sun_smap(); // пишется одна глубина: освещение объектов и материалов не нужно
 
-#if defined(USE_VK) && RENDER == R_R1 && defined(XR_PLATFORM_ANDROID)
-    // Проход глубины (A2 плана 4.10): непрозрачная статика сначала рисуется только в глубину, потом цветом --
-    // пиксельный шейдер тратится один раз на пиксель, а не на каждый слой перекрытия.
-    if (ps_r1_zfill && _priority == 0 && o.phase == CRender::PHASE_NORMAL)
+
+    // Порядок (23.12, PLAN 5.6/5.7): сначала сплошное -- статика, потом модели, -- за ним всё с проверкой прозрачности и
+    // смешиванием. Видеочип отбрасывает закрытые пиксели до закраски, а листва с discard сама этого другим не даёт.
+    enum : u32 { PART_ALL, PART_SOLID, PART_REST };
+#if defined(USE_VK)
+    const bool solidFirst = ps_r__solid_first != 0;
+    const auto is_solid = [](const SPass* pass)
     {
-        ZoneScopedN("dsgraph_render_zfill");
-        for (u32 iPass = 0; iPass < SHADER_PASSES_MAX; ++iPass)
+        if (!pass->state || !pass->state->state || !pass->state->state->Solid())
+            return false;
+        s8 aref = pass->aref.load(std::memory_order_relaxed);
+        if (aref < 0)
         {
-            auto& map = mapNormalPasses[_priority][iPass];
-            map.get_any_p(nrmPasses);
-            for (const auto& it : nrmPasses)
-            {
-                SPass* zp = it->first->zfill._get();
-                if (!zp)
-                    continue;
-                cmd_list.set_Pass(zp);
-                for (const auto& item : it->second)
-                    if (item.ssa >= ps_r1_zfill_ssa)
-                        item.pVisual->Render(cmd_list, calcLOD(item.ssa, item.pVisual->vis.sphere.R), false);
-            }
-            nrmPasses.clear();
+            aref = strstr(pass_program_name(*pass), "aref") ? 1 : 0;
+            pass->aref.store(aref, std::memory_order_relaxed);
         }
-    }
+        return aref == 0;
+    };
+#else
+    constexpr bool solidFirst = false;
+    const auto is_solid = [](const SPass*) { return true; };
 #endif
 
     // **************************************************** NORMAL
     // Perform sorting based on ScreenSpaceArea
     // Sorting by SSA and changes minimizations
-    // Render several passes
+    const auto prepare_static = [&](u32 iPass)
+    {
+        nrmPasses.clear();
+        mapNormalPasses[_priority][iPass].get_any_p(nrmPasses);
+        std::sort(nrmPasses.begin(), nrmPasses.end(), cmp_pass<mapNormal_T::value_type*>);
+    };
+    const auto draw_static = [&](u32 part)
     {
         ZoneScopedN("dsgraph_render_static");
         PIX_EVENT_CTX(cmd_list, dsgraph_render_static);
-
-        for (u32 iPass = 0; iPass < SHADER_PASSES_MAX; ++iPass)
+        for (const auto& it : nrmPasses)
         {
-            auto& map = mapNormalPasses[_priority][iPass];
+            if (part != PART_ALL && is_solid(it->first) != (part == PART_SOLID))
+                continue;
+            cmd_list.set_Pass(it->first);
+            if (!sun_smap)
+                cmd_list.apply_lmaterial();
 
-            map.get_any_p(nrmPasses);
-#if defined(USE_VK) && defined(XR_PLATFORM_ANDROID)
-            const bool f2b = ps_r2_front_to_back && _priority == 0 && o.phase == CRender::PHASE_NORMAL;
-            if (f2b)
+            mapNormalItems& items = it->second;
+            items.ssa = 0;
+
+            std::sort(items.begin(), items.end(), cmp_ssa<_NormalItem>);
+            for (const auto& item : items)
             {
-                // Items of each pass near first; the pass whose nearest item is
-                // nearest goes first (its 'ssa' holds minus that distance).
-                const Fvector& cam = Device.vCameraPosition;
-                for (auto* p : nrmPasses)
-                {
-                    mapNormalItems& items = p->second;
-                    std::sort(items.begin(), items.end(), [&cam](const _NormalItem& a, const _NormalItem& b)
-                        { return f2b_dist(cam, a.pVisual) < f2b_dist(cam, b.pVisual); });
-                    items.ssa = items.empty() ? -flt_max : -f2b_dist(cam, items.front().pVisual);
-                }
-            }
-#else
-            constexpr bool f2b = false;
-#endif
-            std::sort(nrmPasses.begin(), nrmPasses.end(), cmp_pass<mapNormal_T::value_type*>);
-            for (const auto& it : nrmPasses)
-            {
-                cmd_list.set_Pass(it->first);
-                if (!sun_smap)
-                    cmd_list.apply_lmaterial();
-
-                mapNormalItems& items = it->second;
-                items.ssa = 0;
-
-                if (!f2b)
-                    std::sort(items.begin(), items.end(), cmp_ssa<_NormalItem>);
-                for (const auto& item : items)
-                {
-                    const float LOD = calcLOD(item.ssa, item.pVisual->vis.sphere.R);
+                const float LOD = calcLOD(item.ssa, item.pVisual->vis.sphere.R);
 #ifdef USE_DX11
-                    cmd_list.LOD.set_LOD(LOD);
+                cmd_list.LOD.set_LOD(LOD);
 #endif
-                    // --#SM+#-- Обновляем шейдерные данные модели [update shader values for this model]
-                    // RCache.hemi.c_update(item.pVisual);
+                // --#SM+#-- Обновляем шейдерные данные модели [update shader values for this model]
+                // RCache.hemi.c_update(item.pVisual);
 
-                    item.pVisual->Render(cmd_list, LOD, o.phase == CRender::PHASE_SMAP);
-                }
-                items.clear();
-
+                item.pVisual->Render(cmd_list, LOD, o.phase == CRender::PHASE_SMAP);
             }
-            nrmPasses.clear();
-            map.clear();
+            items.clear();
         }
-    }
+    };
+    const auto finish_static = [&](u32 iPass)
+    {
+        nrmPasses.clear();
+        mapNormalPasses[_priority][iPass].clear();
+    };
 
     // **************************************************** MATRIX
     // Perform sorting based on ScreenSpaceArea
     // Sorting by SSA and changes minimizations
-    // Render several passes
+    const auto prepare_dynamic = [&](u32 iPass)
+    {
+        matPasses.clear();
+        mapMatrixPasses[_priority][iPass].get_any_p(matPasses);
+        std::sort(matPasses.begin(), matPasses.end(), cmp_pass<mapMatrix_T::value_type*>);
+    };
+    const auto draw_dynamic = [&](u32 part)
     {
         ZoneScopedN("dsgraph_render_dynamic");
         PIX_EVENT_CTX(cmd_list, dsgraph_render_dynamic);
+        for (const auto& it : matPasses)
+        {
+            if (part != PART_ALL && is_solid(it->first) != (part == PART_SOLID))
+                continue;
+            cmd_list.set_Pass(it->first);
 
+            mapMatrixItems& items = it->second;
+            items.ssa = 0;
+
+            std::sort(items.begin(), items.end(), cmp_ssa<_MatrixItem>);
+            for (auto& item : items)
+            {
+                cmd_list.set_xform_world(item.Matrix);
+                if (!sun_smap)
+                {
+                    RImplementation.apply_object(cmd_list, item.pObject);
+                    cmd_list.apply_lmaterial();
+                }
+
+                const float LOD = calcLOD(item.ssa, item.pVisual->vis.sphere.R);
+#ifdef USE_DX11
+                cmd_list.LOD.set_LOD(LOD);
+#endif
+                // --#SM+#-- Обновляем шейдерные данные модели [update shader values for this model]
+                // RCache.hemi.c_update(item.pVisual);
+
+                item.pVisual->Render(cmd_list, LOD, o.phase == CRender::PHASE_SMAP);
+            }
+            items.clear();
+        }
+    };
+    const auto finish_dynamic = [&](u32 iPass)
+    {
+        matPasses.clear();
+        mapMatrixPasses[_priority][iPass].clear();
+    };
+
+    if (solidFirst)
+    {
+        prepare_static(0);
+        prepare_dynamic(0);
+        draw_static(PART_SOLID);
+        draw_dynamic(PART_SOLID);
+        cmd_list.set_xform_world(Fidentity);
+        draw_static(PART_REST);
+        finish_static(0);
+        for (u32 iPass = 1; iPass < SHADER_PASSES_MAX; ++iPass)
+        {
+            prepare_static(iPass);
+            draw_static(PART_ALL);
+            finish_static(iPass);
+        }
+        draw_dynamic(PART_REST);
+        finish_dynamic(0);
+        for (u32 iPass = 1; iPass < SHADER_PASSES_MAX; ++iPass)
+        {
+            prepare_dynamic(iPass);
+            draw_dynamic(PART_ALL);
+            finish_dynamic(iPass);
+        }
+    }
+    else
+    {
         for (u32 iPass = 0; iPass < SHADER_PASSES_MAX; ++iPass)
         {
-            auto& map = mapMatrixPasses[_priority][iPass];
-
-            map.get_any_p(matPasses);
-#if defined(USE_VK) && defined(XR_PLATFORM_ANDROID)
-            const bool f2b = ps_r2_front_to_back && _priority == 0 && o.phase == CRender::PHASE_NORMAL;
-            if (f2b)
-            {
-                const Fvector& cam = Device.vCameraPosition;
-                for (auto* p : matPasses)
-                {
-                    mapMatrixItems& items = p->second;
-                    std::sort(items.begin(), items.end(), [&cam](const _MatrixItem& a, const _MatrixItem& b)
-                        { return f2b_dist(cam, a) < f2b_dist(cam, b); });
-                    items.ssa = items.empty() ? -flt_max : -f2b_dist(cam, items.front());
-                }
-            }
-#else
-            constexpr bool f2b = false;
-#endif
-            std::sort(matPasses.begin(), matPasses.end(), cmp_pass<mapMatrix_T::value_type*>);
-            for (const auto& it : matPasses)
-            {
-                cmd_list.set_Pass(it->first);
-
-                mapMatrixItems& items = it->second;
-                items.ssa = 0;
-
-                if (!f2b)
-                    std::sort(items.begin(), items.end(), cmp_ssa<_MatrixItem>);
-                for (auto& item : items)
-                {
-                    cmd_list.set_xform_world(item.Matrix);
-                    if (!sun_smap)
-                    {
-                        RImplementation.apply_object(cmd_list, item.pObject);
-                        cmd_list.apply_lmaterial();
-                    }
-
-                    const float LOD = calcLOD(item.ssa, item.pVisual->vis.sphere.R);
-#ifdef USE_DX11
-                    cmd_list.LOD.set_LOD(LOD);
-#endif
-                    // --#SM+#-- Обновляем шейдерные данные модели [update shader values for this model]
-                    // RCache.hemi.c_update(item.pVisual);
-
-                    item.pVisual->Render(cmd_list, LOD, o.phase == CRender::PHASE_SMAP);
-                }
-                items.clear();
-            }
-            matPasses.clear();
-            map.clear();
+            prepare_static(iPass);
+            draw_static(PART_ALL);
+            finish_static(iPass);
+        }
+        for (u32 iPass = 0; iPass < SHADER_PASSES_MAX; ++iPass)
+        {
+            prepare_dynamic(iPass);
+            draw_dynamic(PART_ALL);
+            finish_dynamic(iPass);
         }
     }
 
@@ -441,12 +432,14 @@ void R_dsgraph_structure::render_wmarks()
 
 //////////////////////////////////////////////////////////////////////////
 // strict-sorted render
-void R_dsgraph_structure::render_distort()
+void R_dsgraph_structure::render_distort(bool clear)
 {
     ZoneScoped;
     PIX_EVENT(dsgraph_render_distort);
 
-    sort_back_to_front_render_and_clean(context_id, mapDistort);
+    mapDistort.traverse_right_left(context_id, render_item);
+    if (clear)
+        mapDistort.clear();
 }
 
 void R_dsgraph_structure::render_R1_box(IRender_Sector::sector_id_t sector_id, Fbox& BB, int sh)

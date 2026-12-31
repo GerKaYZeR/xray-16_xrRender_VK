@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#if defined(USE_VK)
+#endif
 #include "Layers/xrRender/ParticleGroup.h"
 
 #include "xrCore/PostProcess/PPInfo.hpp"
@@ -424,6 +426,13 @@ void CRender::create()
     // качество, фильтр, дрожание, MSAA и лучи остаются на прежнем пути.
     o.sun_in_combine = ps_vk_sun_combine && !o.msaa && !o.sunfilter && !o.sjitter &&
         !(o.advancedpp && (ps_r_sun_quality >= 2 || ps_r_sun_shafts > 0));
+    // Общая карта трёх каскадов втрое шире обычной: на больших размерах она может не поместиться в предел чипа.
+    if (o.sun_in_combine && o.smapsize * R__NUM_SUN_CASCADES > HW.gpuProperties.limits.maxFramebufferWidth)
+    {
+        Msg("! Тени солнца: карта %u x %d не помещается в предел чипа %u -- прежний путь", o.smapsize, int(R__NUM_SUN_CASCADES),
+            HW.gpuProperties.limits.maxFramebufferWidth);
+        o.sun_in_combine = false;
+    }
 #else
     o.sun_in_combine = false;
 #endif
@@ -638,7 +647,7 @@ void CRender::reset_begin()
                 continue;
             try
             {
-                for (int id = 0; id < 3; ++id)
+                for (int id = 0; id < R__NUM_CONTEXTS; ++id)
                     Lights_LastFrame[it]->svis[id].resetoccq();
             }
             catch (...)

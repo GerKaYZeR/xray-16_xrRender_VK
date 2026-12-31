@@ -352,7 +352,24 @@ void CHW::CreateDevice(SDL_Window* window)
     hasAstcDecodeMode = apiAtLeast11 && hasExtension(VK_EXT_ASTC_DECODE_MODE_EXTENSION_NAME);
     if (hasAstcDecodeMode)
         deviceExtensions.push_back(VK_EXT_ASTC_DECODE_MODE_EXTENSION_NAME);
+    hasStencilUsage = apiAtLeast11 && hasExtension(VK_EXT_SEPARATE_STENCIL_USAGE_EXTENSION_NAME);
+    if (hasStencilUsage)
+        deviceExtensions.push_back(VK_EXT_SEPARATE_STENCIL_USAGE_EXTENSION_NAME);
     Msg("* Vulkan: распаковка ASTC в 8 бит -- %s", hasAstcDecodeMode ? "да" : "нет");
+    // Глубина, которую проход только проверяет, в память обратно не выгружается. Проверено только на Qualcomm.
+    if (gpuProperties.vendorID == 0x5143)
+    {
+        for (pcstr name : { "VK_KHR_load_store_op_none", "VK_EXT_load_store_op_none", "VK_QCOM_render_pass_store_ops" })
+        {
+            if (!hasExtension(name))
+                continue;
+            deviceExtensions.push_back(name);
+            hasStoreNone = true;
+            break;
+        }
+        hasStoreNone = hasStoreNone || (apiAtLeast11 && gpuProperties.apiVersion >= VK_API_VERSION_1_3);
+    }
+    Msg("* Vulkan: проход без выгрузки нетронутой глубины -- %s", hasStoreNone ? "да" : "нет");
 
     VkPhysicalDeviceFeatures2 available{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
     VkPhysicalDeviceVulkan12Features available12{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES };
@@ -386,6 +403,9 @@ void CHW::CreateDevice(SDL_Window* window)
         chain_available(&availableClip);
     // Переменная частота закраски (VRS): закраска одним запуском шейдера на
     // блок пикселей там, где картинка однородна.
+    hasBufferMarker = hasExtension(VK_AMD_BUFFER_MARKER_EXTENSION_NAME);
+    if (hasBufferMarker)
+        deviceExtensions.push_back(VK_AMD_BUFFER_MARKER_EXTENSION_NAME);
     hasRenderPassTransform = apiAtLeast11 && hasExtension(VK_QCOM_RENDER_PASS_TRANSFORM_EXTENSION_NAME);
     if (hasRenderPassTransform)
         deviceExtensions.push_back(VK_QCOM_RENDER_PASS_TRANSFORM_EXTENSION_NAME);
@@ -543,6 +563,9 @@ void CHW::CreateDevice(SDL_Window* window)
     VkPhysicalDeviceFeatures2 enabled{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
     enabled.features.samplerAnisotropy = available.features.samplerAnisotropy;
     enabled.features.textureCompressionBC = available.features.textureCompressionBC;
+    hasCullDistance = available.features.shaderCullDistance && gpuProperties.limits.maxCullDistances >= 7;
+    enabled.features.shaderCullDistance = hasCullDistance ? VK_TRUE : VK_FALSE;
+    Msg("* Vulkan: отсев треугольников вне света (cull distance) -- %s", hasCullDistance ? "да" : "нет");
     hasTextureBC = available.features.textureCompressionBC;
 #if defined(XR_PLATFORM_ANDROID)
     // Путь Mali (BC распаковываются процессором) на устройстве с BC: adb shell setprop debug.xray.vk_nobc 1.
@@ -661,6 +684,8 @@ void CHW::CreateDevice(SDL_Window* window)
         hasShadingRate = cmdSetFragmentShadingRate != nullptr;
     }
 
+    if (hasBufferMarker)
+        cmdWriteBufferMarker = reinterpret_cast<PFN_vkCmdWriteBufferMarkerAMD>(vkGetDeviceProcAddr(device, "vkCmdWriteBufferMarkerAMD"));
     if (!legacyRendering && (!cmdBeginRendering || !cmdEndRendering || !cmdSetCullMode || !cmdSetFrontFace ||
         !cmdSetPrimitiveTopology || !cmdSetDepthTestEnable || !cmdSetDepthWriteEnable || !cmdSetDepthCompareOp ||
         !cmdSetStencilTestEnable || !cmdSetStencilOp))
@@ -714,6 +739,37 @@ void CHW::CreateDevice(SDL_Window* window)
     swapchainDirty = !CreateSwapchain();
 
     vk_backend_init();
+}
+
+void CHW::SwapchainSuboptimal()
+{
+#if defined(XR_PLATFORM_ANDROID)
+    // Только четверть оборота в другую сторону: размер картинки тот же, меняется направление. Прочие причины
+    // SUBOPTIMAL (кадр меньше панели) -- норма, пересборка по ним повторялась бы каждый кадр.
+    const auto quarter = [](VkSurfaceTransformFlagBitsKHR t)
+    { return t == VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR || t == VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR; };
+    static u32 checked = 0;
+    static VkSurfaceTransformFlagBitsKHR pending = VK_SURFACE_TRANSFORM_FLAG_BITS_MAX_ENUM_KHR;
+    if (!quarter(swapchainTransform) || Device.dwTimeContinual - checked < 500)
+        return;
+    checked = Device.dwTimeContinual;
+    VkSurfaceCapabilitiesKHR caps{};
+    if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(gpu, surface, &caps) != VK_SUCCESS || !quarter(caps.currentTransform) ||
+        caps.currentTransform == swapchainTransform)
+    {
+        pending = VK_SURFACE_TRANSFORM_FLAG_BITS_MAX_ENUM_KHR;
+        return;
+    }
+    if (pending != caps.currentTransform)
+    {
+        pending = caps.currentTransform;
+        return;
+    }
+    pending = VK_SURFACE_TRANSFORM_FLAG_BITS_MAX_ENUM_KHR;
+    Msg("* Vulkan: телефон перевернули, поворот 0x%x -> 0x%x -- цепочка показа пересобирается", u32(swapchainTransform),
+        u32(caps.currentTransform));
+    swapchainDirty = true;
+#endif
 }
 
 bool CHW::CreateSwapchain()
@@ -844,7 +900,8 @@ bool CHW::CreateSwapchain()
     info.imageExtent = extent;
     info.imageArrayLayers = 1;
     info.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
-        (caps.supportedUsageFlags & (VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT));
+        (caps.supportedUsageFlags & (VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+            VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT)); // чтение своего пикселя в проходе
     info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
 
     // Поворот: на Android его делает сам рендер (выше, swapchainTransform).

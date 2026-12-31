@@ -183,6 +183,10 @@ void Fvisual::Render(CBackend& cmd_list, float, bool use_fast_geo)
     }
     else
     {
+#if RENDER == R_R1
+        if (RImplementation.r1p_cut.draw(cmd_list, *this, iBase, iCount))
+            return;
+#endif
         cmd_list.set_Geometry(rm_geom);
         cmd_list.Render(D3DPT_TRIANGLELIST, vBase, 0, vCount, iBase, dwPrimitives);
         cmd_list.stat.r.s_static.add(vCount);

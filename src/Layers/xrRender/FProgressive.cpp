@@ -90,6 +90,10 @@ void FProgressive::Render(CBackend& cmd_list, float LOD, bool use_fast_geo)
         }
         VERIFY(lod_id >= 0 && lod_id < int(nSWI.count));
         FSlideWindow& SW = nSWI.sw[lod_id];
+#if RENDER == R_R1
+        if (RImplementation.r1p_cut.draw(cmd_list, *this, iBase + SW.offset, SW.num_tris * 3))
+            return;
+#endif
         cmd_list.set_Geometry(rm_geom);
         cmd_list.Render(D3DPT_TRIANGLELIST, vBase, 0, SW.num_verts, iBase + SW.offset, SW.num_tris);
         cmd_list.stat.r.s_static.add(SW.num_verts);

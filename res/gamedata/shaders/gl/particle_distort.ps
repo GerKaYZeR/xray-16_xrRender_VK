@@ -11,8 +11,8 @@
 Texture2D s_distort;
 float4 _main ( v2p I )
 {
-	float4	distort	= tex2D		(s_distort,I.tc0);
-	float    factor	= distort.a * dot(I.c.rgb,float3(0.33));	
+	XR_MP float4	distort	= tex2D		(s_distort,I.tc0);
+	XR_MP float    factor	= distort.a * dot(I.c.rgb,float3(0.33));	
 /*
 #ifdef	USE_SOFT_PARTICLES
 	float2	zero = float2( 0.5, 0.5);

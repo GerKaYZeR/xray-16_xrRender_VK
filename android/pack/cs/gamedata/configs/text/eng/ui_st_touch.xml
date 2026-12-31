@@ -230,6 +230,9 @@
 	<string id="renderer_vk_r1p">
 		<text>Enhanced Static Lighting</text>
 	</string>
+	<string id="renderer_vk_r1pf">
+		<text>Full enhanced static lighting</text>
+	</string>
 	<string id="renderer_vk_r2a">
 		<text>Objects Dynamic Lighting</text>
 	</string>

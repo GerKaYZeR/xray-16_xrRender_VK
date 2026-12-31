@@ -89,6 +89,14 @@ void R_dsgraph_structure::insert_dynamic(IRenderable* root, dxRender_Visual* pVi
     float SSA = CalcSSA(distSQ, Center, pVisual);
     if (SSA <= r_ssaDISCARD)
         return;
+    if (o.light_volume.R > 0.f)
+    {
+        const float R = pVisual->getVisData().sphere.R;
+        Fvector near_point = Center;
+        near_point.max(o.light_box.vMin).min(o.light_box.vMax);
+        if (near_point.distance_to_sqr(Center) > _sqr(R) || o.light_volume.P.distance_to_sqr(Center) > _sqr(o.light_volume.R + R))
+            return;
+    }
 
     // Distortive geometry should be marked and R2 special-cases it
     // a) Allow to optimize RT order
@@ -227,6 +235,24 @@ void R_dsgraph_structure::insert_static(dxRender_Visual* pVisual)
     float SSA = CalcSSA(distSQ, pVisual->vis.sphere.P, pVisual);
     if (SSA <= r_ssaDISCARD)
         return;
+    if (o.light_volume.R > 0.f)
+    {
+        // Отбор -- пирамидой или кубом лампы, а светит она шаром: предметы в углах куба не освещены.
+        // Стена вплотную к лампе делает из шара полушарие (light_box).
+        const Fbox& box = pVisual->vis.box;
+        const Fbox& lit = o.light_box;
+        if (box.vMin.x > lit.vMax.x || box.vMax.x < lit.vMin.x || box.vMin.y > lit.vMax.y || box.vMax.y < lit.vMin.y ||
+            box.vMin.z > lit.vMax.z || box.vMax.z < lit.vMin.z)
+            return;
+        Fvector near_point = o.light_volume.P;
+        near_point.max(box.vMin).min(box.vMax);
+        if (near_point.distance_to_sqr(o.light_volume.P) > _sqr(o.light_volume.R))
+            return;
+#if RENDER == R_R1
+        if (RI.r1p_cut.unlit(pVisual))
+            return;
+#endif
+    }
 
     // Distortive geometry should be marked and R2 special-cases it
     // a) Allow to optimize RT order
@@ -1131,6 +1157,9 @@ void R_dsgraph_structure::build_subspace()
                         continue; // unknown, but renderable object (r1_glow???)
 
                     renderable->renderable_Render(context_id, nullptr);
+#if RENDER == R_R1
+                    break; // сектор виден через несколько порталов: дверь ложилась в проход лампы столько же раз, и свет складывался
+#endif
                 }
             }
         }

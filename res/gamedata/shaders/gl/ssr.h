@@ -85,33 +85,29 @@ float4 compute_ssr(float3 position, float3 normal, float3 skybox)
 
 	/*Prepare ray direction and reflection vector*/
 	float3 v2point = normalize(position - eye_position);
-	float3 vreflect = normalize(reflect(v2point,normalize(normal)));
+	float3 vreflect = reflect(v2point, normal);	// both are unit length already
 	/*Loop invariants: every step starts from the same point*/
 	float depth = mul(m_V, float4(position, 1.0)).z;
 #ifdef SSR_JITTER
-	float3 jitter = hash(position.xyz) * SSR_JITTER_INTENSITY;
+	position += hash(position.xyz) * SSR_JITTER_INTENSITY;
 #endif
+	/*The ray is a straight line, so in clip space it is a straight line too: one matrix product for the point and one for the
+	  direction instead of a full product in every step. x and y are already mapped to texture space (see proj_to_screen).*/
+	float4 ray_p = mul(m_VP, float4(position, 1.0));
+	float4 ray_d = mul(m_VP, float4(vreflect, 0.0));
+	float3 line_p = float3((ray_p.x + ray_p.w) * 0.5, (ray_p.w - ray_p.y) * 0.5, ray_p.w);
+	float3 line_d = float3((ray_d.x + ray_d.w) * 0.5, (ray_d.w - ray_d.y) * 0.5, ray_d.w);
 	/*Main loop*/
 #pragma optionNV (unroll all)
 	for(int i = 0; i < SSR_SAMPLES; i++)
 	{
-		/*Prepare new position*/
-		float3 new_position = position + vreflect * step;
-
-		/*Add hash to new position*/
-	#ifdef SSR_JITTER
-		new_position += jitter;
-	#endif
-
-		/*Convert new position to texcoord*/
-		float4 proj_position = mul(m_VP, float4(new_position, 1.0));
-		float4 p2ss = proj_to_screen(proj_position);
-		refl_tc.xy = p2ss.xy /= p2ss.w;
+		float3 p2ss = line_p + line_d * step;
+		refl_tc = p2ss.xy / p2ss.z;
 
 		/*Sample hit depth*/
 	#ifndef SSR_HALF_DEPTH
 		#ifndef USE_MSAA
-			float hit_depth = tex2D(s_position, float2(refl_tc.x, -refl_tc.y)).z;
+			float hit_depth = textureLod(s_position, float2(refl_tc.x, -refl_tc.y), 0.0).z;	// single level texture
 		#else
             float2 refl_tc_t = refl_tc.xy * screen_res.xy;
 			float hit_depth = texelFetch(s_position, int2(refl_tc_t.x, screen_res.y - refl_tc_t.y), 0).z;
@@ -120,16 +116,12 @@ float4 compute_ssr(float3 position, float3 normal, float3 skybox)
 			float hit_depth = tex2D(s_half_depth, float2(refl_tc.x, -refl_tc.y)).x;
 	#endif
 
-		/*Intersect sky from hit depth*/
-		hit_depth = lerp(hit_depth, 0.0, is_sky(hit_depth));
-
-
-		/*Fixing incorrect refls*/
+		/*Fixing incorrect refls. The sky (10000) is beyond SSR_DISTANCE and needs no test of its own.*/
 		if((depth - hit_depth) > 0.0 || (hit_depth > SSR_DISTANCE))
 			return float4(skybox.xyz, 1.0);
 
 		/*Depth difference*/
-		step = length(hit_depth - depth);
+		step = hit_depth - depth;
 	}
 
 	/*Edge attenuation*/

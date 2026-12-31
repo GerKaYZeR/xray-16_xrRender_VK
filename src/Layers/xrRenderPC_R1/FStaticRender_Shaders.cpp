@@ -2,6 +2,10 @@
 #include "FStaticRender.h"
 
 #include "Layers/xrRender/ShaderResourceTraits.h"
+#include "r1_precision.h"
+#include "Layers/xrRender/varying_precision.h"
+#include "Layers/xrRender/sampler_precision.h"
+#include "Layers/xrRender/vertex_s16.h"
 
 // Шейдеры «Статического освещения» (r1): GLSL ES из shaders/gl_r1 через слой
 // Vulkan (glslang -> SPIR-V), как у ступеней r2a...r4 (xrRenderPC_GL/rgl_shaders.cpp,
@@ -200,6 +204,11 @@ HRESULT CRender::shader_compile(pcstr name, IReader* fs, pcstr pFunctionName, pc
     string64 c_name;
 
     options.add("#version 320 es");
+#ifdef USE_VK
+    // Отсев треугольников вне света лампы (r1_dynlight_io.h) -- где чип это умеет.
+    if (pTarget[0] == 'v' && HW.hasCullDistance)
+        options.add("#define R1_LIGHT_CULL 1");
+#endif
     options.add("#define XR_GLSL_ES 1");
     // Точность: как у остальных мобильных рендеров -- highp (см. rgl_shaders.cpp).
     options.add("precision highp float;");
@@ -215,6 +224,10 @@ HRESULT CRender::shader_compile(pcstr name, IReader* fs, pcstr pFunctionName, pc
     // Пиксельная стадия: туман и альфа-тест в конце шейдера (common.h, r1_ps_final).
     if (pTarget[0] == 'p')
         options.add("#define R1_PS 1");
+
+    // Освещение вершин в 16 бит (XR_MP в gl_r1/common.h и *.vs, PLAN 15.7); r1_fp16 0 -- полная точность.
+    if (!ps_r1_fp16)
+        options.add("#define XR_MP");
 
     const auto appendShaderOption = [&](u32 option, cpcstr macro, cpcstr value)
     {
@@ -234,7 +247,11 @@ HRESULT CRender::shader_compile(pcstr name, IReader* fs, pcstr pFunctionName, pc
     appendShaderOption(3 == m_skinning, "SKIN_3", "1");
     appendShaderOption(4 == m_skinning, "SKIN_4", "1");
     // Улучшенный R1: пер-пиксельные нормали (s_bump), спекуляр, карта теней солнца.
-    appendShaderOption(ps_r1p, "R1P", "1");
+    appendShaderOption(ps_r1p ? 1 : 0, "R1P", "1");
+    appendShaderOption(r1p_full() ? 1 : 0, "R1P_FULL", "1");
+#if !defined(XR_PLATFORM_ANDROID)
+    appendShaderOption(r1p_full() ? 1 : 0, "R1P_SSR", "1"); // отражения с экрана: на телефонах их нет
+#endif
 
     options.finish();
     sh_name.finish();
@@ -249,6 +266,34 @@ HRESULT CRender::shader_compile(pcstr name, IReader* fs, pcstr pFunctionName, pc
     // готовые конвейеры кеширует сам бэкенд.
     shader_sources_manager sources;
     sources.compile(fs, options);
+
+    // Половинная точность (r1_fp16, после vid_restart; затронуты lite2, lite, r1):
+    //  - пиксельная стадия: локальные half -> mediump (r1_precision.h, PLAN 4.9);
+    //  - вершинная и пиксельная: выходы/входы цвета и тумана (COLORn, FOG) -> mediump (varying_precision.h, PLAN 15.1).
+    // Тот же текст одним куском; r1_fp16 0 -- прежняя полная точность (A/B).
+    // ����� ���������� ������� -- ����� ��������� SNORM->����� (vertex_s16.h, PLAN 16.1), ���������� �� r1_fp16.
+    if ((ps_r1_fp16 && pTarget[0] == 'p') || pTarget[0] == 'v')
+    {
+        std::string text;
+        for (size_t i = 0; i < sources.length(); ++i)
+            text += sources.get()[i];
+        unsigned relaxed = 0, varyings = 0, samplers = 0, inputs = 0;
+        if (pTarget[0] == 'v')
+            text = vertex_s16::apply(text, inputs);
+        if (ps_r1_fp16)
+        {
+            if (pTarget[0] == 'p')
+                text = r1_precision::relax(text, relaxed);
+            text = varying_precision::relax(text, pTarget[0], varyings);
+            text = sampler_precision::relax(text, samplers); // PLAN 15.2
+        }
+        if (relaxed || varyings || samplers || inputs)
+        {
+            pcstr one = text.c_str();
+            const GLuint program = create_shader(pTarget, &one, 1, filename, result, nullptr);
+            return program ? S_OK : E_FAIL;
+        }
+    }
     const GLuint program = create_shader(pTarget, sources.get(), sources.length(), filename, result, nullptr);
 
     return program ? S_OK : E_FAIL;

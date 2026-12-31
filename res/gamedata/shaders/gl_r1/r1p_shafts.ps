@@ -1,0 +1,50 @@
+#include "common.h"
+
+// Доля освещённого солнцем воздуха вдоль взгляда; в альфе -- глубина (м) для сглаживания.
+uniform highp sampler2D	s_depth0;
+uniform highp float4	r1p_copy_depth;		// глубина w = y / (x - z), z -- дальняя плоскость
+uniform highp float4	r1p_copy_region;	// xy -- доля источника, занятая кадром
+uniform highp float4	r1p_shafts_pos;		// камера; w -- шагов
+uniform highp float4	r1p_shafts_right;	// оси взгляда на глубине 1 м; w -- длина луча, м
+uniform highp float4	r1p_shafts_up;
+uniform highp float4	r1p_shafts_dir;
+
+layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
+layout(location = FOG)	in vec4	r1_v_FOG;
+out highp vec4 SV_Target;
+void main()
+{
+	highp float	z	= textureLod(s_depth0, r1_v_TEXCOORD0.xy * r1p_copy_region.xy, 0.0).x;
+	highp float	w	= min(r1p_copy_depth.y / max(r1p_copy_depth.x - z, 0.000001), r1p_copy_depth.z);
+	highp float2	st	= r1_v_TEXCOORD0.xy * 2.0 - 1.0;
+	highp float3	ray	= r1p_shafts_dir.xyz + r1p_shafts_right.xyz * st.x + r1p_shafts_up.xyz * st.y;
+	highp float	k	= length(ray);
+	ray		/= k;
+	highp float	len	= min(w * k, r1p_shafts_right.w);
+
+	// Проекция карты ортогональная: по лучу координаты меняются линейно.
+	highp float3	p	= mul(m_shadow, float4(r1p_shafts_pos.xyz, 1.0)).xyz;
+	highp float3	dp	= mul(m_shadow, float4(r1p_shafts_pos.xyz + ray * len, 1.0)).xyz - p;
+	int		n	= int(r1p_shafts_pos.w);
+	highp float	dt	= 1.0 / r1p_shafts_pos.w;
+	// Сдвиг шагов у соседних пикселей разный: полосы становятся шумом, его убирает сглаживание.
+	highp float	t	= dt * frac(52.9829189 * frac(dot(floor(gl_FragCoord.xy), float2(0.06711056, 0.00583715))));
+	float	lit	= 0.0;
+	for (int i = 0; i < n; ++i) {
+		highp float3	c	= p + dp * t;
+		highp float2	near	= c.xy * r1p_shadow_near.x + r1p_shadow_near.yz;
+		float2	en	= abs(near * 2.0 - 1.0);
+		float2	ef	= abs(c.xy * 2.0 - 1.0);
+		bool	in_near	= r1p_shadow_near.x > 0.0 && max(en.x, en.y) < 0.96;
+		highp float2	uv	= in_near ? float2(near.x * 0.5 + 0.5, near.y) : float2(c.x * 0.5, c.y);
+		float	s	= textureLod(s_smap, float3(uv, c.z + (in_near ? r1p_shadow_near.w : 0.0) - r1p_shadow.w), 0.0);
+		lit	+= in_near || max(ef.x, ef.y) < 0.98 ? s : 1.0;
+		t	+= dt;
+	}
+	// Против солнца лучи ярче.
+	float	c	= saturate(dot(ray, -L_sun_dir_w));
+	float	phase	= 0.1 + 0.3 * c * c + 1.2 * pow(c, 10.0);
+	// Квадрат доли: полутень слабее, границы между лучами заметнее.
+	float	air	= lit * dt;
+	SV_Target	= float4(air * air * sqrt(len / r1p_shafts_right.w) * phase, 0.0, 0.0, w);
+}

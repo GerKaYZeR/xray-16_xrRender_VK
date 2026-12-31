@@ -266,6 +266,11 @@ const CLocatorAPI::file* CLocatorAPI::Register(
     {
         _splitpath(temp, path, folder, nullptr, nullptr);
         xr_strcat(path, folder);
+#if defined(XR_PLATFORM_ANDROID)
+        // Папка уже в реестре -- значит, и все, в которых она лежит: этот же цикл заносит их вместе с ней.
+        if (exist(path))
+            break;
+#endif
         if (!exist(path))
         {
             desc.name = xr_strdup(path);
@@ -425,6 +430,81 @@ IReader* open_chunk(int fd, u32 ID, pcstr archiveName, size_t archiveSize, bool 
 #   error Select or add implementation for your platform
 #endif
 
+#if defined(XR_PLATFORM_ANDROID)
+// К113. Разобранные оглавления архивов. Оглавление зашифровано и сжато LZHUF (по биту за раз), и каждый запуск оно разбиралось
+// заново. Копия годится, пока у архива те же путь, размер и время.
+namespace
+{
+struct toc_head
+{
+    u32 magic, crc;
+    u64 archive_size, archive_time, bytes, path_hash;
+};
+constexpr u32 TOC_MAGIC = 0x31434f54; // "TOC1"
+
+bool toc_path(string_path& out, pcstr archive, u64& path_hash)
+{
+    pcstr app = getenv("XRAY_APP_PATH");
+    if (!app || !app[0])
+        return false;
+    path_hash = 14695981039346656037ull;
+    for (pcstr c = archive; *c; ++c)
+        path_hash = (path_hash ^ u8(*c)) * 1099511628211ull;
+    string_path dir;
+    xr_sprintf(dir, "%s/toc_cache", app);
+    ::mkdir(dir, 0770);
+    xr_sprintf(out, "%s/%016llx.toc", dir, static_cast<unsigned long long>(path_hash));
+    return true;
+}
+
+IReader* toc_load(pcstr archive, size_t size, u32 time)
+{
+    string_path path;
+    toc_head want{};
+    if (!toc_path(path, archive, want.path_hash))
+        return nullptr;
+    const int fd = ::open(path, O_RDONLY);
+    if (fd < 0)
+        return nullptr;
+    toc_head head{};
+    struct stat st{};
+    u8* data = nullptr;
+    if (::read(fd, &head, sizeof head) == ssize_t(sizeof head) && ::fstat(fd, &st) == 0 && head.magic == TOC_MAGIC &&
+        head.archive_size == size && head.archive_time == time && head.path_hash == want.path_hash && head.bytes &&
+        head.bytes < (64u << 20) && u64(st.st_size) == sizeof head + head.bytes)
+    {
+        data = xr_alloc<u8>(head.bytes);
+        if (::read(fd, data, head.bytes) != ssize_t(head.bytes) || crc32(data, u32(head.bytes)) != head.crc)
+            xr_free(data);
+    }
+    ::close(fd);
+    return data ? xr_new<CTempReader>(data, size_t(head.bytes), 0) : nullptr;
+}
+
+void toc_save(pcstr archive, size_t size, u32 time, const IReader& toc)
+{
+    string_path path, temp;
+    toc_head head{};
+    if (!toc_path(path, archive, head.path_hash))
+        return;
+    head.magic = TOC_MAGIC;
+    head.bytes = toc.length();
+    head.crc = crc32(toc.pointer(), u32(head.bytes));
+    head.archive_size = size;
+    head.archive_time = time;
+    xr_sprintf(temp, "%s.tmp", path);
+    const int fd = ::open(temp, O_WRONLY | O_CREAT | O_TRUNC, 0660);
+    if (fd < 0)
+        return;
+    const bool ok = ::write(fd, &head, sizeof head) == ssize_t(sizeof head) &&
+        ::write(fd, toc.pointer(), head.bytes) == ssize_t(head.bytes);
+    ::close(fd);
+    if (!ok || ::rename(temp, path) != 0)
+        ::unlink(temp);
+}
+} // namespace
+#endif
+
 void CLocatorAPI::LoadArchive(archive& A, pcstr entrypoint)
 {
     ZoneScoped;
@@ -487,7 +567,14 @@ void CLocatorAPI::LoadArchive(archive& A, pcstr entrypoint)
 
     // Read FileSystem
     A.open();
+#if defined(XR_PLATFORM_ANDROID)
+    IReader* hdr = shouldDecrypt ? toc_load(A.path.c_str(), A.size, A.modif) : nullptr;
+    const bool cached = hdr != nullptr;
+    if (!hdr)
+        hdr = open_chunk(A.hSrcFile, 1, A.path.c_str(), A.size, shouldDecrypt);
+#else
     IReader* hdr = open_chunk(A.hSrcFile, 1, A.path.c_str(), A.size, shouldDecrypt);
+#endif
 
 #if defined(XR_PLATFORM_ANDROID)
     // В папке модов попадаются .db, которые не архивы игры (Thumbs.db -- кэш эскизов Windows в
@@ -497,6 +584,8 @@ void CLocatorAPI::LoadArchive(archive& A, pcstr entrypoint)
         Msg("! Не архив игры (нет оглавления), пропущен: %s", A.path.c_str());
         return;
     }
+    if (shouldDecrypt && !cached)
+        toc_save(A.path.c_str(), A.size, A.modif, *hdr);
 #endif
     R_ASSERT(hdr);
 

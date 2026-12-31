@@ -172,6 +172,8 @@ void CRender::level_Unload()
     largest_sector_id = IRender_Sector::INVALID_SECTOR_ID;
     invalidate_r1p_sun_shadow();
     r1p_wetness = -1.f;
+    r1p_water_map = {};
+    r1p_water_grid = {};
     invalidate_r1p_light_shadows();
     invalidate_r1p_reflections();
     vLastCameraPos.set(flt_max, flt_max, flt_max);
@@ -198,6 +200,7 @@ void CRender::level_Unload()
     SWIs.clear();
 
     //*** VB/IB
+    r1p_cut.unload();
     for (I = 0; I < nVB.size(); I++)
     {
         nVB[I].Release();
@@ -362,6 +365,8 @@ void CRender::LoadBuffers(CStreamReader* base_fs, bool alternative)
                 {
                     xr_vector<u8> raw(size_t(vCount) * vSize);
                     fs->r(raw.data(), vCount * vSize);
+                    if (ps_r1p)
+                        r1p_cut.add_vertices(i, raw.data(), vCount, vSize);
                     if (nVB2.size() != _VB.size())
                         nVB2.resize(_VB.size());
                     if (vb_try_split(_DC[i].begin(), vCount, vSize, raw.data(), _VB[i], nVB2[i]))
@@ -377,6 +382,8 @@ void CRender::LoadBuffers(CStreamReader* base_fs, bool alternative)
                 _VB[i].Create(vCount * vSize);
                 u8* pData = static_cast<u8*>(_VB[i].Map());
                 fs->r(pData, vCount * vSize);
+                if (ps_r1p && !alternative)
+                    r1p_cut.add_vertices(i, pData, vCount, vSize);
                 _VB[i].Unmap(true); // upload vertex data
             }
         }
@@ -411,6 +418,8 @@ void CRender::LoadBuffers(CStreamReader* base_fs, bool alternative)
             if (ps_r1_meshopt && !alternative)
                 ib_optimize_buffer(i, reinterpret_cast<u16*>(pData), iCount, true);
 #endif
+            if (ps_r1p && !alternative)
+                r1p_cut.add_indices(i, reinterpret_cast<const u16*>(pData), iCount);
             _IB[i].Unmap(true); // upload index data
 
             //			fs->advance			(iCount*2);

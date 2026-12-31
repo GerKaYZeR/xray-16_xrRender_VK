@@ -21,6 +21,7 @@
 
 namespace xray::render::RENDER_NAMESPACE
 {
+extern u32 r2_lum_known;
 void CRenderTarget::u_stencil_optimize(CBackend& cmd_list, eStencilOptimizeMode eSOM)
 {
     PIX_EVENT(stencil_optimize);
@@ -206,6 +207,12 @@ CRenderTarget::CRenderTarget()
 
     if (!strstr(Core.Params, "-smap"))
         RImplementation.o.smapsize = ps_r2_smapsize;
+#if defined(USE_VK)
+        // Размер сменили на ходу: общая карта трёх каскадов обязана поместиться в предел чипа.
+        if (RImplementation.o.sun_in_combine)
+            RImplementation.o.smapsize = std::min<u32>(RImplementation.o.smapsize,
+                HW.gpuProperties.limits.maxFramebufferWidth / R__NUM_SUN_CASCADES);
+#endif
 
     RImplementation.m_SMAPSize = RImplementation.o.smapsize;
     RImplementation.o.rain_smapsize = ps_r3_dyn_wet_surf_sm_res;
@@ -422,6 +429,11 @@ CRenderTarget::CRenderTarget()
         // We only need to create rt_smap_surf on DX9, on DX10+ it's always a NULL render target
         // TODO: OGL: Don't create a color buffer for the shadow map.
 #if defined(USE_OGL)
+#if defined(USE_VK)
+        // Цвет карты теней читают только цветные тени (-tsh). Без него проход -- одна глубина: иначе цвет писался в
+        // память целиком на каждую группу ламп, и шейдеры листвы считали ненужный цвет.
+        if (options.Tshadows || !options.HW_smap)
+#endif
         rt_smap_surf.create(r2_RT_smap_surf, smapsize, smapsize, surf_format);
 #endif
 
@@ -717,6 +729,7 @@ CRenderTarget::CRenderTarget()
             string256 name;
             xr_sprintf(name, "%s_%d", r2_RT_luminance_pool, it);
             rt_LUM_pool[it].create(name, 1, 1, D3DFMT_R32F);
+            r2_lum_known = 0;
             RCache.ClearRT(rt_LUM_pool[it], 0x7f7f7f7f);
         }
         u_setrt(RCache, Device.dwWidth, Device.dwHeight, get_base_rt(), 0, 0, get_base_zb());
@@ -738,6 +751,10 @@ CRenderTarget::CRenderTarget()
         s_combine_dbg_Accumulator.create("effects" DELIMITER "screen_set", r2_RT_accum);
         g_combine_VP.create(dwDecl, RImplementation.Vertex.Buffer(), RImplementation.QuadIB);
         g_combine.create(FVF::F_TL, RImplementation.Vertex.Buffer(), RImplementation.QuadIB);
+#if defined(USE_VK)
+        if (!options.msaa)
+            bake.create(scene_width, scene_height, 4);
+#endif
         g_combine_2UV.create(FVF::F_TL2uv, RImplementation.Vertex.Buffer(), RImplementation.QuadIB);
         g_combine_cuboid.create(dwDecl, RImplementation.Vertex.Buffer(), RImplementation.Index.Buffer());
 

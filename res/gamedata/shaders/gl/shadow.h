@@ -47,12 +47,15 @@ float sample_hw_pcf (float4 tc,float4 shift)
 
 float shadow_hw( float4 tc )
 {
-  	float	s0		= sample_hw_pcf( tc, float4( -1, -1, 0, 0) );
-  	float	s1		= sample_hw_pcf( tc, float4( +1, -1, 0, 0) );
-  	float	s2		= sample_hw_pcf( tc, float4( -1, +1, 0, 0) );
-  	float	s3		= sample_hw_pcf( tc, float4( +1, +1, 0, 0) );
-
-	return	(s0+s1+s2+s3)/4.0;
+	// One division by w for the four samples (each used to do its own).
+	const float	ts	= KERNEL / float(SMAP_size);
+	float3	p	= tc.xyz / tc.w;
+	float4	k	= p.xyxy + float4( -ts, -ts, ts, ts );
+	XR_MP float	s	= textureLod( s_smap, float3( k.xy, p.z ), 0.0 );
+	s	+= textureLod( s_smap, float3( k.zy, p.z ), 0.0 );
+	s	+= textureLod( s_smap, float3( k.xw, p.z ), 0.0 );
+	s	+= textureLod( s_smap, float3( k.zw, p.z ), 0.0 );
+	return	s * 0.25;
 }
 
 #if SUN_QUALITY>=4

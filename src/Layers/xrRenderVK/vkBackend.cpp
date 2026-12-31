@@ -117,6 +117,7 @@ float g_vk_vrs_threshold = 0.06f;
 // загрузка и выгрузка глубины полноэкранного прохода стоит ~0,5 мс (ТЧ R2, Poco X4 GT: видеочип 14,x -> 12,6 мс).
 int g_vk_sky_far = 1;
 int g_vk_merge = 1;
+int g_vk_draw_marks = 0;
 // Отложенная очистка одного цвета, вытесненная другой очисткой, исполняется проходом без глубины: глубину в нём
 // никто не читает и не пишет, а её загрузка и выгрузка на плиточном чипе -- полный проход по памяти.
 int g_vk_clear_nodepth = 1;
@@ -1548,6 +1549,20 @@ struct label
 };
 label labels[2][PASSES]{};
 u32 labelFrame[2]{};
+
+// vk_draw_marks: номер отрисовки пишется в память дважды -- когда команда дошла до видеочипа и когда закончена.
+constexpr u32 DRAWS = 8192;
+struct draw_label
+{
+    pcstr program{};
+    GLuint vb{}, vb2{}, ib{};
+    u32 stride{}, stride2{}, count{}, first{};
+    s32 base{};
+    u16 pass{};
+    bool indexed{};
+};
+draw_label draws[2][DRAWS]{};
+u32 drawFrame{}, drawIndex{};
 } // namespace crumbs
 
 void crumbs_mark(vk_context& c, pcstr why)
@@ -6629,6 +6644,25 @@ static void draw_one(const vk_draw_desc& draw, float flatDepth)
         c.boundVertexBuffer2 = vertices2;
     }
 
+    u32 mark = 0;
+    if (g_vk_draw_marks && HW.cmdWriteBufferMarker && crumbs::buffer && !c.secondary)
+    {
+        const u32 frame = Device.dwFrame & 0x7FFFF;
+        if (crumbs::drawFrame != frame)
+        {
+            crumbs::drawFrame = frame;
+            crumbs::drawIndex = 0;
+        }
+        if (crumbs::drawIndex < crumbs::DRAWS - 1)
+        {
+            const u32 n = crumbs::drawIndex++;
+            crumbs::draws[frame & 1][n] = { runtime->name.c_str(), draw.vertexBuffer, draw.vertexBuffer2, draw.indexed ? draw.indexBuffer : 0,
+                draw.stride, draw.stride2, draw.count, draw.first, draw.baseVertex, u16(crumbs::frame == (Device.dwFrame & 0xFFFFFF) ? crumbs::index + 1 : 1), draw.indexed };
+            mark = (frame << 13) | (n + 1);
+            HW.cmdWriteBufferMarker(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, crumbs::buffer, 4, mark);
+        }
+    }
+
     if (draw.indexed)
     {
         VkBuffer indices = VK_NULL_HANDLE;
@@ -6652,6 +6686,8 @@ static void draw_one(const vk_draw_desc& draw, float flatDepth)
         pvr_diag("отрисовка вершин: %u с %u", u32(draw.count), u32(draw.first));
         vkCmdDraw(cmd, draw.count, 1, draw.first, 0);
     }
+    if (mark && g_vk_draw_marks > 1) // ждёт конца отрисовки: точно, но кадр вдвое длиннее
+        HW.cmdWriteBufferMarker(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, crumbs::buffer, 8, mark);
 
     ++c.draws;
     if (g_vk_profile)
@@ -8102,8 +8138,11 @@ bool vk_backend_heat_possible(GLuint rt)
 {
     vk_backend_data::direct_screen& d = B().direct;
     vk_texture target;
+    // Заводской драйвер Adreno 650 (Vulkan 1.1.128) отдаёт копию картинки экрана чёрной -- и vkCmdCopyImage, и blit:
+    // вместо марева над костром был чёрный прямоугольник. Turnip (1.3 и новее) копирует верно.
+    const bool old_adreno = HW.gpuProperties.vendorID == 0x5143 && HW.gpuProperties.apiVersion < VK_API_VERSION_1_2;
     return g_vk_direct_scene && !d.heat.failed && rt && rt == d.target &&
-        (HW.swapchainUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) &&
+        (HW.swapchainUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) && !old_adreno &&
         (HW.swapchainTransform == VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR ? !HW.hasRenderPassTransform
                                                                        : direct_manual_rotation() != 0) &&
         vk_texture_info(rt, target) && target.image && direct_eligible(target);
@@ -8859,6 +8898,27 @@ void vk_backend_crumbs_report()
         return;
     const u32 v = *static_cast<volatile u32*>(crumbs::memory.mapped);
     const u32 frame = v >> 8, done = v & 0xFF;
+    if (g_vk_draw_marks)
+    {
+        const u32 begun = static_cast<volatile u32*>(crumbs::memory.mapped)[1];
+        const u32 ended = static_cast<volatile u32*>(crumbs::memory.mapped)[g_vk_draw_marks > 1 ? 2 : 1];
+        Msg("! Vulkan: отрисовки -- дошла %u (кадр %u), закончена %u (кадр %u), записано %u (кадр %u)", begun & 8191, begun >> 13,
+            ended & 8191, ended >> 13, crumbs::drawIndex, crumbs::drawFrame);
+        const u32 from = ended & 8191, to = std::min((begun & 8191) + 3, crumbs::DRAWS - 1);
+        for (u32 n = from > 24 ? from - 24 : 0; n < to && n < from + 8; ++n)
+        {
+            const crumbs::draw_label& d = crumbs::draws[(ended >> 13) & 1][n];
+            if (!d.program)
+                break;
+            vk_buffer vb{}, vb2{}, ib{};
+            vk_buffer_info(d.vb, vb);
+            vk_buffer_info(d.vb2, vb2);
+            vk_buffer_info(d.ib, ib);
+            Msg("!   %s%u, проход %u: %s, %s %u с %u, база %d | вершины %u байт шаг %u, вторые %u шаг %u, индексы %u",
+                n + 1 == from ? "последняя законченная " : (n + 1 == (begun & 8191) ? "последняя начатая " : ""), n + 1, d.pass, d.program,
+                d.indexed ? "индексов" : "вершин", d.count, d.first, d.base, u32(vb.size), d.stride, u32(vb2.size), d.stride2, u32(ib.size));
+        }
+    }
     Msg("! Vulkan: видеочип закончил кадр %u до прохода %u (записано процессором: кадр %u, проходов %u)", frame, done,
         crumbs::frame, crumbs::index);
     for (u32 slot = 0; slot < 2; ++slot)

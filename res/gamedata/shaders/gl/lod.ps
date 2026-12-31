@@ -8,6 +8,16 @@
 
 void sample_Textures( inout float4 D, inout float4 H, float2 tc1, float2 tc0, float4 af, float2 pixeloffset )
 {
+#if !defined(MSAA_ALPHATEST_DX10_1)
+	// No sample offset: derivatives times zero are not needed.
+	XR_MP float4 D1	= tex2D( s_base, tc1 );
+	XR_MP float4 D0	= tex2D( s_base, tc0 );
+	XR_MP float4 H0	= tex2D( s_hemi, tc0 );
+	XR_MP float4 H1	= tex2D( s_hemi, tc1 );
+	D	= lerp( D0, D1, af.w );		D.w	*= af.z;	// multiply alpha
+	H	= lerp( H0, H1, af.w );		H.w	*= af.x;	// multiply hemi
+	H.xyz	= H.xyz*2.0 - 1.0;	// expand after the blend: the same line
+#else
 	float2 ddx_tc0 = dFdx( tc0 );
 	float2 ddy_tc0 = dFdy( tc0 );
 	float2 ddx_tc1 = dFdx( tc1 );
@@ -20,6 +30,7 @@ void sample_Textures( inout float4 D, inout float4 H, float2 tc1, float2 tc0, fl
 
 	D 	= lerp		(D0,D1,af.w);		D.w	*= af.z;	// multiply alpha
 	H 	= lerp		(H0,H1,af.w);		H.w	*= af.x;	// multiply hemi
+#endif
 }
 
 #ifdef	ATOC

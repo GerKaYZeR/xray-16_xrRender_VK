@@ -86,6 +86,11 @@ CUICellItem::~CUICellItem()
     if (s_last_tap_item == this)
         s_last_tap_item = nullptr;
 #endif
+    if (m_mouse_selected_item == this)
+    {
+        m_mouse_selected_item = NULL;
+    }
+
     if (m_b_destroy_childs)
         delete_data(m_childs);
 

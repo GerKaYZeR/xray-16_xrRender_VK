@@ -48,6 +48,7 @@ struct vk_sampler_desc
     u32 maxAnisotropy{ 1 };
     bool compare{};
     u32 compareFunc{ D3DCMP_LESSEQUAL };
+    u32 soft{}; // уровень текстуры мельче на столько четвертей ступени (r__tex_soft)
 };
 
 class CBackend;
@@ -74,5 +75,12 @@ public:
     vk_depth_stencil_desc depthStencil;
     vk_blend_desc blend;
     vk_sampler_desc samplers[CTexture::mtMaxCombinedShaderTextures];
+    bool fog{};       // туман прохода (R1: r1_ps_final)
+    bool alphaTest{}; // проход проверяет прозрачность (R1: r1_ps_final); без неё годится шейдер без discard
+    // Сплошной проход: ни проверки прозрачности, ни смешивания.
+    bool Solid() const
+    {
+        return !alphaTest && (!blend.BlendEnable || (blend.SrcBlend == D3DBLEND_ONE && blend.DestBlend == D3DBLEND_ZERO));
+    }
 };
 } // namespace xray::render::RENDER_NAMESPACE

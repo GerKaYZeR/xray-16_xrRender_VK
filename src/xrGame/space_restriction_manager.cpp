@@ -10,6 +10,7 @@
 #include "space_restriction.h"
 #include "restriction_space.h"
 #include "space_restriction_manager.h"
+#include <string_view>
 #include "space_restriction_bridge.h"
 #include "Common/object_broker.h"
 
@@ -190,45 +191,79 @@ u32 CSpaceRestrictionManager::accessible_nearest(ALife::_OBJECT_ID id, const Fve
     return (client_restriction->accessible_nearest(position, result));
 }
 
+// К110. Список зон -- строка через запятую. Раньше каждый элемент искался от начала строки, и для каждого заново
+// разбирался второй список: при 40 зонах одна склейка -- миллионы шагов, а новая зона на уровне склеивает списки всех
+// НПС (15-33 мс на зону при загрузке). Результат тот же: порядок, повторы и обрезка пробелов как в _GetItem.
+namespace
+{
+std::string_view next_item(std::string_view& list)
+{
+    const size_t end = list.find(',');
+    std::string_view item = list.substr(0, end);
+    list = end == std::string_view::npos ? std::string_view{} : list.substr(end + 1);
+    while (!item.empty() && u8(item.front()) <= u8(' '))
+        item.remove_prefix(1);
+    while (!item.empty() && u8(item.back()) <= u8(' '))
+        item.remove_suffix(1);
+    return item;
+}
+
+template <typename F>
+void each_item(std::string_view list, F&& action)
+{
+    for (int left = list.empty() ? 0 : _GetItemCount(list.data()); left > 0; --left)
+        action(next_item(list));
+}
+
+std::string_view view(const shared_str& list) { return list.c_str() ? std::string_view{ list.c_str() } : std::string_view{}; }
+
+using items = xr_vector<std::string_view>;
+bool has(const items& list, std::string_view item) { return std::find(list.begin(), list.end(), item) != list.end(); }
+} // namespace
+
 bool CSpaceRestrictionManager::restriction_presented(shared_str restrictions, shared_str restriction) const
 {
-    string4096 m_temp;
-    for (u32 i = 0, n = _GetItemCount(restrictions.c_str()); i < n; ++i)
-        if (!xr_strcmp(restriction, _GetItem(restrictions.c_str(), i, m_temp)))
-            return (true);
-    return (false);
+    bool found = false;
+    each_item(view(restrictions), [&](std::string_view item) { found |= item == view(restriction); });
+    return found;
 }
 
 void CSpaceRestrictionManager::join_restrictions(shared_str& restrictions, shared_str update)
 {
-    string4096 m_temp1;
-    string4096 m_temp2;
-    xr_strcpy(m_temp2, restrictions.c_str());
-    for (u32 i = 0, n = _GetItemCount(update.c_str()), count = xr_strlen(m_temp2); i < n; ++i)
-        if (!restriction_presented(m_temp2, _GetItem(update.c_str(), i, m_temp1)))
-        {
-            if (count)
-                xr_strcat(m_temp2, ",");
-            xr_strcat(m_temp2, m_temp1);
-            ++count;
-        }
-    restrictions = shared_str(m_temp2);
+    items present;
+    xr_string joined{ view(restrictions) };
+    each_item(view(restrictions), [&](std::string_view item) { present.push_back(item); });
+    bool changed = false;
+    each_item(view(update), [&](std::string_view item)
+    {
+        if (has(present, item))
+            return;
+        present.push_back(item);
+        if (!joined.empty())
+            joined += ',';
+        joined += item;
+        changed = true;
+    });
+    if (changed || !restrictions.c_str())
+        restrictions = shared_str(joined.c_str());
 }
 
 void CSpaceRestrictionManager::difference_restrictions(shared_str& restrictions, shared_str update)
 {
-    string4096 m_temp1;
-    string4096 m_temp2;
-    xr_strcpy(m_temp2, "");
-    for (u32 i = 0, n = _GetItemCount(restrictions.c_str()), count = 0; i < n; ++i)
-        if (!restriction_presented(update, _GetItem(restrictions.c_str(), i, m_temp1)))
-        {
-            if (count)
-                xr_strcat(m_temp2, ",");
-            xr_strcat(m_temp2, m_temp1);
-            ++count;
-        }
-    restrictions = shared_str(m_temp2);
+    items removed;
+    each_item(view(update), [&](std::string_view item) { removed.push_back(item); });
+    xr_string left;
+    bool first = true;
+    each_item(view(restrictions), [&](std::string_view item)
+    {
+        if (has(removed, item))
+            return;
+        if (!first)
+            left += ',';
+        left += item;
+        first = false;
+    });
+    restrictions = shared_str(left.c_str());
 }
 
 void CSpaceRestrictionManager::add_restrictions(

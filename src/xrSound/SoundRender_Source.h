@@ -4,6 +4,7 @@
 void sound_name_strip(pstr name);
 
 class CSoundRender_Stream;
+struct WaveHead;
 
 enum class SoundFormat : u8
 {
@@ -45,6 +46,7 @@ class XRSOUND_API CSoundRender_Source final : public CSound_source
 
 private:
     bool LoadWave(pcstr name);
+    void apply(const WaveHead& head);
 
 public:
     CSoundRender_Source() noexcept = default;

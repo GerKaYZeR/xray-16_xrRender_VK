@@ -172,9 +172,6 @@ void CBlender_Compile::PassBegin()
 #if defined(USE_VK) && RENDER == R_R1
     r1_aref = u32(-1);
     r1_fog = false;
-    r1_vs_simple = false;
-    r1_blend = false;
-    r1_zwrite = r1_ztest = false;
 #endif
     // Clear resources
     RS.Invalidate();
@@ -224,20 +221,11 @@ void CBlender_Compile::PassEnd()
     dest.C = RImplementation.Resources->_CreateConstantList(passConstants);
 
     ref_pass _pass_ = RImplementation.Resources->_CreatePass(dest);
-#if defined(USE_VK) && RENDER == R_R1 && defined(XR_PLATFORM_ANDROID)
-    if (r1_vs_simple && !r1_blend && r1_aref == u32(-1) && r1_zwrite && r1_ztest)
-        r1_make_zfill(_pass_);
-#endif
     SH->passes.push_back(_pass_);
 }
 
 void CBlender_Compile::PassSET_Shaders(pcstr _vs, pcstr _ps, pcstr _gs /*= nullptr*/, pcstr _hs /*= nullptr*/, pcstr _ds /*= nullptr*/)
 {
-#if defined(USE_VK) && RENDER == R_R1
-    r1_vs_simple = _vs && (0 == strcmp(_vs, "lmap") || 0 == strcmp(_vs, "vert"));
-    if (r1_vs_simple)
-        xr_strcpy(r1_vs_name, _vs);
-#endif
 #if defined(USE_OGL)
     dest.pp = RImplementation.Resources->_CreatePP(_vs, _ps, _gs, _hs, _ds);
     if (GLAD_GL_ARB_separate_shader_objects || !dest.pp->pp)
@@ -272,10 +260,6 @@ void CBlender_Compile::PassSET_ZB(BOOL bZTest, BOOL bZWrite, BOOL bInvertZTest)
 {
     if (Pass())
         bZWrite = FALSE;
-#if defined(USE_VK) && RENDER == R_R1
-    r1_zwrite = !!bZWrite;
-    r1_ztest = bZTest && !bInvertZTest;
-#endif
     RS.SetRS(D3DRS_ZFUNC, bZTest ? (bInvertZTest ? D3DCMP_GREATER : D3DCMP_LESSEQUAL) : D3DCMP_ALWAYS);
     RS.SetRS(D3DRS_ZWRITEENABLE, BC(bZWrite));
     /*
@@ -288,9 +272,6 @@ void CBlender_Compile::PassSET_ablend_mode(BOOL bABlend, u32 abSRC, u32 abDST)
 {
     if (bABlend && D3DBLEND_ONE == abSRC && D3DBLEND_ZERO == abDST)
         bABlend = FALSE;
-#if defined(USE_VK) && RENDER == R_R1
-    r1_blend = !!bABlend;
-#endif
     RS.SetRS(D3DRS_ALPHABLENDENABLE, BC(bABlend));
     RS.SetRS(D3DRS_SRCBLEND, bABlend ? abSRC : D3DBLEND_ONE);
     RS.SetRS(D3DRS_DESTBLEND, bABlend ? abDST : D3DBLEND_ZERO);

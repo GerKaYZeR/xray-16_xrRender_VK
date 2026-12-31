@@ -67,20 +67,20 @@ vf _main (av v)
 
 	// Calc lighting
 	float3 	N 		= mul(m_xform, unpack_normal(v.nc));	// normalize(mul(m_xform, unpack_normal(v.nc)));
-	float 	L_base 	= v.nc.w;								// base hemisphere
-	float4 	L_unpack= c_scale*L_base+c_bias;				// unpacked and decompressed
-	float3 	L_rgb 	= L_unpack.xyz;							// precalculated RGB lighting
-	float3 	L_hemi 	= v_hemi_wrap(N,0.75)*L_unpack.w;		// hemisphere
+	XR_MP float 	L_base 	= v.nc.w;								// base hemisphere
+	XR_MP float4 	L_unpack= c_scale*L_base+c_bias;				// unpacked and decompressed
+	XR_MP float3 	L_rgb 	= L_unpack.xyz;							// precalculated RGB lighting
+	XR_MP float3 	L_hemi 	= v_hemi_wrap(N,0.75)*L_unpack.w;		// hemisphere
 #ifdef R1_SOC
-	float3 	L_sun 	= v_sun_wrap(N,0.25f)*(L_base*c_sun.x+c_sun.y);	// sun, Тень Чернобыля: с обёрткой
+	XR_MP float3 	L_sun 	= v_sun_wrap(N,0.25f)*(L_base*c_sun.x+c_sun.y);	// sun, Тень Чернобыля: с обёрткой
 #else
-	float3 	L_sun 	= v_sun(N)*(L_base*c_sun.x+c_sun.y);	// sun
+	XR_MP float3 	L_sun 	= v_sun(N)*(L_base*c_sun.x+c_sun.y);	// sun
 #endif
 	// Some alternative sunlight calculating formulas (GSC)
 	//float3 	L_sun 	= v_sun_wrap(N,0.25f)*(L_base*c_sun.x+c_sun.y);
 	//float3 	L_sun 	= L_sun_color*(0.25f+0.75f*dot(N,-L_sun_dir_w))*(L_base*c_sun.x+c_sun.y);
 	//float3 	L_sun 	= L_sun_color*max(0,(1+dot(N,-L_sun_dir_w))/2)*(L_base*c_sun.x+c_sun.y);
-	float3 	L_final	= L_rgb + L_hemi + L_sun;
+	XR_MP float3 	L_final	= L_rgb + L_hemi + L_sun;
 
 	// Final xform, color, tc
 	o.hpos			= mul(m_VP, f_pos);
@@ -153,6 +153,9 @@ void r1_vs_out(vf o)
 #endif
 	r1_v_FOG = r1_pad(o.fog);
 }
+#ifdef R1_FL
+#include "r1_flashlight.h"
+#endif
 void main()
 {
 	av v;
@@ -160,4 +163,7 @@ void main()
 	v.nc = float4(r1_in_nc);
 	v.misc = float4(r1_in_misc);
 	r1_vs_out(_main(v));
+#ifdef R1_FL
+	r1_fl_out(float4(mul(m_xform, v.pos), 1.0), normalize(mul(m_xform, unpack_bx2(v.nc))));
+#endif
 }

@@ -245,6 +245,9 @@
 	<string id="renderer_vk_r1p">
 		<text>Покращене статичне освітлення</text>
 	</string>
+	<string id="renderer_vk_r1pf">
+		<text>Повне покращене статичне освітлення</text>
+	</string>
 	<string id="renderer_vk_r2a">
 		<text>Об'єктне динамічне освітлення</text>
 	</string>

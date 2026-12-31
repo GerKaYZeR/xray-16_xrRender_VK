@@ -46,13 +46,13 @@ vf _main (vv v)
 		normal.y+= 	1.0;
 		normal 	= 	normalize 	(normal);
 	float4 	rgbh 	= lerp	(v.rgbh0,v.rgbh1,factor)		*L_SCALE;
-	float 	sun 	= lerp 	(v.sun_af.x, v.sun_af.y, factor)	*L_SCALE;
+	XR_MP float 	sun 	= lerp 	(v.sun_af.x, v.sun_af.y, factor)	*L_SCALE;
 	float 	sun_c 	= 1.0 + L_SUN_HACK * dot(normal, L_sun_dir_w);		// [1+-delta], normal already inverted
 
-	float3 	L_rgb 	= rgbh.rgb;						// precalculated RGB lighting
-	float3 	L_hemi 	= L_hemi_color.rgb * rgbh.w;				// hemisphere
-	float3 	L_sun 	= L_sun_color  * sun * sun_c;				// sun
-	float3 	L_final	= L_rgb + L_hemi + L_sun + L_ambient.rgb;
+	XR_MP float3 	L_rgb 	= rgbh.rgb;						// precalculated RGB lighting
+	XR_MP float3 	L_hemi 	= L_hemi_color.rgb * rgbh.w;				// hemisphere
+	XR_MP float3 	L_sun 	= L_sun_color  * sun * sun_c;				// sun
+	XR_MP float3 	L_final	= L_rgb + L_hemi + L_sun + L_ambient.rgb;
 
 	o.c		= float4	(L_final,v.sun_af.z);
 	o.f 		= float4(factor)	;

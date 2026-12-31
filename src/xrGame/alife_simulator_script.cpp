@@ -528,10 +528,21 @@ void set_start_game_vertex_id(int id)
     g_start_game_vertex_id = id;
 }
 
+// К116: has_alife_info из _g.script одним вызовом (см. soc_native_info в script_engine.cpp).
+static int native_has_alife_info(lua_State* L)
+{
+    const pcstr info = luaL_checkstring(L, 1);
+    const CALifeSimulator* alife = ai().get_alife();
+    lua_pushboolean(L, alife && has_info(alife, 0, info));
+    return 1;
+}
+
 void CALifeSimulator::script_register(lua_State* luaState)
 {
     using namespace luabind;
     using namespace luabind::policy;
+
+    lua_register(luaState, "xr_has_alife_info", &native_has_alife_info);
 
     module(luaState)
     [

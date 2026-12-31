@@ -4,6 +4,16 @@ namespace xray::render::RENDER_NAMESPACE
 {
 void CRenderTarget::phase_accumulator(CBackend& cmd_list)
 {
+#if defined(USE_VK)
+    if (!lamps_ready)
+        lamps_in_frame = false; // свет понадобился раньше combine_1: этот кадр -- старым путём
+    if (lamps_in_frame)
+    {
+        u_setrt(cmd_list, rt_Generic_0_r, rt_Generic_1_r, nullptr, rt_MSAADepth);
+        RImplementation.rmNormal(cmd_list);
+        return;
+    }
+#endif
     // Targets
     if (dwAccumulatorClearMark == Device.dwFrame)
     {

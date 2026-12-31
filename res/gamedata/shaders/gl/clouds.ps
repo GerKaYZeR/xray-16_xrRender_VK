@@ -4,27 +4,37 @@
 Texture2D	s_clouds0;
 Texture2D	s_clouds1;
 
+// 1 -- у обеих погод одна картинка, вторая не читается; 2 -- тонмаппинг выключен, множитель 1.
+#ifdef VULKAN
+layout(constant_id = 202) const uint xr_sky_one = 0u;
+#else
+const uint xr_sky_one = 0u;
+#endif
+
 //////////////////////////////////////////////////////////////////////////////////////////
 // Pixel
 float4 	_main	( v2p I )
 {
-	float4 	s0_0	=	tex2D(s_clouds0, I.tc0);
-	float4 	s0_1	=	tex2D(s_clouds1, I.tc0);
-	float4 	s1_0	=	tex2D(s_clouds0, I.tc1);
-	float4 	s1_1	=	tex2D(s_clouds1, I.tc1);
-	float4 	s_0	=	(s0_0 + s1_0);
-	float4 	s_1	=	(s0_1 + s1_1);
-	float4 	mix	=	I.color * lerp(s_0, s_1, L_ambient.w);
+	XR_MP float4 	s0_0	=	tex2D(s_clouds0, I.tc0);
+	XR_MP float4 	s1_0	=	tex2D(s_clouds0, I.tc1);
+	XR_MP float4 	c	=	(s0_0 + s1_0);
+	if ( ( xr_sky_one & 1u ) == 0u )
+	{
+		XR_MP float4 	s0_1	=	tex2D(s_clouds1, I.tc0);
+		XR_MP float4 	s1_1	=	tex2D(s_clouds1, I.tc1);
+		c	=	lerp(c, s0_1 + s1_1, L_ambient.w);
+	}
+	c	*=	I.color;
 
 #ifdef USE_VTF
-	return  mix;
+	return  c;
 #else // USE_VTF
-	float4 result, high;
+	XR_MP float4 result, high;
 
-	float scale	=	tex2D(s_tonemap, float2(0.5,0.5)).x;
-	tonemap			(result, high, mix.rgb, scale);
+	XR_MP float scale	=	( xr_sky_one & 2u ) != 0u ? 1.0 : tex2D(s_tonemap, float2(0.5,0.5)).x;
+	tonemap			(result, high, c.rgb, scale);
 
-	result.a	= mix.a;
+	result.a	= c.a;
 
 	return	result;
 #endif // USE_VTF

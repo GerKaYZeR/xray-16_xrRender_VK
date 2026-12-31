@@ -166,6 +166,18 @@ public:
     void UpdateVisibleM();
     xr_vector<xr_vector<Fvector4>> m_rows[3]; // готовые строки констант экземпляров: [вид][объект]
     bool m_rows_valid{};
+    // Кусты одного слота: сфера вокруг их начал и место в m_rows. Карта теней отбрасывает или берёт слот целиком,
+    // по одному проверяются только кусты слотов на границе пирамиды.
+    struct cull_cluster
+    {
+        Fvector center;
+        float radius;
+        float max_scale;
+        u32 first;
+        u32 count;
+    };
+    xr_vector<xr_vector<cull_cluster>> m_clusters[3];
+    xr_vector<xr_vector<Fvector4>> m_cull_items[3]; // начало куста и его масштаб, в порядке m_rows
     xr_vector<std::pair<float, Slot*>> m_vis_slots; // видимые слоты кадра с квадратом дальности
 
     void UpdateVisibleS();
@@ -223,6 +235,8 @@ public:
     // cull -- пирамида карты теней (источника света, каскада солнца): трава вне неё в эту карту не попадает,
     // и рисовать в неё всю видимую с камеры траву незачем. nullptr -- без отсечения (основной кадр).
     void Render(CBackend& cmd_list, const CFrustum* cull = nullptr);
+    void prepare_frame(); // ветер кадра: один раз, до раздачи отрисовки рабочим потокам
+    u32 m_wind_frame{ u32(-1) };
     // Своя у каждого потока: тени источников света пишутся на нескольких потоках разом (r2_mt_lights), и поле
     // объекта они затирали бы друг другу -- трава отсекалась бы чужой пирамидой.
     static thread_local const CFrustum* m_render_cull;

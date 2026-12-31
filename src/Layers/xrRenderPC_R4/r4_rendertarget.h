@@ -261,6 +261,7 @@ public:
 
     void phase_smap_direct(CBackend& cmd_list, light *L, u32 sub_phase);
     void phase_smap_direct_tsh(CBackend& cmd_list, light *L, u32 sub_phase);
+    u32 smap_lights_slice{ R__SMAP_LIGHTS_SLICE };
     void phase_smap_spot_clear(CBackend& cmd_list);
     void phase_smap_spot(CBackend& cmd_list, light* L);
     void phase_smap_spot_tsh(CBackend& cmd_list, light* L);

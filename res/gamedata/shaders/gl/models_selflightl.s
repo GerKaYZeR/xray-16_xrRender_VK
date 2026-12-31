@@ -14,4 +14,6 @@ function l_special	(shader, t_base, t_second, t_detail)
 			: zb 		(true,false)
 			: fog		(false)
 			: emissive 	(true)
+	shader:sampler	("s_diffuse")   :texture	("$user$albedo") : clamp () : f_none ()
+	shader:sampler	("s_position")  :texture	("$user$position") : clamp () : f_none ()
 end

@@ -73,4 +73,5 @@ private:
 
 const int FTreeVisual_tile = 16;
 const int FTreeVisual_quant = 32768 / FTreeVisual_tile;
+void tree_prepare_frame();
 } // namespace xray::render::RENDER_NAMESPACE

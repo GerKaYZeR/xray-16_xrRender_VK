@@ -12,7 +12,7 @@ uniform highp float4 		weight[2];
 float4 _main ( p_filter I )
 {
 	// central
-	float4 accum 	=	weight[1].w * tex2D	(s_bloom, I.Tex0.xy);
+	XR_MP float4 accum 	=	weight[1].w * tex2D	(s_bloom, I.Tex0.xy);
 
 	// left (7)
 	// right (7) - no swizles on 'texld', so this is dep-read infact

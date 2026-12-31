@@ -13,6 +13,9 @@
 	<string id="ui_mm_r1p_lamp_shadows">
 		<text>Lamp shadows</text>
 	</string>
+	<string id="ui_mm_r1p_obj_light">
+		<text>Lamp light on objects</text>
+	</string>
 	<string id="ui_mm_r1p_wet">
 		<text>Wet surfaces</text>
 	</string>
@@ -24,6 +27,12 @@
 	</string>
 	<string id="ui_mm_r1p_ssr">
 		<text>Screen reflections</text>
+	</string>
+	<string id="ui_mm_r1p_refl_power">
+		<text>Reflection strength</text>
+	</string>
+	<string id="ui_mm_r1p_water_shore">
+		<text>Soft shoreline</text>
 	</string>
 	<string id="ui_mm_r1p_parallax">
 		<text>Relief depth</text>

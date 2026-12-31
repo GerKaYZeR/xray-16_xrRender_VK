@@ -80,6 +80,7 @@ public:
 #elif defined(USE_OGL)
     void surface_set(GLenum target, GLuint surf);
     [[nodiscard]] GLuint surface_get() const;
+    [[nodiscard]] bool is_video() const { return pTheora || pAVI; }
 #else
 #   error No graphics API selected or enabled!
 #endif

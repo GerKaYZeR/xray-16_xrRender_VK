@@ -132,8 +132,17 @@
 	<string id="ui_mm_r1p_torch_shadow">
 		<text>Taschenlampenschatten</text>
 	</string>
+	<string id="ui_mm_r1p_lamps">
+		<text>Lampen im Bild</text>
+	</string>
+	<string id="ui_mm_r1p_lamps_all">
+		<text>alle</text>
+	</string>
 	<string id="ui_mm_r1p_lamp_shadows">
 		<text>Lampenschatten</text>
+	</string>
+	<string id="ui_mm_r1p_obj_light">
+		<text>Lampenlicht auf Objekten</text>
 	</string>
 	<string id="ui_mm_r1p_wet">
 		<text>Nasse Oberflächen</text>
@@ -143,6 +152,12 @@
 	</string>
 	<string id="ui_mm_r1p_refl_world">
 		<text>Welt in Spiegelungen</text>
+	</string>
+	<string id="ui_mm_r1p_refl_power">
+		<text>Spiegelungsstärke</text>
+	</string>
+	<string id="ui_mm_r1p_water_shore">
+		<text>Weiche Uferlinie</text>
 	</string>
 	<string id="ui_mm_r1p_ssr">
 		<text>Bildschirmspiegelungen</text>

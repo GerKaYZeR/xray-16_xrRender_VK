@@ -146,11 +146,19 @@ void CRender::create()
     Resources->RegisterConstantSetup("r1p_lsdepth", &r1p_lshadow_binder_depth);
     Resources->RegisterConstantSetup("r1p_lspos", &r1p_lshadow_binder_pos);
     Resources->RegisterConstantSetup("r1p_wet", &r1p_wet_binder);
+    Resources->RegisterConstantSetup("r1p_wet_now", &r1p_wet_now_binder);
+    Resources->RegisterConstantSetup("r1p_water_grid", &r1p_water_grid_binder);
+    Resources->RegisterConstantSetup("r1p_water_level", &r1p_water_level_binder);
     Resources->RegisterConstantSetup("r1p_parallax", &r1p_parallax_binder);
     Resources->RegisterConstantSetup("r1p_wet_sky", &r1p_wet_sky_binder);
     Resources->RegisterConstantSetup("r1p_refl", &r1p_refl_binder);
     Resources->RegisterConstantSetup("r1p_refl_pos", &r1p_refl_pos_binder);
+    Resources->RegisterConstantSetup("r1p_refl_prev", &r1p_refl_prev_binder);
     Resources->RegisterConstantSetup("m_r1p_ssr", &r1p_ssr_matrix_binder);
+    Resources->RegisterConstantSetup("r1p_water_params", &r1p_water_binder);
+    static constexpr pcstr shafts[] = { "r1p_shafts_pos", "r1p_shafts_right", "r1p_shafts_up", "r1p_shafts_dir", "r1p_shafts_color" };
+    for (u32 i = 0; i < std::size(shafts); ++i)
+        Resources->RegisterConstantSetup(shafts[i], &r1p_shafts_binder[i]);
 
     // distortion
     u32 v_dev = CAP_VERSION(HW.Caps.raster_major, HW.Caps.raster_minor);
@@ -617,6 +625,13 @@ void CRender::apply_object(CBackend& cmd_list, IRenderable* O)
         // проходе своего контекста. Через RCache (другой контекст на Vulkan)
         // освещение уходило чужому проходу, объект брал прежнее значение.
         cmd_list.set_c(c_ldynamic_props, o_sun, o_sun, o_sun, o_hemi);
+        if (ps_r1p)
+        {
+            const Fvector& lamps = LT.get_lamps();
+            cmd_list.set_c(c_r1p_obj_light, lamps.x * ps_r1p_obj_light, lamps.y * ps_r1p_obj_light, lamps.z * ps_r1p_obj_light, 0.f);
+            const Fvector& dir = LT.get_lamps_dir();
+            cmd_list.set_c(c_r1p_obj_dir, dir.x, dir.y, dir.z, 0.f);
+        }
         if (ps_r1_ros_debug && Device.dwFrame % 60 == 0)
         {
             const Fvector& ap = LT.get_approximate();
@@ -629,6 +644,8 @@ void CRender::apply_object(CBackend& cmd_list, IRenderable* O)
             Msg("~ ros [%s] sphere local %.2f,%.2f,%.2f r=%.2f world y=%.2f pos y=%.2f box y %.2f..%.2f type=%d",
                 go ? go->cName().c_str() : "?", vd.sphere.P.x, vd.sphere.P.y, vd.sphere.P.z, vd.sphere.R, wc.y,
                 O->GetRenderData().xform.c.y, vd.box.vMin.y, vd.box.vMax.y, int(static_cast<dxRender_Visual*>(O->GetRenderData().visual)->Type));
+            const auto& amb = g_pGamePersistent->Environment().CurrentEnv.ambient;
+            Msg("~ ros env ambient=%.3f,%.3f,%.3f", amb.x, amb.y, amb.z);
             Msg("~ ros [%s] hud=%d hemi=%.3f sun=%.3f approx=%.2f,%.2f,%.2f proj=%d sector=%d cam_sector=%d pt_sector=%d",
                 go ? go->cName().c_str() : "?",
                 O->renderable_HUD() ? 1 : 0, LT.get_hemi(), LT.get_sun(), ap.x, ap.y, ap.z,
@@ -769,6 +786,7 @@ void CRender::Calculate()
     }
     render_r1p_light_shadows(); // после HOM: закрытые лампы отсеиваются по нему
     render_r1p_reflection_map();
+    update_r1p_sun_shafts();
 
     // Main process
     dsgraph.marker++;
@@ -1065,7 +1083,7 @@ STOP_PROFILE
 
     dsgraph.r_pmask(true, false); // disable priority "1"
     o.vis_intersect = TRUE;
-    dsgraph.o.use_hom = false;
+    dsgraph.o.use_hom = ps_r1p != 0; // закрытое от камеры лампами не перерисовывается
 START_PROFILE("r1/lights0")
     L_Dynamic->render(0); // additional light sources
 STOP_PROFILE
@@ -1102,6 +1120,7 @@ START_PROFILE("r1/sorted")
     Target->bake.draw_planes();
 #endif
 STOP_PROFILE
+    render_r1p_sun_shafts(); // до сияний и бликов: они и так поверх воздуха
     BasicStats.Glows.Begin();
     if (L_Glows)
         L_Glows->Render(); // glows

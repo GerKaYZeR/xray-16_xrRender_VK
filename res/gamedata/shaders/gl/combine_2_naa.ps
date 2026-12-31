@@ -45,7 +45,7 @@ c2_out _main( v2p_aa_AA I )
 	// остальных пикселей сдвиг нулевой, и G-буфер здесь не нужен (размыти€ в
 	// движении нет) -- оба его чтени€ пропускаютс€. ѕри нулевом сдвиге
 	// проверка глубины ничего не мен€ет, результат тот же. ќколо 2 мс на кадр.
-	float4 	distort	= tex2D		(s_distort, 	I.Tex0);
+	XR_MP float4 	distort	= tex2D		(s_distort, 	I.Tex0);
 	float2	offset	= (distort.xy-(127.0/255.0))*def_distort;  // fix newtral offset
 	float2	center	= I.Tex0 + offset;
 	gbuffer_data gbd;
@@ -72,9 +72,9 @@ c2_out _main( v2p_aa_AA I )
 //  	float 	depth 	= tex2D 	(s_position, 	I.tc0).z;
   	float 	depth 	= gbd.P.z;
 #ifndef USE_MSAA
-	float4 	distort	= tex2D		(s_distort, 	I.Tex0);
+	XR_MP float4 	distort	= tex2D		(s_distort, 	I.Tex0);
 #else // USE_MSAA
-	float4 	distort	= texelFetch( s_distort, int2( I.Tex0 * pos_decompression_params2.xy), int(iSample) );
+	XR_MP float4 	distort	= texelFetch( s_distort, int2( I.Tex0 * pos_decompression_params2.xy), int(iSample) );
 #endif // USE_MSAA
 	float2	offset	= (distort.xy-(127.0/255.0))*def_distort;  // fix newtral offset
 	float2	center	= I.Tex0 + offset;
@@ -97,7 +97,7 @@ c2_out _main( v2p_aa_AA I )
 #ifdef USE_FXAA
 	float2 rcpFrame = float2(1.0/screen_res.x, 1.0/screen_res.y);
 
-	float3	img	= FxaaPixelShader(center,
+	XR_MP float3	img	= FxaaPixelShader(center,
             FxaaFloat4(0.0, 0.0, 0.0, 0.0),		// FxaaFloat4 fxaaConsolePosPos,
             s_image,							// FxaaTex tex,
             s_image,							// FxaaTex fxaaConsole360TexExpBiasNegOne,
@@ -115,19 +115,19 @@ c2_out _main( v2p_aa_AA I )
             FxaaFloat4(0.0, 0.0, 0.0, 0.0)		// FxaaFloat fxaaConsole360ConstDir,
             ).rgb;
 #else
-	float3 	img 	= tex2D(s_image, center).rgb;
+	XR_MP float3 	img 	= tex2D(s_image, center).rgb;
 #endif
 
 		img	= dof(img, center);
 
-	float4 	bloom	= tex2D		(s_bloom, center);
+	XR_MP float4 	bloom	= tex2D		(s_bloom, center);
 	
 //			img 	= mblur		(center,tex2D(s_position,I.tc0),img.rgb);
 //			img 	= mblur( center, s_position.Sample( smp_nofilter, tc0), img.rgb);
 			img 	= mblur( center, ( gbd ).P, img.rgb);
 
 #ifdef 	USE_DISTORT
- 	float3	blurred	= bloom.rgb*def_hdr	;
+ 	XR_MP float3	blurred	= bloom.rgb*def_hdr	;
 			img		= lerp	(img,blurred,distort.z);
 #endif
 

@@ -162,12 +162,28 @@ void CBlender_Vertex::CompileProgrammable(CBlender_Compile& C) const
             if (ps_r1p)
             {
                 C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
-                if (ps_r1p_parallax)
+                if (r1p_parallax_on())
                     C.SampledImage("s_bumpX", "s_bumpX", r1p_height_texture(C.L_textures[0]));
             }
         }
         C.PassEnd();
         break;
+
+#if defined(USE_VK)
+    case SE_R1_NORMAL_SPOT:
+        C.PassBegin();
+        {
+            C.PassSET_Shaders(C.bDetail_Diffuse ? "fl_vert_dt" : "fl_vert", C.bDetail_Diffuse ? "fl_vert_dt" : "fl_vert");
+            C.PassSET_LightFog(false, true);
+            C.SampledImage("s_base", "s_base", C.L_textures[0]);
+            if (C.bDetail_Diffuse)
+                C.SampledImage("s_detail", "s_detail", C.detail_texture);
+            C.SampledImage("smp_rtlinear", "s_fl_lmap", "internal" DELIMITER "internal_light_att");
+            C.SampledImage("smp_rtlinear", "s_fl_att", TEX_SPOT_ATT);
+        }
+        C.PassEnd();
+        break;
+#endif
 
     case SE_R1_NORMAL_LQ:
         // Level view
@@ -182,7 +198,7 @@ void CBlender_Vertex::CompileProgrammable(CBlender_Compile& C) const
             if (ps_r1p)
             {
                 C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
-                if (ps_r1p_parallax)
+                if (r1p_parallax_on())
                     C.SampledImage("s_bumpX", "s_bumpX", r1p_height_texture(C.L_textures[0]));
             }
         }
@@ -203,7 +219,7 @@ void CBlender_Vertex::CompileProgrammable(CBlender_Compile& C) const
             if (ps_r1p)
             {
                 C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
-                if (ps_r1p_parallax)
+                if (r1p_parallax_on())
                     C.SampledImage("s_bumpX", "s_bumpX", r1p_height_texture(C.L_textures[0]));
             }
         }
@@ -227,7 +243,7 @@ void CBlender_Vertex::CompileProgrammable(CBlender_Compile& C) const
             if (ps_r1p)
             {
                 C.SampledImage("s_bump", "s_bump", r1p_bump_texture(C.L_textures[0]));
-                if (ps_r1p_parallax)
+                if (r1p_parallax_on())
                     C.SampledImage("s_bumpX", "s_bumpX", r1p_height_texture(C.L_textures[0]));
             }
         }

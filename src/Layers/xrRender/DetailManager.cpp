@@ -440,6 +440,11 @@ void CDetailManager::UpdateVisibleM()
         {
             if (m_rows[v].size() != m_visibles[v].size())
                 m_rows[v].resize(m_visibles[v].size());
+            if (m_clusters[v].size() != m_visibles[v].size())
+            {
+                m_clusters[v].resize(m_visibles[v].size());
+                m_cull_items[v].resize(m_visibles[v].size());
+            }
             for (size_t o = 0; o < m_visibles[v].size(); ++o)
             {
                 size_t count = 0;
@@ -448,8 +453,31 @@ void CDetailManager::UpdateVisibleM()
                 xr_vector<Fvector4>& out = m_rows[v][o];
                 out.resize(count * 4);
                 Fvector4* row = out.data();
+                xr_vector<cull_cluster>& clusters = m_clusters[v][o];
+                clusters.clear();
+                m_cull_items[v][o].resize(count);
+                Fvector4* cull_item = m_cull_items[v][o].data();
                 for (const SlotItemVec* items : m_visibles[v][o])
                 {
+                    if (items->empty())
+                        continue;
+                    cull_cluster cluster{};
+                    cluster.first = u32((row - out.data()) / 4);
+                    cluster.count = u32(items->size());
+                    for (u32 i = 0; i < cluster.count; ++i)
+                    {
+                        const SlotItem& instance = *(*items)[i];
+                        cull_item[i].set(instance.mRotY._41, instance.mRotY._42, instance.mRotY._43, instance.scale_calculated);
+                        cluster.center.add(Fvector{ cull_item[i].x, cull_item[i].y, cull_item[i].z });
+                        cluster.max_scale = std::max(cluster.max_scale, instance.scale_calculated);
+                    }
+                    cluster.center.div(float(cluster.count));
+                    for (u32 i = 0; i < cluster.count; ++i)
+                        cluster.radius = std::max(cluster.radius,
+                            cluster.center.distance_to(Fvector{ cull_item[i].x, cull_item[i].y, cull_item[i].z }));
+                    cluster.radius += 0.01f; // запас на округление
+                    cull_item += cluster.count;
+                    clusters.push_back(cluster);
                     for (const SlotItem* instance : *items)
                     {
                         const float scale = instance->scale_calculated;
@@ -478,6 +506,29 @@ bool CDetailManager::UseVS() const
     return HW.Caps.geometry_major >= 1 && !RImplementation.o.ffp;
 }
 
+void CDetailManager::prepare_frame()
+{
+    if (m_wind_frame == Device.dwFrame)
+        return;
+#ifndef _EDITOR
+    const float factor = g_pGamePersistent->Environment().wind_strength_factor;
+#else
+    const float factor = 0.3f;
+#endif
+    swing_current.lerp(swing_desc[0], swing_desc[1], factor);
+
+    //	Can't use Device.fTimeDelta since it is smoothed! Don't know why, but smoothed value looks more choppy!
+    float fDelta = Device.fTimeGlobal - m_global_time_old;
+    if (fDelta < 0 || fDelta > 1)
+        fDelta = 0.03f;
+    m_global_time_old = Device.fTimeGlobal;
+
+    m_time_rot_1 += PI_MUL_2 * fDelta / swing_current.rot1;
+    m_time_rot_2 += PI_MUL_2 * fDelta / swing_current.rot2;
+    m_time_pos += fDelta * swing_current.speed;
+    m_wind_frame = Device.dwFrame;
+}
+
 void CDetailManager::Render(CBackend& cmd_list, const CFrustum* cull)
 {
 #ifndef _EDITOR
@@ -497,12 +548,7 @@ void CDetailManager::Render(CBackend& cmd_list, const CFrustum* cull)
     RImplementation.BasicStats.DetailRender.Begin();
     g_pGamePersistent->m_pGShaderConstants->m_blender_mode.w = 1.0f; //--#SM+#-- Флаг начала рендера травы [begin of grass render]
 
-#ifndef _EDITOR
-    float factor = g_pGamePersistent->Environment().wind_strength_factor;
-#else
-    float factor = 0.3f;
-#endif
-    swing_current.lerp(swing_desc[0], swing_desc[1], factor);
+    prepare_frame();
 
     cmd_list.set_CullMode(CULL_NONE);
     cmd_list.set_xform_world(Fidentity);
@@ -555,8 +601,8 @@ void CDetailManager::DispatchMTCalc()
         // старую матрицу при новом буфере) -- и на ходу трава то и дело
         // считалась закрытой и пропадала. Кэш обновлён выше параллельно,
         // ждём только перед проверкой видимости.
-        if (RImplementation.ProcessHOMTask)
-            TaskScheduler->Wait(*RImplementation.ProcessHOMTask);
+        // Чужих задач здесь не брать: тени ламп и солнца ждут эту же задачу.
+        RImplementation.HOM.EnsureRendered();
 #endif
         UpdateVisibleM();
     });

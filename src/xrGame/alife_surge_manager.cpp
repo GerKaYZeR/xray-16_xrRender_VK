@@ -35,10 +35,13 @@ void CALifeSurgeManager::spawn_new_spawns()
     xr_vector<ALife::_SPAWN_ID>::const_iterator E = m_temp_spawns.end();
     for (; I != E; ++I)
     {
+        auto* const vertex_ptr = spawns().spawns().vertex(*I);
+        if (!vertex_ptr)
+            continue;
         CSE_ALifeDynamicObject *object,
-            *spawn = smart_cast<CSE_ALifeDynamicObject *>(&spawns().spawns().vertex(*I)->data()->object());
-        VERIFY3(spawn, spawns().spawns().vertex(*I)->data()->object().name(),
-            spawns().spawns().vertex(*I)->data()->object().name_replace());
+            *spawn = smart_cast<CSE_ALifeDynamicObject *>(&vertex_ptr->data()->object());
+        VERIFY3(spawn, vertex_ptr->data()->object().name(),
+            vertex_ptr->data()->object().name_replace());
 
         // xrMPE: в кооперативе герой из spawn-файла не создаётся -- актёрами становятся игроки (mp_actor)
         if (g_pGamePersistent && g_pGamePersistent->GameType() == eGameIDCooperative &&

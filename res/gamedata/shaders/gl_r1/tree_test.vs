@@ -47,12 +47,12 @@ vf _main (av v)
 
 	// Lighting
 	float3 	N 	= mul (m_xform,  unpack_normal(v.nc)); 	//normalize 	(mul (m_xform,  unpack_normal(v.nc)));
-	float 	L_base 	= v.nc.w;								// base hemisphere
-	float4 	L_unpack= c_scale*L_base+c_bias;						// unpacked and decompressed
-	float3 	L_rgb 	= L_unpack.xyz	;
-	float3 	L_hemi 	= v_hemi_wrap(N,.75)* L_unpack.w;					// hemisphere
-	float3 	L_sun 	= v_sun_wrap (N,.25)* (L_base*c_sun.x+c_sun.y);			// sun
-	float3 	L_final	= L_rgb + L_hemi + L_sun + L_ambient.rgb;
+	XR_MP float 	L_base 	= v.nc.w;								// base hemisphere
+	XR_MP float4 	L_unpack= c_scale*L_base+c_bias;						// unpacked and decompressed
+	XR_MP float3 	L_rgb 	= L_unpack.xyz	;
+	XR_MP float3 	L_hemi 	= v_hemi_wrap(N,.75)* L_unpack.w;					// hemisphere
+	XR_MP float3 	L_sun 	= v_sun_wrap (N,.25)* (L_base*c_sun.x+c_sun.y);			// sun
+	XR_MP float3 	L_final	= L_rgb + L_hemi + L_sun + L_ambient.rgb;
 	o.COL0		= L_final;	//,1);
 
 	// final xform, color, tc

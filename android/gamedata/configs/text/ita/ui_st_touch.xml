@@ -245,6 +245,9 @@
 	<string id="renderer_vk_r1p">
 		<text>Illuminazione statica migliorata</text>
 	</string>
+	<string id="renderer_vk_r1pf">
+		<text>Illuminazione statica migliorata completa</text>
+	</string>
 	<string id="renderer_vk_r2a">
 		<text>Illuminazione dinamica degli oggetti</text>
 	</string>
@@ -1208,6 +1211,9 @@
 	<string id="ui_mm_r1p_lamp_shadows">
 		<text>Ombre delle lampade</text>
 	</string>
+	<string id="ui_mm_r1p_obj_light">
+		<text>Luce lampade su oggetti</text>
+	</string>
 	<string id="ui_mm_r1p_wet">
 		<text>Superfici bagnate</text>
 	</string>
@@ -1216,6 +1222,12 @@
 	</string>
 	<string id="ui_mm_r1p_refl_world">
 		<text>Mondo nei riflessi</text>
+	</string>
+	<string id="ui_mm_r1p_refl_power">
+		<text>Intensità riflessi</text>
+	</string>
+	<string id="ui_mm_r1p_water_shore">
+		<text>Riva sfumata</text>
 	</string>
 	<string id="ui_mm_r1p_ssr">
 		<text>Riflessi dello schermo</text>

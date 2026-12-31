@@ -6,7 +6,7 @@
 
 float	luminance	(float2	tc)	
 {
-	float3	source 	= tex2D(s_image,tc).rgb;
+	XR_MP float3	source 	= tex2D(s_image,tc).rgb;
 	return 	dot( source, LUMINANCE_VECTOR*def_hdr );
 }
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -18,7 +18,7 @@ float	luminance	(float2	tc)
 float4 _main( p_build I )
 {
 	// first 8 bilinear samples (8x4 = 32 pixels)
-	float4 	final;
+	XR_MP float4 	final;
 		final.x =	luminance(I.Tex0);
 		final.y = 	luminance(I.Tex1);
 		final.z = 	luminance(I.Tex2);

@@ -22,7 +22,7 @@ float ssao_blur_ps(int2 centerTC, int iSample)
 	float2 centerData = texelFetch(s_occ, centerTC, iSample).rg;
 #endif
 
-	float  fOcclusion  = centerData.r * fSumWeight;
+	XR_MP float  fOcclusion  = centerData.r * fSumWeight;
 	float  centerDepth = centerData.g;
 
 #ifndef USE_MSAA
@@ -51,7 +51,7 @@ float ssao_blur_ps(int2 centerTC, int iSample)
 	 
 		float fDepth  = sampleData.g;
 		float fDiff	  = 8.0*abs(fDepth-centerDepth)/min(fDepth,centerDepth);
-	 	float fWeight = saturate(1.0-fDiff);
+	 	XR_MP float fWeight = saturate(1.0-fDiff);
 
 		fOcclusion += sampleData.r * fWeight;
 

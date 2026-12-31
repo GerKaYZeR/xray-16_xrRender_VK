@@ -177,8 +177,17 @@
 	<string id="ui_mm_r1p_torch_shadow">
 		<text>Stíny svítilny</text>
 	</string>
+	<string id="ui_mm_r1p_lamps">
+		<text>Lampy ve snímku</text>
+	</string>
+	<string id="ui_mm_r1p_lamps_all">
+		<text>všechny</text>
+	</string>
 	<string id="ui_mm_r1p_lamp_shadows">
 		<text>Stíny lamp</text>
+	</string>
+	<string id="ui_mm_r1p_obj_light">
+		<text>Svìtlo lamp na objektech</text>
 	</string>
 	<string id="ui_mm_r1p_wet">
 		<text>Mokré povrchy</text>
@@ -188,6 +197,12 @@
 	</string>
 	<string id="ui_mm_r1p_refl_world">
 		<text>Svìt v odrazech</text>
+	</string>
+	<string id="ui_mm_r1p_refl_power">
+		<text>Síla odrazù</text>
+	</string>
+	<string id="ui_mm_r1p_water_shore">
+		<text>Mìkký bøeh</text>
 	</string>
 	<string id="ui_mm_r1p_ssr">
 		<text>Odrazy z obrazovky</text>

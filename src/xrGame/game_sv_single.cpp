@@ -341,6 +341,6 @@ void game_sv_Single::restart_simulator(LPCSTR saved_game_name)
     g_pGamePersistent->LoadBegin();
     m_alife_simulator = xr_new<CALifeSimulator>(&server(), &options);
     g_pGamePersistent->LoadTitle("st_client_synchronising");
-    Device.PreCache(60, true);
+    Device.PreCache(24, true); // К110: круг по 15 градусов, поле зрения вчетверо шире
     g_pGamePersistent->LoadEnd();
 }

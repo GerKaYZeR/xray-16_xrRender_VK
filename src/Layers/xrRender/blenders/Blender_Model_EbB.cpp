@@ -157,6 +157,26 @@ void CBlender_Model_EbB::CompileProgrammable(CBlender_Compile& C) const
             C.r_Sampler("s_bump", r1p_bump_texture(C.L_textures[0]));
         C.r_End();
         break;
+#if defined(USE_VK)
+    case SE_R1_NORMAL_SPOT:
+    case SE_R1_NORMAL_SPOT_LQ:
+    {
+        // Blended models keep the separate light pass: the light must not be multiplied by their alpha.
+        if (oBlend.value)
+            break;
+        const bool hq = C.iElement == SE_R1_NORMAL_SPOT;
+        vsname = psname = hq ? "fl_model_env_hq" : "fl_model_env_lq";
+        C.r_Pass(vsname, psname, TRUE);
+        C.r_Sampler("s_base", C.L_textures[0]);
+        C.r_Sampler("s_env", oT2_Name, false, D3DTADDRESS_CLAMP);
+        if (hq)
+            C.r_Sampler_clf("s_lmap", "$user$projector", true);
+        C.r_Sampler_clf("s_fl_lmap", "internal" DELIMITER "internal_light_att");
+        C.r_Sampler_clf("s_fl_att", TEX_SPOT_ATT);
+        C.r_End();
+        break;
+    }
+#endif
     case SE_R1_LPOINT:
         vsname = "model_def_point";
         psname = "add_point";

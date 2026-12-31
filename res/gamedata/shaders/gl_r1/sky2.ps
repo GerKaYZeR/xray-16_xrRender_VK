@@ -9,6 +9,13 @@ struct 	v2p
 
 uniform samplerCube 	s_sky0	;
 uniform samplerCube 	s_sky1	;
+
+// 1 -- у обеих погод одна картинка, вторая не читается.
+#ifdef VULKAN
+layout(constant_id = 202) const uint xr_sky_one = 0u;
+#else
+const uint xr_sky_one = 0u;
+#endif
 uniform half3 		color;
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -16,7 +23,7 @@ uniform half3 		color;
 half4 	_main	( v2p I )
 {
 	half3 	s0	= texCUBE(s_sky0,I.tc0).rgb;
-	half3 	s1	= texCUBE(s_sky1,I.tc1).rgb;
+	half3 	s1	= ( xr_sky_one & 1u ) != 0u ? s0 : texCUBE(s_sky1,I.tc1).rgb;
 	half3	sky	= I.factor.rgb*lerp(s0,s1,I.factor.w);
 #ifdef R1_SOC
 	sky	*= 2.0;	// Тень Чернобыля: небо вдвое ярче (r1/sky2.ps её архивов)

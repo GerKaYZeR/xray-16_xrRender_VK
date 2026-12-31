@@ -33,10 +33,10 @@ vf _main (v_vert v)
 	o.hpos 		= mul(m_VP, v.P);						// xform, input in world coords
 	o.tc0		= unpack_tc_base(v.uv0,v.T.w,v.B.w);
 	
-	float3 	L_rgb 	= v.color.xyz;						// precalculated RGB lighting
-	float3 	L_hemi 	= v_hemi(N)*v.N.w;					// hemisphere
-	float3 	L_sun 	= v_sun(N)*v.color.w;				// sun
-	float3 	L_final	= L_rgb + L_hemi + L_sun + L_ambient.rgb;
+	XR_MP float3 	L_rgb 	= v.color.xyz;						// precalculated RGB lighting
+	XR_MP float3 	L_hemi 	= v_hemi(N)*v.N.w;					// hemisphere
+	XR_MP float3 	L_sun 	= v_sun(N)*v.color.w;				// sun
+	XR_MP float3 	L_final	= L_rgb + L_hemi + L_sun + L_ambient.rgb;
 #ifdef T_DETAILS
 	float2 dt 	= calc_detail(v.P);
 	o.tcd		= o.tc0*dt_params.xy;						// dt tc
@@ -110,6 +110,9 @@ void r1_vs_out(vf o)
 #endif
 	r1_v_FOG = r1_pad(o.fog);
 }
+#ifdef R1_FL
+#include "r1_flashlight.h"
+#endif
 void main()
 {
 	v_vert v;
@@ -120,4 +123,7 @@ void main()
 	v.color = float4(r1_in_color);
 	v.uv0 = float2(r1_in_uv0);
 	r1_vs_out(_main(v));
+#ifdef R1_FL
+	r1_fl_out(v.P, unpack_bx2(v.N));
+#endif
 }

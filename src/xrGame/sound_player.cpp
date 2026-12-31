@@ -17,6 +17,8 @@
 #include "xrEngine/profiler.h"
 #include "sound_collection_storage.h"
 #include "Common/object_broker.h"
+#include <string>
+#include <unordered_map>
 
 CSoundPlayer::CSoundPlayer(IGameObject* object)
 {
@@ -234,6 +236,29 @@ IC Fvector CSoundPlayer::compute_sound_point(const CSoundSingle& sound)
     return (l_tMatrix.c);
 }
 
+// К127. Какие из файлов «имя», «имя0», «имя1»... есть. Каждый сталкер искал все номера заново, а голоса у группировки одни.
+static const xr_vector<shared_str>& sound_names(pcstr base, u32 max_count)
+{
+    static Lock guard;
+    static std::unordered_map<std::string, xr_vector<shared_str>> known; // ссылка на запись живёт до конца игры
+    ScopeLock lock(&guard);
+    const auto [it, fresh] = known.try_emplace(std::string(base) + '|' + std::to_string(max_count));
+    if (fresh)
+    {
+        string_path fn;
+        if (sound_file_find(fn, base))
+            it->second.push_back(base);
+        for (u32 i = 0; i < max_count; ++i)
+        {
+            string256 name;
+            xr_sprintf(name, "%s%d", base, i);
+            if (sound_file_find(fn, name))
+                it->second.push_back(name);
+        }
+    }
+    return it->second;
+}
+
 CSoundPlayer::CSoundCollection::CSoundCollection(const CSoundCollectionParams& params)
     : m_last_sound_id(u32(-1))
 {
@@ -241,27 +266,13 @@ CSoundPlayer::CSoundCollection::CSoundCollection(const CSoundCollectionParams& p
     m_sounds.clear();
     for (int j = 0, N = _GetItemCount(params.m_sound_prefix.c_str()); j < N; ++j)
     {
-        string_path fn, s, temp;
+        string_path s, temp;
         pstr S = (pstr)&s;
         _GetItem(params.m_sound_prefix.c_str(), j, temp);
         strconcat(sizeof(s), S, params.m_sound_player_prefix.c_str(), temp);
-        if (sound_file_find(fn, S))
-        {
-            ref_sound* temp = add(params.m_type, S);
-            if (temp)
-                m_sounds.push_back(temp);
-        }
-        for (u32 i = 0; i < params.m_max_count; ++i)
-        {
-            string256 name;
-            xr_sprintf(name, "%s%d", S, i);
-            if (sound_file_find(fn, name))
-            {
-                ref_sound* temp = add(params.m_type, name);
-                if (temp)
-                    m_sounds.push_back(temp);
-            }
-        }
+        for (const shared_str& name : sound_names(S, params.m_max_count))
+            if (ref_sound* sound = add(params.m_type, name.c_str()))
+                m_sounds.push_back(sound);
     }
 #ifdef DEBUG
     if (m_sounds.empty())

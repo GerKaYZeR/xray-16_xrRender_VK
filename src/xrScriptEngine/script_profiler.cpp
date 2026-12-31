@@ -725,7 +725,7 @@ shared_str CScriptProfiler::LuaJitProfilerDumpToString(lua_State* L, cpcstr form
     size_t length;
     cpcstr dump = luaJIT_profile_dumpstack(L, format, depth, &length);
 
-    R_ASSERT2(length < sizeof(buffer), "Profiling dump buffer overflow");
+    length = std::min(length, sizeof(buffer) - 1); // глубокий стек длиннее буфера: хвост не нужен
     strncpy_s(buffer, sizeof(buffer), dump, length);
     buffer[length] = 0;
 

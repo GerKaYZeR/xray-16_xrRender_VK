@@ -100,6 +100,7 @@ enum vk_texture_kind
     vk_texture_sampled,       // данные загружаются, читается шейдерами
     vk_texture_color_target,  // цель цвета
     vk_texture_depth_target,  // цель глубины (и трафарета)
+    vk_texture_depth_private, // то же, но шейдеры её не читают: только так Adreno 610 сжимает D24S8 (К93)
 };
 
 inline constexpr VkComponentMapping vk_identity_mapping{ VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY,
@@ -110,7 +111,12 @@ inline constexpr VkComponentMapping vk_identity_mapping{ VK_COMPONENT_SWIZZLE_ID
 constexpr VkImageUsageFlags vk_color_target_usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
     VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 constexpr VkImageUsageFlags vk_depth_target_usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
-    VK_IMAGE_USAGE_SAMPLED_BIT;
+    VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+
+constexpr VkImageUsageFlags vk_depth_private_usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+
+// Для трафарета той же цели: шейдеры его не читают. Без этой оговорки Adreno не сжимает D24S8 (замер 25.12).
+constexpr VkImageUsageFlags vk_stencil_target_usage = vk_depth_target_usage & ~VK_IMAGE_USAGE_SAMPLED_BIT;
 
 struct vk_texture
 {
@@ -123,6 +129,7 @@ struct vk_texture
     u32 residentBaseMip{};
     VkFormat format{ VK_FORMAT_UNDEFINED };
     vk_texture_kind kind{ vk_texture_sampled };
+    VkImageUsageFlags usage{};
     VkImage image{};
     VkImageView view{};           // для чтения шейдером (у глубины -- только глубина)
     VkImageView attachmentView{}; // для цели глубины с трафаретом: оба аспекта
@@ -163,12 +170,14 @@ struct vk_texture_brief
     GLenum target{};
     VkFormat format{ VK_FORMAT_UNDEFINED };
     u32 samples{ 1 };
+    vk_texture_kind kind{ vk_texture_sampled };
 };
 bool vk_texture_brief_info(GLuint id, vk_texture_brief& out);
 // Буфер по имени: только сам VkBuffer и указатель на отображённую память.
 bool vk_buffer_brief_info(GLuint id, VkBuffer& buffer, void*& mapped);
 u64 vk_buffer_table_version(); // растёт при любом изменении таблицы буферов
 // Раскладка изображения; запомненная раскладка меняется вместе с ней.
+void vk_vertex_samples_images(); // нашёлся вершинный шейдер, читающий картинки
 void vk_texture_barrier(VkCommandBuffer cmd, GLuint id, VkImageLayout to);
 
 // Загрузки копятся пачкой и уходят на видеочип здесь -- до начала кадра.

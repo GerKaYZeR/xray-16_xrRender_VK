@@ -114,6 +114,9 @@ void r1_vs_out(vf o)
 #endif
 	r1_v_FOG = r1_pad(o.fog);
 }
+#ifdef R1_FL
+#include "r1_flashlight.h"
+#endif
 void main()
 {
 	v_lmap v;
@@ -124,4 +127,7 @@ void main()
 	v.uv0 = float2(r1_in_uv0);
 	v.uv1 = float2(r1_in_uv1);
 	r1_vs_out(_main(v));
+#ifdef R1_FL
+	r1_fl_out(v.P, unpack_bx2(v.N));
+#endif
 }

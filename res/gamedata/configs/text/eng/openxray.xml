@@ -135,8 +135,17 @@
 	<string id="ui_mm_r1p_torch_shadow">
 		<text>Flashlight shadows</text>
 	</string>
+	<string id="ui_mm_r1p_lamps">
+		<text>Lamps in frame</text>
+	</string>
+	<string id="ui_mm_r1p_lamps_all">
+		<text>all</text>
+	</string>
 	<string id="ui_mm_r1p_lamp_shadows">
 		<text>Lamp shadows</text>
+	</string>
+	<string id="ui_mm_r1p_obj_light">
+		<text>Lamp light on objects</text>
 	</string>
 	<string id="ui_mm_r1p_wet">
 		<text>Wet surfaces</text>
@@ -146,6 +155,12 @@
 	</string>
 	<string id="ui_mm_r1p_refl_world">
 		<text>World in reflections</text>
+	</string>
+	<string id="ui_mm_r1p_refl_power">
+		<text>Reflection strength</text>
+	</string>
+	<string id="ui_mm_r1p_water_shore">
+		<text>Soft shoreline</text>
 	</string>
 	<string id="ui_mm_r1p_ssr">
 		<text>Screen reflections</text>

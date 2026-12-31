@@ -16,6 +16,25 @@ layout(location = TEXCOORD6)	out vec4	r1_v_TEXCOORD6;
 layout(location = COLOR0)	out vec4	r1_v_COLOR0;
 layout(location = FOG)		out vec4	r1_v_FOG;
 
+#ifdef R1_LIGHT_CULL
+// Треугольник целиком за одной из граней объёма света (затухание там 0) или целиком отвёрнут от лампы (цвет всех
+// вершин 0) прибавил бы к кадру ровно ноль -- чип отбрасывает его до закраски. Форму оставшихся это не меняет:
+// глубина совпадает с основным проходом. L_dynamic_color.w: 1 -- отсев включён, больше -- выключен (r1_light_cull 0).
+// В GLSL ES такого выхода нет: место 31 слой Vulkan переименовывает в CullDistance (vkShaders.cpp, spirv_cull_distance).
+layout(location = 31) out highp float	r1_cull_dist[7];
+void r1_cull(highp vec3 lo, highp vec3 hi, highp vec3 color)
+{
+	highp float	m = L_dynamic_color.w - 1.0;
+	r1_cull_dist[0] = lo.x + m;
+	r1_cull_dist[1] = lo.y + m;
+	r1_cull_dist[2] = lo.z + m;
+	r1_cull_dist[3] = hi.x + m;
+	r1_cull_dist[4] = hi.y + m;
+	r1_cull_dist[5] = hi.z + m;
+	r1_cull_dist[6] = max(color.r, max(color.g, color.b)) + m;
+}
+#endif
+
 void r1_vs_out(vf_point o)
 {
 	gl_Position	= o.hpos;
@@ -32,6 +51,10 @@ void r1_vs_out(vf_point o)
 #endif
 	r1_v_COLOR0	= saturate(o.color);
 	r1_v_FOG	= vec4(1.0);	// туман света уже в o.color (calc_point)
+#ifdef R1_LIGHT_CULL
+	highp vec3 c	= vec3(o.tc1.x, o.tc2.y, o.tc1.y);
+	r1_cull(c + 0.004, 1.004 - c, o.color.rgb);
+#endif
 }
 void r1_vs_out(vf_spot o)
 {
@@ -49,5 +72,9 @@ void r1_vs_out(vf_spot o)
 #endif
 	r1_v_COLOR0	= saturate(o.color);
 	r1_v_FOG	= vec4(1.0);	// туман света уже в o.color (calc_spot)
+#ifdef R1_LIGHT_CULL
+	highp vec3 c	= vec3(o.tc1.xy, o.tc2.x);
+	r1_cull(c + 0.004, vec3(o.tc1.ww, 1.0) + 0.004 - c, o.color.rgb);
+#endif
 }
 #endif
