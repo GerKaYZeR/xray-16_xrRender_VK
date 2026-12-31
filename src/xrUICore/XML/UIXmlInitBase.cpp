@@ -237,6 +237,12 @@ bool CUIXmlInitBase::InitStatic(CUIXml& xml_doc, pcstr path, int index, CUIStati
     InitTexture(xml_doc, path, index, pWnd);
     InitTextureOffset(xml_doc, path, index, pWnd);
 
+    // Тень Чернобыля обрезала картинку по окну (clipper="1"); у нас обрезки нет, и помехи 256x256 вылезали из экранчика
+    // 128x128 в окне загрузки. Берём из текстуры кусок размером с окно, если разметка не задала свой.
+    if (ShadowOfChernobylMode && xml_doc.ReadAttribInt(path, index, "clipper") &&
+        fis_zero(pWnd->GetStaticItem()->GetTextureRect().width()))
+        pWnd->SetTextureRect(Frect().set(0.0f, 0.0f, pWnd->GetWidth(), pWnd->GetHeight()));
+
     cpcstr mirroring = xml_doc.ReadAttrib(path, index, "mirror", "");
     if (0 == xr_strcmp(mirroring, "h"))
         pWnd->GetStaticItem()->SetMirrorMode(EUIMirroring::Horisontal);

@@ -25,12 +25,14 @@ struct sh_pair
 {
     shared_str texture_name;
     shared_str shader_name;
+    // Сначала текстура, шейдер -- только при равных текстурах. Прежнее сравнение при разных шейдерах считало верным сразу
+    // и a < b, и b < a: в libc++ (Android) find находил запись, а operator[] промахивался и молча заводил пустой шейдер --
+    // окна, открытые в первые секунды, оставались без рамки, фона и кнопок (ЧН, 31.12).
     bool operator<(const sh_pair& other) const
     {
-        if (texture_name < other.texture_name)
-            return true;
-        else
-            return shader_name < other.shader_name;
+        if (texture_name != other.texture_name)
+            return texture_name < other.texture_name;
+        return shader_name < other.shader_name;
     }
 };
 
