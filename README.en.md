@@ -15,7 +15,7 @@ No game files are included. You need your own licensed copy.
 
 | Platform | File | Release |
 | :--- | :--- | :--- |
-| Android 9+, arm64 | `OpenXrayMobile-1.6.02.002.29OBT-HF1-46-android-arm64.apk` | [1.6.02.002.29OBT-HF1](https://github.com/GerKaYZeR/xray-16_xrRender_VK/releases/tag/v1.6.02.002.29OBT-HF1) |
+| Android 9+, arm64 | `OpenXrayMobile-1.6.02.002.29OBT-HF2-47-android-arm64.apk` | [1.6.02.002.29OBT-HF2](https://github.com/GerKaYZeR/xray-16_xrRender_VK/releases/tag/v1.6.02.002.29OBT-HF2) |
 | Linux, x86_64 | `xray-16-xrRender_VK-1.6.02.002.25-linux-x86_64.tar.gz` | [1.6.02.002.25](https://github.com/GerKaYZeR/xray-16_xrRender_VK/releases/tag/v1.6.02.002.25) |
 
 The prebuilt Linux version does not have `renderer_vk_r1p` and `renderer_vk_r1pf` yet. To use them, build the engine from source.
@@ -52,6 +52,32 @@ Choose a renderer in Options → Video or with the console command `renderer <na
 | `renderer_vk3`, `renderer_vk_r3`, `renderer_vk_r4` | enhanced dynamic lighting, R3 and R4 (PC only) |
 
 OpenGL versions are also available on PC: `renderer_r1` … `renderer_r4`.
+
+## What's new in 1.6.02.002.29OBT-HF2
+
+A hotfix for 29OBT that also includes HF1. Install it over the previous version; saves and settings are kept.
+
+**Fixed**
+
+- Shadow of Chernobyl: after moving to another level, tasks were not given or the game closed during a conversation.
+- Shadow of Chernobyl: the PDA tabs for tasks, journal, contacts, ranking and encyclopedia were empty. They now show tasks with a map and description, message history, contacts, the top 20 stalkers and articles. Double-tap a task stage to make it the current objective.
+- Shadow of Chernobyl: tasks and news had no pictures, and the scroll bars of the PDA map stuck out of its frame.
+- Shadow of Chernobyl: nights with static lighting were too bright; they are now as dark as in Clear Sky and Call of Pripyat.
+- Multiplayer closed on joining Deathmatch, Team Deathmatch and Artefact Hunt (since 26OBT). The connection copes better with packet loss and short drops. Everyone in a match needs the same version.
+
+**New**
+
+- The full renderer, `renderer_vk_r1pf`, is faster in dry weather thanks to shader, shadow and ray casting changes by Shadow storm. At three spots on a Snapdragon 865 the gain was 24% in Call of Pripyat, 36% in Clear Sky and 38% in Shadow of Chernobyl. There is almost no gain in rain.
+- In the enhanced renderers the sun moves across the sky, and shadows and sun rays follow it. Sun movement and SSR reflections have checkboxes in Options → Video → Advanced.
+- Launcher: fixes to shaders, scripts and settings can now arrive without a new APK; their signature is checked and a button removes them.
+- Launcher: the converter tab turns game and mod textures into KTX2 to save space. It is new and has had little testing.
+- Launcher: the changelog shows pictures. The shortcut button under the game card is gone; existing shortcuts still work.
+
+**Known issues**
+
+- Shaders are rebuilt after the update, so the game may freeze for a few seconds the first time it loads. Play for at least half a minute and the pause will not return.
+- Shadow of Chernobyl: the binocular view is drawn incorrectly; the frame rate drops near campfires.
+- Snapdragon 865 with Turnip: the full renderer occasionally hangs the GPU, see 29OBT below.
 
 ## What's new in 1.6.02.002.29OBT-HF1
 
