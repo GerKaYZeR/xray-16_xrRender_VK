@@ -19,6 +19,11 @@ class CUIRankingWnd;
 class CUILogsWnd;
 class CUIAnimatedStatic;
 class UIHint;
+class CUISocTasksWnd;
+class CUISocDiaryWnd;
+class CUISocContactsWnd;
+class CUISocRankingWnd;
+class CUISocEncyclopediaWnd;
 
 class CUIPdaWnd final : public CUIDialogWnd
 {
@@ -49,6 +54,12 @@ public:
     CUIActorInfoWnd* pUIActorInfo;
     CUIRankingWnd* pUIRankingWnd;
     CUILogsWnd* pUILogsWnd;
+    // Вкладки ТЧ (UIPdaSoC.h); в ЧН и ЗП -- nullptr
+    CUISocTasksWnd* pSocTasks;
+    CUISocDiaryWnd* pSocDiary;
+    CUISocContactsWnd* pSocContacts;
+    CUISocRankingWnd* pSocRanking;
+    CUISocEncyclopediaWnd* pSocEncyclopedia;
 
     virtual void Reset();
 

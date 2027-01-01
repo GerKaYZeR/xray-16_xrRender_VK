@@ -22,8 +22,13 @@
 #include "xrEngine/xr_input.h" //remove me !!!
 #include "UIHelper.h"
 
-CUIMapWnd* g_map_wnd = NULL; // quick temporary solution -(
-CUIMapWnd* GetMapWnd() { return g_map_wnd; }
+// Карт в КПК бывает две (ТЧ: «Карта» и «Задания», ЧН так же): о снятой метке должны узнать обе.
+static xr_vector<CUIMapWnd*> g_map_wnds;
+void MapWndsLocationRelcase(CMapLocation* ml)
+{
+    for (CUIMapWnd* wnd : g_map_wnds)
+        wnd->MapLocationRelcase(ml);
+}
 
 CUIMapWnd::CUIMapWnd(UIHint* hint)
     : CUIWindow("CUIMapWnd"), m_ActionPlanner(nullptr)
@@ -52,7 +57,7 @@ CUIMapWnd::CUIMapWnd(UIHint* hint)
 #endif
     m_nav_timing = Device.dwTimeGlobal;
     hint_wnd = hint;
-    g_map_wnd = this;
+    g_map_wnds.push_back(this);
     m_cur_location = nullptr;
 }
 
@@ -67,7 +72,7 @@ CUIMapWnd::~CUIMapWnd()
         delete_data( m_dbg_info );
     #endif // DEBUG
     */
-    g_map_wnd = NULL;
+    g_map_wnds.erase(std::remove(g_map_wnds.begin(), g_map_wnds.end(), this), g_map_wnds.end());
 }
 
 bool CUIMapWnd::Init(cpcstr xml_name, cpcstr start_from, bool critical /*= true*/)
@@ -107,7 +112,29 @@ bool CUIMapWnd::Init(cpcstr xml_name, cpcstr start_from, bool critical /*= true*
     }
 
     m_scroll_mode = uiXml.ReadAttribInt(start_from, 0, "scroll_enable", 0) == 1;
-    if (m_scroll_mode || ShadowOfChernobylMode)
+    if (!m_scroll_mode && ShadowOfChernobylMode)
+    {
+        // В разметке ТЧ полосы прокрутки не описаны: место под них -- поля справа и снизу от карты, внутри рамки.
+        const Frect r = m_UILevelFrame->GetWndRect();
+        const auto create = [this](Fvector2 pos, float length, bool horizontal, float step_base)
+        {
+            auto* bar = xr_new<CUIScrollBar>();
+            bar->InitScrollBar(pos, length, horizontal, "pda");
+            bar->SetStepSize(_max(1, (int)(step_base * 0.1f)));
+            bar->SetPageSize((int)step_base);
+            bar->SetAutoDelete(true);
+            m_UIMainFrame->AttachChild(bar);
+            bar->SetMessageTarget(this);
+            Register(bar);
+            return bar;
+        };
+        m_UIMainScrollH = create(Fvector2().set(r.left, r.bottom), r.width(), true, r.width());
+        AddCallback(m_UIMainScrollH, SCROLLBAR_HSCROLL, CUIWndCallback::void_function(this, &CUIMapWnd::OnScrollH));
+        m_UIMainScrollV = create(Fvector2().set(r.right, r.top), r.height(), false, r.height());
+        AddCallback(m_UIMainScrollV, SCROLLBAR_VSCROLL, CUIWndCallback::void_function(this, &CUIMapWnd::OnScrollV));
+        m_scroll_mode = true; // без этого полосы рисовались, но карту не двигали
+    }
+    else if (m_scroll_mode)
     {
         float dx, dy, sx, sy;
         strconcat(sizeof(pth), pth, start_from, ":main_map_frame");

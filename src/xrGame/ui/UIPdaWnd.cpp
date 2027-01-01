@@ -29,6 +29,7 @@
 #include "UIRankingWnd.h"
 #include "UILogsWnd.h"
 #include "UIScriptWnd.h"
+#include "UIPdaSoC.h"
 
 #define PDA_XML "pda.xml"
 
@@ -45,6 +46,11 @@ CUIPdaWnd::CUIPdaWnd() : CUIDialogWnd(CUIPdaWnd::GetDebugType())
     pUIActorInfo = nullptr;
     pUIRankingWnd = nullptr;
     pUILogsWnd = nullptr;
+    pSocTasks = nullptr;
+    pSocDiary = nullptr;
+    pSocContacts = nullptr;
+    pSocRanking = nullptr;
+    pSocEncyclopedia = nullptr;
     m_hint_wnd = nullptr;
     Init();
 }
@@ -63,6 +69,11 @@ CUIPdaWnd::~CUIPdaWnd()
         delete_data(pUIRankingWnd);
     if (pUILogsWnd)
         delete_data(pUILogsWnd);
+    xr_delete(pSocTasks);
+    xr_delete(pSocDiary);
+    xr_delete(pSocContacts);
+    xr_delete(pSocRanking);
+    xr_delete(pSocEncyclopedia);
     delete_data(m_hint_wnd);
     if (UINoice)
         delete_data(UINoice);
@@ -150,6 +161,29 @@ void CUIPdaWnd::Init()
         pUILogsWnd = xr_new<CUILogsWnd>();
         if (!pUILogsWnd->Init())
             xr_delete(pUILogsWnd);
+
+        if (ShadowOfChernobylMode)
+        {
+            pSocTasks = xr_new<CUISocTasksWnd>();
+            if (!pSocTasks->Init(m_hint_wnd))
+                xr_delete(pSocTasks);
+
+            pSocDiary = xr_new<CUISocDiaryWnd>();
+            if (!pSocDiary->Init())
+                xr_delete(pSocDiary);
+
+            pSocContacts = xr_new<CUISocContactsWnd>();
+            if (!pSocContacts->Init())
+                xr_delete(pSocContacts);
+
+            pSocRanking = xr_new<CUISocRankingWnd>();
+            if (!pSocRanking->Init())
+                xr_delete(pSocRanking);
+
+            pSocEncyclopedia = xr_new<CUISocEncyclopediaWnd>();
+            if (!pSocEncyclopedia->Init())
+                xr_delete(pSocEncyclopedia);
+        }
     }
 
     UITabControl = xr_new<CUITabControl>();
@@ -243,7 +277,7 @@ void CUIPdaWnd::Show(bool status)
             SetActiveSubdialog(m_sActiveSection);
         else
         {
-            cpcstr subdialog = pUIMapWnd && !pUITaskWnd ? "eptMap" : "eptTasks";
+            cpcstr subdialog = pUIMapWnd && !pUITaskWnd && !pSocTasks ? "eptMap" : "eptTasks";
             SetActiveSubdialog(subdialog);
             UITabControl->SetActiveTab(subdialog);
         }
@@ -256,6 +290,8 @@ void CUIPdaWnd::Show(bool status)
         {
             m_pActiveDialog->Show(false);
             m_pActiveDialog = pUITaskWnd; //hack for script window
+            if (!m_pActiveDialog)
+                m_pActiveDialog = pSocTasks;
         }
         g_btnHint->Discard();
         g_statHint->Discard();
@@ -306,6 +342,12 @@ void CUIPdaWnd::SetActiveSubdialog(const shared_str& section)
         { "eptStatistics",  "ui_pda_actor_info", pUIActorInfo },
         { "eptRanking",     nullptr, pUIRankingWnd },
         { "eptLogs",        nullptr, pUILogsWnd },
+        // Тень Чернобыля; имена порций -- из её скриптов и обучения.
+        { "eptTasks",           "ui_pda_events", pSocTasks },
+        { "eptDiary",           nullptr, pSocDiary },
+        { "eptContacts",        "ui_pda_contacts", pSocContacts },
+        { "eptStalkersRanking", nullptr, pSocRanking },
+        { "eptEncyclopedia",    nullptr, pSocEncyclopedia },
     };
 
     pcstr soc_infoportion{};
@@ -416,6 +458,8 @@ void CUIPdaWnd::DrawHint()
         pUIMapWnd->DrawHint();
     else if (m_pActiveDialog == pUIRankingWnd && pUIRankingWnd)
         pUIRankingWnd->DrawHint();
+    else if (m_pActiveDialog == pSocTasks && pSocTasks)
+        pSocTasks->DrawHint();
 
     if (m_hint_wnd)
         m_hint_wnd->Draw();
@@ -438,6 +482,12 @@ void CUIPdaWnd::UpdatePda()
     {
         pUITaskWnd->ReloadTaskInfo();
     }
+    if (pSocTasks)
+        pSocTasks->Reload();
+    if (pSocDiary)
+        pSocDiary->Refresh();
+    if (pSocEncyclopedia)
+        pSocEncyclopedia->Refresh();
 }
 
 void CUIPdaWnd::UpdateRankingWnd()
@@ -462,6 +512,8 @@ void CUIPdaWnd::Reset()
         pUIRankingWnd->ResetAll();
     if (pUILogsWnd)
         pUILogsWnd->ResetAll();
+    if (pSocTasks)
+        pSocTasks->ResetAll();
 }
 
 void CUIPdaWnd::SetCaption(pcstr text)

@@ -2308,6 +2308,8 @@ target_sources(xrGame PRIVATE
     ui/UIPdaMsgListItem.h
     ui/UIPadHud.cpp
     ui/UIPadHud.h
+    ui/UIPdaSoC.cpp
+    ui/UIPdaSoC.h
     ui/UIPdaWnd.cpp
     ui/UIPdaWnd.h
     ui/UIRankFaction.cpp

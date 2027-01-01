@@ -131,9 +131,9 @@ void CGameTask::Load(const TASK_ID& id)
             if (objective.m_icon_texture_name.size() &&
                 0 != xr_stricmp(objective.m_icon_texture_name.c_str(), "ui\\ui_icons_task"))
             {
+                // Имя оставляем как есть (не имя файла): по нему InitTexture сам найдёт и файл, и область.
                 objective.m_icon_rect = CUITextureMaster::GetTextureRect(objective.m_icon_texture_name.c_str());
                 objective.m_icon_rect.rb.sub(objective.m_icon_rect.rb, objective.m_icon_rect.lt);
-                objective.m_icon_texture_name = CUITextureMaster::GetTextureFileName(objective.m_icon_texture_name.c_str());
             }
             else if (objective.m_icon_texture_name.size())
             {
@@ -657,6 +657,18 @@ void CGameTask::load(IReader& stream)
     {
         m_Objectives[i].m_parent = this;
         load_data(m_Objectives[i], stream);
+    }
+
+    // В наших прежних сохранениях имя значка пустое (см. CUITextureMaster::FindItem) -- берём из описания задания.
+    if (!m_icon_texture_name.size() && ShadowOfChernobylMode)
+    {
+        auto& xml = CGameTaskManager::m_gameTaskXml;
+        if (!xml.IsErrored() && xml.NavigateToNodeWithAttribute("game_task", "id", m_ID.c_str()))
+        {
+            const CGameTask fresh(m_ID);
+            m_icon_texture_name = fresh.m_icon_texture_name;
+            m_icon_rect = fresh.m_icon_rect;
+        }
     }
 
     CommitScriptHelperContents();

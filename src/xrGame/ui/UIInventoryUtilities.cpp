@@ -307,6 +307,13 @@ shared_str InventoryUtilities::GetDateAsString(ALife::_TIME_ID time, EDatePrecis
     split_time(time, year, month, day, hours, mins, secs, milisecs);
     VERIFY(1 <= month && month <= 12);
     LPCSTR month_str = StringTable().translate(st_months[month - 1]).c_str();
+    // В текстах ТЧ названий месяцев нет: вместо «month_may 1, 2012» -- числами.
+    if (!numericMonth && 0 == xr_strcmp(month_str, st_months[month - 1]))
+    {
+        numericMonth = true;
+        if (dateSeparator == ',')
+            dateSeparator = '/';
+    }
 
     // Date
     switch (datePrec)

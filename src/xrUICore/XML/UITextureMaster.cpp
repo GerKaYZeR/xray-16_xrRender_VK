@@ -207,8 +207,9 @@ TEX_INFO CUITextureMaster::FindItem(const shared_str& texture_name, pcstr defaul
 {
     TEX_INFO info;
 
-    VERIFY4(FindItem(texture_name, default_texture, info),
-        "Can't find texture", texture_name.c_str(), default_texture);
+    // Поиск нельзя прятать в VERIFY: в Release он вырезается целиком, и имя с областью выходили пустыми.
+    [[maybe_unused]] const bool found = FindItem(texture_name, default_texture, info);
+    VERIFY4(found, "Can't find texture", texture_name.c_str(), default_texture);
 
     return info;
 }
