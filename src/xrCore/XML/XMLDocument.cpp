@@ -15,7 +15,13 @@ XMLDocument::~XMLDocument()
 #endif
 }
 
-void XMLDocument::ClearInternal() { m_Doc.Clear(); }
+void XMLDocument::ClearInternal()
+{
+    m_Doc.Clear();
+    // Узлы удалены: указатели на них переживали перезагрузку, и задания ТЧ искались в освобождённой памяти.
+    m_root = nullptr;
+    m_pLocalRoot = nullptr;
+}
 
 enum class ParseIncludeResult
 {
@@ -234,6 +240,7 @@ bool XMLDocument::Set(pcstr text, bool fatal)
     }
 
     m_root = m_Doc.FirstChildElement();
+    m_pLocalRoot = nullptr;
 
     return true;
 }
