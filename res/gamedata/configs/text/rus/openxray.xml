@@ -135,6 +135,9 @@
 	<string id="ui_mm_r1p_sun_shadow">
 		<text>Тени от солнца</text>
 	</string>
+	<string id="ui_mm_r1p_sun_path">
+		<text>Движение солнца</text>
+	</string>
 	<string id="ui_mm_r1p_sun_dist">
 		<text>Дальность теней солнца</text>
 	</string>
@@ -169,7 +172,7 @@
 		<text>Мягкий берег</text>
 	</string>
 	<string id="ui_mm_r1p_ssr">
-		<text>Отражения с экрана</text>
+		<text>Отражения SSR</text>
 	</string>
 	<string id="ui_mm_r1p_parallax">
 		<text>Объёмный рельеф</text>

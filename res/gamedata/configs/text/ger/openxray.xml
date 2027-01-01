@@ -126,6 +126,9 @@
 	<string id="ui_mm_r1p_sun_shadow">
 		<text>Sonnenschatten</text>
 	</string>
+	<string id="ui_mm_r1p_sun_path">
+		<text>Wandernde Sonne</text>
+	</string>
 	<string id="ui_mm_r1p_sun_dist">
 		<text>Reichweite der Sonnenschatten</text>
 	</string>
@@ -160,7 +163,7 @@
 		<text>Weiche Uferlinie</text>
 	</string>
 	<string id="ui_mm_r1p_ssr">
-		<text>Bildschirmspiegelungen</text>
+		<text>SSR-Spiegelungen</text>
 	</string>
 	<string id="ui_mm_r1p_parallax">
 		<text>Relieftiefe</text>

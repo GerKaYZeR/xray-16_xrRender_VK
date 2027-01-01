@@ -197,7 +197,11 @@ void CLight_DB::Update()
         VERIFY2(E.sun_dir.y < 0, "Invalid sun direction settings in evironment-config");
         Fvector dir, pos;
 
+#if RENDER == R_R1
+        if (!RImplementation.is_sun_static()) // r1p_sun_path: the same path in all three games
+#else
         if (!RImplementation.is_sun_static() && !ShadowOfChernobylMode)
+#endif
         {
             // true sunlight direction
             dir.set(E.sun_dir).normalize();

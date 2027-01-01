@@ -71,10 +71,14 @@ vf _main (av v)
 	XR_MP float4 	L_unpack= c_scale*L_base+c_bias;				// unpacked and decompressed
 	XR_MP float3 	L_rgb 	= L_unpack.xyz;							// precalculated RGB lighting
 	XR_MP float3 	L_hemi 	= v_hemi_wrap(N,0.75)*L_unpack.w;		// hemisphere
+	XR_MP float	sun_seen	= L_base*c_sun.x+c_sun.y;
+#ifdef R1P
+	sun_seen	= r1p_sun_baked(sun_seen, L_unpack.w);
+#endif
 #ifdef R1_SOC
-	XR_MP float3 	L_sun 	= v_sun_wrap(N,0.25f)*(L_base*c_sun.x+c_sun.y);	// sun, Тень Чернобыля: с обёрткой
+	XR_MP float3 	L_sun 	= v_sun_wrap(N,0.25f)*sun_seen;	// sun, Тень Чернобыля: с обёрткой
 #else
-	XR_MP float3 	L_sun 	= v_sun(N)*(L_base*c_sun.x+c_sun.y);	// sun
+	XR_MP float3 	L_sun 	= v_sun(N)*sun_seen;	// sun
 #endif
 	// Some alternative sunlight calculating formulas (GSC)
 	//float3 	L_sun 	= v_sun_wrap(N,0.25f)*(L_base*c_sun.x+c_sun.y);

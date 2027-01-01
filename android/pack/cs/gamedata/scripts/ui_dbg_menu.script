@@ -11,7 +11,7 @@ local WEATHER = {
 }
 
 -- Отражения подвижных предметов в лужах: чтобы сравнивать FPS.
-function is_dyn() return get_console():get_string("r_ssr_mode") ~= "st_opt_off" end
+function is_dyn() local v = get_console():get_string("r_ssr_mode") return v ~= "0" and v ~= "st_opt_off" end
 
 function is_god() return get_console():get_bool("g_god") end
 

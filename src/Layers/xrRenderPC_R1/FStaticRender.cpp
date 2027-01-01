@@ -160,6 +160,8 @@ void CRender::create()
     Resources->RegisterConstantSetup("r1p_lspos", &r1p_lshadow_binder_pos);
     Resources->RegisterConstantSetup("r1p_wet", &r1p_wet_binder);
     Resources->RegisterConstantSetup("r1p_wet_now", &r1p_wet_now_binder);
+    Resources->RegisterConstantSetup("r1p_sun_path", &r1p_sun_path_binder);
+    Resources->RegisterConstantSetup("r1p_sky_rot", &r1p_sky_rot_binder);
     Resources->RegisterConstantSetup("r1p_water_grid", &r1p_water_grid_binder);
     Resources->RegisterConstantSetup("r1p_water_level", &r1p_water_level_binder);
     Resources->RegisterConstantSetup("r1p_parallax", &r1p_parallax_binder);
@@ -790,6 +792,7 @@ void CRender::Calculate()
     //
     Lights.Update();
 
+    update_r1p_sun_path();
     update_r1p_wetness();
     render_r1p_sun_shadow();
 

@@ -519,6 +519,7 @@ u32 CParticleEffect::ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particl
             PAPI::Particle& m = particles[i];
             if (baked && i < 64 && ((baked >> i) & 1))
                 continue;
+            const u32 color = HazeColor(m.color);
             Fvector2 lt, rb;
             lt.set(0.f, 0.f);
             rb.set(1.f, 1.f);
@@ -564,11 +565,11 @@ u32 CParticleEffect::ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particl
                         Fvector p;
                         m_XFORM.transform_tiny(p, m.pos);
                         M.mulA_43(m_XFORM);
-                        FillSprite(pv, M.k, M.i, p, lt, rb, r_x, r_y, m.color, sina, cosa);
+                        FillSprite(pv, M.k, M.i, p, lt, rb, r_x, r_y, color, sina, cosa);
                     }
                     else
                     {
-                        FillSprite(pv, M.k, M.i, m.pos, lt, rb, r_x, r_y, m.color, sina, cosa);
+                        FillSprite(pv, M.k, M.i, m.pos, lt, rb, r_x, r_y, color, sina, cosa);
                     }
                 }
                 else if ((speed >= EPS_S) && m_Def->m_Flags.is(CPEDef::dfFaceAlign))
@@ -588,11 +589,11 @@ u32 CParticleEffect::ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particl
                         Fvector p;
                         m_XFORM.transform_tiny(p, m.pos);
                         M.mulA_43(m_XFORM);
-                        FillSprite(pv, M.j, M.i, p, lt, rb, r_x, r_y, m.color, sina, cosa);
+                        FillSprite(pv, M.j, M.i, p, lt, rb, r_x, r_y, color, sina, cosa);
                     }
                     else
                     {
-                        FillSprite(pv, M.j, M.i, m.pos, lt, rb, r_x, r_y, m.color, sina, cosa);
+                        FillSprite(pv, M.j, M.i, m.pos, lt, rb, r_x, r_y, color, sina, cosa);
                     }
                 }
                 else
@@ -607,11 +608,11 @@ u32 CParticleEffect::ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particl
                         Fvector p, d;
                         m_XFORM.transform_tiny(p, m.pos);
                         m_XFORM.transform_dir(d, dir);
-                        FillSprite(pv, p, d, lt, rb, r_x, r_y, m.color, sina, cosa);
+                        FillSprite(pv, p, d, lt, rb, r_x, r_y, color, sina, cosa);
                     }
                     else
                     {
-                        FillSprite(pv, m.pos, dir, lt, rb, r_x, r_y, m.color, sina, cosa);
+                        FillSprite(pv, m.pos, dir, lt, rb, r_x, r_y, color, sina, cosa);
                     }
                 }
             }
@@ -621,11 +622,11 @@ u32 CParticleEffect::ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particl
                 {
                     Fvector p;
                     m_XFORM.transform_tiny(p, m.pos);
-                    FillSprite(pv, Device.vCameraTop, Device.vCameraRight, p, lt, rb, r_x, r_y, m.color, sina, cosa);
+                    FillSprite(pv, Device.vCameraTop, Device.vCameraRight, p, lt, rb, r_x, r_y, color, sina, cosa);
                 }
                 else
                 {
-                    FillSprite(pv, Device.vCameraTop, Device.vCameraRight, m.pos, lt, rb, r_x, r_y, m.color, sina, cosa);
+                    FillSprite(pv, Device.vCameraTop, Device.vCameraRight, m.pos, lt, rb, r_x, r_y, color, sina, cosa);
                 }
             }
         }

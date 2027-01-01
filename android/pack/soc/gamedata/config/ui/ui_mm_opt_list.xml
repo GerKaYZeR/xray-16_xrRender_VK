@@ -113,6 +113,12 @@
 		<ctl_r1p_sun_shadow x="194" y="0" width="30" height="21">
 			<options_item entry="r1p_sun_shadow" group="mm_opt_video_adv"/>
 		</ctl_r1p_sun_shadow>
+		<cap_r1p_sun_path x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_r1p_sun_path</text>
+		</cap_r1p_sun_path>
+		<ctl_r1p_sun_path x="194" y="0" width="30" height="21">
+			<options_item entry="r1p_sun_path" group="mm_opt_video_adv"/>
+		</ctl_r1p_sun_path>
 		<cap_r1p_sun_dist x="20" y="0" width="170" height="21">
 			<text font="letterica16" r="215" g="195" b="170">ui_mm_r1p_sun_dist</text>
 		</cap_r1p_sun_dist>
@@ -164,14 +170,8 @@
 		<cap_r1p_ssr x="20" y="0" width="170" height="21">
 			<text font="letterica16" r="215" g="195" b="170">ui_mm_r1p_ssr</text>
 		</cap_r1p_ssr>
-		<ctl_r1p_ssr x="194" y="0" width="245" height="21" list_length="3">
+		<ctl_r1p_ssr x="194" y="0" width="30" height="21">
 			<options_item entry="r_ssr_mode" group="mm_opt_video_adv"/>
-			<text_color>
-				<e r="216" g="186" b="140"/>
-				<d r="227" g="199" b="178"/>
-			</text_color>
-			<list_font_s r="240" g="217" b="182"/>
-			<list_font r="216" g="186" b="140" font="letterica16"/>
 		</ctl_r1p_ssr>
 		<cap_r1p_refl_power x="20" y="0" width="170" height="21">
 			<text font="letterica16" r="215" g="195" b="170">ui_mm_r1p_refl_power</text>

@@ -267,10 +267,16 @@ public:
 
     float r1p_wetness{ -1.f }; // влажность открытых поверхностей 0..1; -1 -- уровень только загружен
     Fvector4 r1p_wet_now{}; // см. common.h
+    // Путь солнца (update_r1p_sun_path).
+    Fvector4 r1p_sun_path{ 0.f, 1.f, 0.f, 0.f }; // x: насколько солнце ушло оттуда, где стояло при расчёте карт света
+    Fvector4 r1p_sky_rot{ 0.f, 1.f, 0.f, 1.f }; // синус и косинус поворота двух картин неба
+    float r1p_sky_glow[2]{ -1.f, -1.f }; // на каком азимуте у них солнце, градусы; меньше нуля -- нигде
     float r1p_wet_time{}; // игровое время прошлого кадра, с
     bool r1p_drips_found{}; // есть ли в ресурсах игры карта потёков
     cl_r1p_wet r1p_wet_binder;
     cl_r1p_value r1p_wet_now_binder{ r1p_wet_now };
+    cl_r1p_value r1p_sun_path_binder{ r1p_sun_path };
+    cl_r1p_value r1p_sky_rot_binder{ r1p_sky_rot };
 
     // Уровень воды: под водой луж нет. Крупная сетка на весь уровень и окно 8x8 вокруг камеры для шейдеров.
     static constexpr u32 R1P_WATER_WINDOW = 8;
@@ -362,6 +368,7 @@ public:
     void apply_object(CBackend& cmd_list, IRenderable* O);
     void render_r1p_sun_shadow();
     void render_r1p_light_shadows();
+    void update_r1p_sun_path();
     void update_r1p_wetness();
     void build_r1p_water_map();
     void update_r1p_water_window();
@@ -405,7 +412,7 @@ public:
     // Слой Vulkan работает по соглашениям GL (USE_OGL), как и у ступеней r2a...r4.
     virtual BackendAPI GetBackendAPI() const override { return IRender::BackendAPI::OpenGL; }
     virtual u32 get_dx_level() override { return 0x00090000; }
-    virtual bool is_sun_static() override { return true; }
+    virtual bool is_sun_static() override; // у «Улучшенного R1» солнце ходит (r1p_sun_path)
     // Loading / Unloading
     virtual void OnDeviceCreate(pcstr shName) override;
     virtual void create() override;

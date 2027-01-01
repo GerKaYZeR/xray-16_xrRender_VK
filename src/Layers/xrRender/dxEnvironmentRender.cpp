@@ -4,6 +4,7 @@
 
 #include "Blender.h"
 #include "ResourceManager.h"
+#include "ParticleEffect.h"
 
 #include "xrEngine/Environment.h"
 #include "xrEngine/xr_efflensflare.h"
@@ -171,6 +172,58 @@ void dxEnvironmentRender::Clear()
     clouds_r_textures.push_back(zero);
 }
 
+#if RENDER == R_R1
+// Азимут солнца на картине неба (openxray.ltx, sky_glow; у «Тени Чернобыля» многие картины зеркальные -- свой список).
+static float sky_glow(const ref_texture& sky)
+{
+    if (!sky || !ps_r1p || !pSettingsOpenXRay)
+        return -1.f;
+    pcstr name = sky->cName.c_str();
+    if (pcstr slash = strrchr(name, '\\'))
+        name = slash + 1;
+    return pSettingsOpenXRay->read_if_exists<float>(ShadowOfChernobylMode ? "sky_glow_soc" : "sky_glow", name, -1.f);
+}
+
+// Ночи «Тени Чернобыля». Свет неба в её погоде ночью -- две трети дневного: R2 умножает его на картинку ночного неба и
+// получает темноту, а статическое освещение берёт как есть, и ночи выходили белыми. Образец -- погода «Чистого неба» и
+// «Зова Припяти» (ночью они одинаковы): свет неба, общий свет, туман и само небо гаснут по часам до их уровня.
+static void soc_night(CEnvDescriptorMixer& env)
+{
+    auto& world = g_pGamePersistent->Environment();
+    PS::CParticleEffect::s_HazeLight = 1.f;
+    pcstr weather = world.CurrentWeatherName.c_str();
+    if (!weather || strstr(weather, "indoor") || strstr(weather, "sarkofag") || ps_r1_soc_night <= 0.f)
+        return; // под землёй суток нет
+    // Доля от погоды «Тени Чернобыля» по часам, 0:00 -- 23:00; с 9 до 18 всё как есть.
+    static constexpr float light[24] = { .11f, .22f, .11f, .18f, .31f, .30f, .45f, .65f, .85f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, .80f, .35f, .31f, .12f, .14f };
+    static constexpr float sky[24] = { .20f, .60f, .31f, .54f, .55f, .73f, .90f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, .90f, .65f, .72f, 1, .25f };
+    const float hour = world.GetGameTime() / 3600.f;
+    const u32 h = u32(iFloor(hour)) % 24, n = (h + 1) % 24;
+    const float f = clampr(hour - floorf(hour), 0.f, 1.f);
+    const float k = 1.f + (light[h] + (light[n] - light[h]) * f - 1.f) * ps_r1_soc_night;
+    const float s = 1.f + (sky[h] + (sky[n] - sky[h]) * f - 1.f) * ps_r1_soc_night;
+    PS::CParticleEffect::s_HazeLight = k;
+    env.hemi_color.mul(k);
+    env.ambient.mul(k);
+    env.fog_color.mul(_sqrt(k * s)); // дымка -- между светом земли и цветом неба
+    env.sky_color.mul(s);
+    for (Fvector4* c : { &env.clouds_color, &env.env_color }) // альфа -- не цвет
+        c->mul(s, s, s);
+}
+
+// Цвет солнца в погоде подобран под высоту, с которой оно светило при расчёте карт света (около 30 градусов). В полдень
+// земля ловит свет почти отвесно, вдвое больше, и асфальт выгорает добела. Выше той высоты солнце слабеет.
+static void soften_high_sun(CEnvDescriptorMixer& env)
+{
+    const light* sun = RImplementation.is_sun_static() ? nullptr : (const light*)RImplementation.Lights.sun._get();
+    if (!sun || !env.use_dynamic_sun_dir)
+        return;
+    Fvector baked;
+    baked.set(sun->ldata.direction).normalize_safe();
+    env.sun_color.mul(std::min(1.f, 1.3f * std::max(-baked.y, 0.4f) / std::max(-env.sun_dir.y, 0.1f)));
+}
+#endif
+
 void dxEnvironmentRender::lerp(CEnvDescriptorMixer& currentEnv, IEnvDescriptorRender* inA, IEnvDescriptorRender* inB)
 {
     dxEnvDescriptorRender* pA = static_cast<dxEnvDescriptorRender*>(inA);
@@ -179,6 +232,13 @@ void dxEnvironmentRender::lerp(CEnvDescriptorMixer& currentEnv, IEnvDescriptorRe
     sky_r_textures.clear();
     sky_r_textures.emplace_back(tsky0_tstage, pA->sky_texture);
     sky_r_textures.emplace_back(tsky1_tstage, pB->sky_texture);
+#if RENDER == R_R1
+    RImplementation.r1p_sky_glow[0] = sky_glow(pA->sky_texture);
+    RImplementation.r1p_sky_glow[1] = sky_glow(pB->sky_texture);
+    if (ShadowOfChernobylMode)
+        soc_night(currentEnv);
+    soften_high_sun(currentEnv);
+#endif
     if (tonemap_tstage_2sky != u32(-1))
         sky_r_textures.emplace_back(tonemap_tstage_2sky, tonemap);
 
@@ -266,7 +326,11 @@ void dxEnvironmentRender::RenderSky(CEnvironment& env)
 
     // draw sky box
     Fmatrix mSky;
+#if RENDER == R_R1
+    mSky.rotateY(ps_r1p ? 0.f : env.CurrentEnv.sky_rotation); // R1P: каждую картину поворачивает sky2.ps (r1p_sky_rot)
+#else
     mSky.rotateY(env.CurrentEnv.sky_rotation);
+#endif
     mSky.translate_over(Device.vCameraPosition);
 
     u32 i_offset, v_offset;

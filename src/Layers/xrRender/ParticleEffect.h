@@ -85,6 +85,21 @@ public:
             return ((color >> 16) & 0xFF) <= limit && ((color >> 8) & 0xFF) <= limit && (color & 0xFF) <= limit;
         return false;
     }
+    // Туман и пыль -- почти прозрачные спрайты без своего света. В тёмной ночи «Тени Чернобыля» (soc_night в
+    // dxEnvironmentRender.cpp) они светились бы серым: гаснут вместе с небом. Плотные (огонь, взрывы) не меняются.
+    static inline float s_HazeLight = 1.f;
+    u32 HazeColor(u32 color) const
+    {
+#if RENDER == R_R1
+        const u32 alpha = color >> 24;
+        if (s_HazeLight < 0.99f && alpha < 96 && 0 == xr_stricmp(m_Def->m_ShaderName.c_str(), "particles\\blend"))
+        {
+            const u32 k = u32((alpha <= 48 ? s_HazeLight : s_HazeLight + (1.f - s_HazeLight) * float(alpha - 48) / 48.f) * 256.f);
+            return (color & 0xFF000000) | ((((color & 0xFF00FF) * k) >> 8) & 0xFF00FF) | ((((color & 0xFF00) * k) >> 8) & 0xFF00);
+        }
+#endif
+        return color;
+    }
     // Спрайты, которые уже нарисованы одним собранным слоем (CRenderTarget::bake_prepare), -- по номерам, на один кадр.
     u64 m_BakedMask{};
     u32 m_BakedFrame{ u32(-1) };
@@ -120,7 +135,7 @@ public:
             rb.set(1.f, 1.f);
             if (m_Def->m_Flags.is(CPEDef::dfFramed))
                 m_Def->m_Frame.CalculateTC(iFloor(float(m.frame) / 255.f), lt, rb);
-            callback(i, p, top, right, lt, rb, m.color);
+            callback(i, p, top, right, lt, rb, HazeColor(m.color));
         }
         return true;
     }

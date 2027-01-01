@@ -106,6 +106,15 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
     Fvector c_sun, c_ambient, c_hemi;
     c_sun.set(desc.sun_color.x, desc.sun_color.y, desc.sun_color.z);
     c_sun.mul(.5f);
+#if RENDER == R_R1
+    // Солнце ушло с места, под которое посчитана трава: вместо его видимости -- открытость неба (r1p_sun_baked в common.h).
+    const float sun_moved = RImplementation.r1p_sun_path.x;
+    c_sun.mul(RImplementation.r1p_sun_path.y);
+    const auto sun_seen = [sun_moved](float sun, float hemi) {
+        const float k = clampr((hemi - 0.12f) / 0.33f, 0.f, 1.f);
+        return sun + (k * k * (3.f - 2.f * k) - sun) * sun_moved;
+    };
+#endif
     c_ambient.set(desc.ambient.x, desc.ambient.y, desc.ambient.z);
     c_hemi.set(desc.hemi_color.x, desc.hemi_color.y, desc.hemi_color.z);
 
@@ -198,7 +207,7 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
                             Fvector C;
                             C.set(c_ambient);
                             C.mad(c_hemi, h);
-                            C.mad(c_sun, sn);
+                            C.mad(c_sun, sun_seen(sn, h));
                             light.set(C.x, C.y, C.z, 1.f);
                         }
                         src = rows;
@@ -311,7 +320,7 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
                         Fvector C;
                         C.set(c_ambient);
                         C.mad(c_hemi, instance->c_hemi);
-                        C.mad(c_sun, instance->c_sun);
+                        C.mad(c_sun, sun_seen(instance->c_sun, instance->c_hemi));
 #if defined(USE_VK)
                         rows[base + 3].set(C.x, C.y, C.z, 1.f);
 #else

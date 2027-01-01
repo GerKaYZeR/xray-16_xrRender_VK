@@ -171,6 +171,9 @@
 	<string id="ui_mm_r1p_sun_shadow">
 		<text>Stíny slunce</text>
 	</string>
+	<string id="ui_mm_r1p_sun_path">
+		<text>Pohyb slunce</text>
+	</string>
 	<string id="ui_mm_r1p_sun_dist">
 		<text>Dosah stínù slunce</text>
 	</string>
@@ -205,7 +208,7 @@
 		<text>Mìkký bøeh</text>
 	</string>
 	<string id="ui_mm_r1p_ssr">
-		<text>Odrazy z obrazovky</text>
+		<text>Odrazy SSR</text>
 	</string>
 	<string id="ui_mm_r1p_parallax">
 		<text>Hloubka reliéfu</text>

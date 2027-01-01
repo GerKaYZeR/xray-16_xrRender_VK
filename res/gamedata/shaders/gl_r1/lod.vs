@@ -47,6 +47,9 @@ vf _main (vv v)
 		normal 	= 	normalize 	(normal);
 	float4 	rgbh 	= lerp	(v.rgbh0,v.rgbh1,factor)		*L_SCALE;
 	XR_MP float 	sun 	= lerp 	(v.sun_af.x, v.sun_af.y, factor)	*L_SCALE;
+#ifdef R1P
+	sun	= mix(sun, smoothstep(0.12, 0.45, rgbh.w / L_SCALE) * L_SCALE, r1p_sun_path.x);	// r1p_sun_baked
+#endif
 	float 	sun_c 	= 1.0 + L_SUN_HACK * dot(normal, L_sun_dir_w);		// [1+-delta], normal already inverted
 
 	XR_MP float3 	L_rgb 	= rgbh.rgb;						// precalculated RGB lighting

@@ -4,6 +4,9 @@
 	<string id="ui_mm_r1p_sun_shadow">
 		<text>Sun shadows</text>
 	</string>
+	<string id="ui_mm_r1p_sun_path">
+		<text>Moving sun</text>
+	</string>
 	<string id="ui_mm_r1p_sun_dist">
 		<text>Sun shadow distance</text>
 	</string>
@@ -26,7 +29,7 @@
 		<text>World in reflections</text>
 	</string>
 	<string id="ui_mm_r1p_ssr">
-		<text>Screen reflections</text>
+		<text>SSR reflections</text>
 	</string>
 	<string id="ui_mm_r1p_refl_power">
 		<text>Reflection strength</text>

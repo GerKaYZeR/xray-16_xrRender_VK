@@ -335,6 +335,8 @@ int ps_r__solid_first = 1; // сначала сплошное (статика, �
 int ps_r1_distort_rg = 0;
 int ps_r1_shadows = 0; // R1: тень актёра (решение пользователя 12.10); проектор освещения моделей от него не зависит
 int ps_r1p_sun_shadow = 1; // «Улучшенный R1»: тени от солнца (карта глубины)
+float ps_r1_soc_night = 1.f; // «Тень Чернобыля», статическое освещение: ночи как в «Чистом небе» и «Зове Припяти»; 0 -- как в оригинале
+int ps_r1p_sun_path = 1; // «Улучшенный R1»: солнце всходит на востоке и садится на западе; 0 -- стоит, как в картах света
 float ps_r1p_sun_dist = 40.f; // половина стороны карты теней, м: больше -- дальше тени, но грубее край
 int ps_r1p_sun_period = 1; // карта теней перерисовывается раз в столько кадров
 int ps_r1p_sun_far_period = 3; // дальняя карта -- раз в столько кадров, ближняя -- в остальные; 1 -- обе каждый раз
@@ -370,7 +372,7 @@ float ps_r1p_shafts_power = 1.f; // «Улучшенный R1»: яркость 
 float ps_r1p_ao = 0.8f; // «Улучшенный R1»: затенение щелей, углов и стыков; 0 -- выключено
 float ps_r1p_refl_power = 0.65f; // сила отражений в лужах и воде
 float ps_r1p_water_shore = 0.2f; // вода у берега тает на такой глубине, м; 0 -- резкая граница
-u32 ps_r_ssr_mode = 0; // отражения с экрана в лужах и воде (для мощных устройств): 0, 1 -- 8 шагов, 2 -- 12
+int ps_r_ssr_mode = 0; // отражения с экрана в лужах и воде (для мощных устройств): 0, 1 -- 8 шагов, 2 -- 12
 const xr_token qr_ssr_mode_token[] = {{"st_opt_off", 0}, {"st_opt_medium", 1}, {"st_opt_high", 2}, {nullptr, 0}};
 int ps_r1p_wet = 1; // «Улучшенный R1»: поверхности мокнут под дождём; 2 -- мокро всегда (настройка вида)
 int ps_vk_sky_skip = 1; // combine_1 только по пикселям с геометрией (трафарет), небо не считается
@@ -1086,7 +1088,29 @@ void xrRender_initconsole()
             CCC_Token::Execute(args);
         }
     };
+    // Галочка в опциях (CConsole::GetBool) вместо списка; слова из прежних user.ltx по-прежнему понятны.
+    class CCC_IntegerOrToken final : public CCC_Integer
+    {
+        const xr_token* tokens;
+
+    public:
+        CCC_IntegerOrToken(pcstr name, int* value, int max, const xr_token* tokens) : CCC_Integer(name, value, 0, max), tokens(tokens) {}
+        void Execute(pcstr args) override
+        {
+            for (const xr_token* tok = tokens; tok->name; ++tok)
+            {
+                if (!xr_stricmp(tok->name, args))
+                {
+                    *value = tok->id;
+                    return;
+                }
+            }
+            CCC_Integer::Execute(args);
+        }
+    };
     CMD4(CCC_Integer, "r1p_sun_shadow", &ps_r1p_sun_shadow, 0, 1);
+    CMD4(CCC_Float, "r1_soc_night", &ps_r1_soc_night, 0.f, 1.f);
+    CMD4(CCC_Integer, "r1p_sun_path", &ps_r1p_sun_path, 0, 1);
     CMD4(CCC_Float, "r1p_sun_dist", &ps_r1p_sun_dist, 15.f, 120.f);
     CMD4(CCC_Integer, "r1p_sun_period", &ps_r1p_sun_period, 1, 4);
     CMD4(CCC_Integer, "r1p_sun_far_period", &ps_r1p_sun_far_period, 1, 30);
@@ -1114,7 +1138,7 @@ void xrRender_initconsole()
     CMD4(CCC_Float, "r1p_ao", &ps_r1p_ao, 0.f, 1.f);
     CMD4(CCC_Float, "r1p_refl_power", &ps_r1p_refl_power, 0.1f, 1.f);
     CMD4(CCC_Float, "r1p_water_shore", &ps_r1p_water_shore, 0.f, 1.f);
-    CMD3(CCC_TokenOrNumber, "r_ssr_mode", &ps_r_ssr_mode, qr_ssr_mode_token);
+    CMD4(CCC_IntegerOrToken, "r_ssr_mode", &ps_r_ssr_mode, 2, qr_ssr_mode_token); // в опциях -- галочка
     CMD4(CCC_Integer, "r1_shadows", &ps_r1_shadows, 0, 1);
     CMD4(CCC_DebugInteger, "r1_distort_rg", &ps_r1_distort_rg, 0, 1); // со следующего vid_restart
     CMD4(CCC_DebugInteger, "r1_sky_last", &ps_r1_sky_last, 0, 1);

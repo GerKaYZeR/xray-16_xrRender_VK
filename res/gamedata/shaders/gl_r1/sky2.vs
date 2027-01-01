@@ -24,8 +24,13 @@ vf _main (vi v)
         o.hpos              = mul       (m_WVP, tpos);						// xform, input in world coords, 1000 - magic number
 	o.hpos.z	    = o.hpos.w;
 	o.c		= v.c;				// copy color
+#ifdef R1P
+	o.tc0		= v.p.xyz;			// направление в мире: картину поворачивает и натягивает sky2.ps
+	o.tc1		= v.p.xyz;
+#else
 	o.tc0		= v.tc0;			// copy tc
 	o.tc1		= v.tc1;			// copy tc
+#endif
 
 	return o;
 }

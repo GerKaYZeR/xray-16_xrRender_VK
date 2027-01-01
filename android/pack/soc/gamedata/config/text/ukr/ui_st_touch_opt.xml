@@ -4,6 +4,9 @@
 	<string id="ui_mm_r1p_sun_shadow">
 		<text>Тіні від сонця</text>
 	</string>
+	<string id="ui_mm_r1p_sun_path">
+		<text>Рух сонця</text>
+	</string>
 	<string id="ui_mm_r1p_sun_dist">
 		<text>Дальність тіней сонця</text>
 	</string>
@@ -26,7 +29,7 @@
 		<text>Світ у відбиттях</text>
 	</string>
 	<string id="ui_mm_r1p_ssr">
-		<text>Відбиття з екрана</text>
+		<text>Відбиття SSR</text>
 	</string>
 	<string id="ui_mm_r1p_refl_power">
 		<text>Сила відбиттів</text>

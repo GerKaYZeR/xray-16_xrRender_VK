@@ -35,7 +35,7 @@ half4 _main (v2p I)
 	if (r1p_lite) {
 		half4	b	= texture(s_base, I.tc0);
 		half4	lm	= texture(s_lmap, I.tc1);
-		half	sun	= r1p_sun_lite(I.pos_w.xyz, I.norm_w.xyz, lm.a);
+		half	sun	= r1p_sun_lite(I.pos_w.xyz, I.norm_w.xyz, r1p_sun_baked(lm.a, b.a));
 		return	half4(b.rgb * ((L_ambient.rgb + lm.rgb + I.c0.rgb * b.a + I.c1.rgb * sun) * 2.0), 1.0);
 	}
 	// Параллакс: дальше все текстуры читаются по сдвинутым координатам.
@@ -75,7 +75,7 @@ half4 _main (v2p I)
 	relief	= mix(relief, 1.0, wet.y);
 
 	// Солнце по пер-пиксельной нормали с сохранением маски t_lmap.a.
-	half	sh	= r1p_sun_mask(I.pos_w.xyz, I.norm_w.xyz, t_lmap.a);	// тень солнца; вдали -- из карты света
+	half	sh	= r1p_sun_mask(I.pos_w.xyz, I.norm_w.xyz, r1p_sun_baked(t_lmap.a, t_base.a));	// тень солнца; вдали -- из карты света
 	half	sun_mask = r1p_parallax_shadow(I.tc0, sh);	// и тень выступов на щели
 	l_sun	= L_sun_color * max(dot(N, -L_sun_dir_w), 0.0) * sun_mask;
 

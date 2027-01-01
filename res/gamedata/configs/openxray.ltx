@@ -6,6 +6,38 @@ dynamic_sun_dir = true
 ; Useless if dynamic_sun_dir is disabled
 sun_dir_azimuth = 0.0
 
+; Where the sun is painted on the sky cubes: compass azimuth in degrees, 0 is north, 90 is east.
+; The improved R1 renderer (renderer_vk_r1p, r1p_sun_path 1) turns each sky so that this spot follows the sun.
+; A sky which is not listed here stays as it is. sky_14 is the night one: its moon goes opposite to the sun.
+[sky_glow]
+sky_2_cube = 250
+sky_2_clouds_cube = 250
+sky_4_cube = 250
+sky_6_cube = 250
+sky_7_cube = 248
+sky_8_cube = 110
+sky_14_cube = 20
+sky_17_cube = 118
+sky_17_clouds_cube = 118
+sky_18_cube = 117
+sky_19_cube = 110
+sky_20_cube = 60
+sky_20_clouds_cube = 60
+
+; Shadow of Chernobyl: many of its skies are mirrored
+[sky_glow_soc]
+sky_2_cube = 250
+sky_3_cube = 250
+sky_6_cube = 245
+sky_7_cube = 248
+sky_8_cube = 245
+sky_14_cube = 20
+sky_17_cube = 240
+sky_18_cube = 252
+sky_19_cube = 250
+sky_20_cube = 305
+sky_22_cube = 250
+
 [gameplay]
 ; You can set camera behaviour on actor death
 ; Allowed values: firsteye, freelook, fixedlook

@@ -4,6 +4,9 @@
 	<string id="ui_mm_r1p_sun_shadow">
 		<text>Ombre del sole</text>
 	</string>
+	<string id="ui_mm_r1p_sun_path">
+		<text>Sole in movimento</text>
+	</string>
 	<string id="ui_mm_r1p_sun_dist">
 		<text>Distanza ombre del sole</text>
 	</string>
@@ -26,7 +29,7 @@
 		<text>Mondo nei riflessi</text>
 	</string>
 	<string id="ui_mm_r1p_ssr">
-		<text>Riflessi dello schermo</text>
+		<text>Riflessi SSR</text>
 	</string>
 	<string id="ui_mm_r1p_refl_power">
 		<text>Intensità riflessi</text>

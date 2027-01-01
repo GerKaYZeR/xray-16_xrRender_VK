@@ -602,7 +602,15 @@ void CEnvDescriptorMixer::lerp(CEnvironment& parent, CEnvDescriptor& A, CEnvDesc
      // Igor. Dynamic sun position.
     if (!GEnv.Render->is_sun_static() && use_dynamic_sun_dir)
     {
-        auto [dir, blend] = calculate_dynamic_sun_dir(exec_time, sun_azimuth);
+        // Путь солнца для «Улучшенного R1». calculate_dynamic_sun_dir даёт азимут, где солнце стоит, а sun_dir -- куда
+        // оно светит: без разворота оно всходило бы на западе, а в полдень стояло на севере (+Z -- север, +X -- восток).
+        // И полдень по солнцу в Чернобыле -- в 13:00 по летнему времени, а не в 14:00: тогда рассвет и закат приходятся на
+        // те же часы, когда погода зажигает и гасит солнце. Время -- само игровое: среднее между 23:00 и 00:00 прошло бы
+        // через полдень. У R2+ всё по-прежнему.
+        const bool real_path = GEnv.Render->GenerationIsR1();
+        auto [dir, blend] = real_path ?
+            calculate_dynamic_sun_dir(parent.GetGameTime() + DAY_LENGTH / 24.f, sun_azimuth + PI) :
+            calculate_dynamic_sun_dir(exec_time, sun_azimuth);
         sun_dir = dir;
         sun_color.mul(blend);
     }

@@ -35,7 +35,11 @@ vf _main (v_vert v)
 	
 	XR_MP float3 	L_rgb 	= v.color.xyz;						// precalculated RGB lighting
 	XR_MP float3 	L_hemi 	= v_hemi(N)*v.N.w;					// hemisphere
+#ifdef R1P
+	XR_MP float3 	L_sun 	= v_sun(N)*r1p_sun_baked(v.color.w, v.N.w);	// sun
+#else
 	XR_MP float3 	L_sun 	= v_sun(N)*v.color.w;				// sun
+#endif
 	XR_MP float3 	L_final	= L_rgb + L_hemi + L_sun + L_ambient.rgb;
 #ifdef T_DETAILS
 	float2 dt 	= calc_detail(v.P);

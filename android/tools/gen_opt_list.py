@@ -28,7 +28,7 @@ GAMES = {
 ADV = ["detail_radius", "r2_smap_size", "r1_detail_textures", "r2_detail_bump", "r2_steep_parallax", "r2_sun_quality",
        "sun_shafts", "soft_water", "soft_particles", "dof", "volumetric_light", "r3_dynamic_wet_surfaces",
        "r3_dynamic_wet_surfaces_near", "r3_dynamic_wet_surfaces_far"]
-R1P = ["sun_shadow", "sun_dist", "torch_shadow", "lamp_shadows", "obj_light", "wet", "wet_dist", "refl_world", "ssr", "refl_power", "water_shore", "parallax"]
+R1P = ["sun_shadow", "sun_path", "sun_dist", "torch_shadow", "lamp_shadows", "obj_light", "wet", "wet_dist", "refl_world", "ssr", "refl_power", "water_shore", "parallax", "ao"]
 # Игра: ключ -> (имя узла ЗП, подпись)
 GAMEPLAY = {
     "difficulty": ("list_difficulty", "ui_mm_difficulty"),
@@ -53,6 +53,7 @@ TEXT = {
     # Нет в обеих играх
     "both": {
         "ui_mm_r1p_sun_shadow": ("Тени от солнца", "Sun shadows", "Ombres du soleil", "Sonnenschatten", "Ombre del sole", "Sombras del sol", "Тіні від сонця"),
+        "ui_mm_r1p_sun_path": ("Движение солнца", "Moving sun", "Soleil en mouvement", "Wandernde Sonne", "Sole in movimento", "Sol en movimiento", "Рух сонця"),
         "ui_mm_r1p_sun_dist": ("Дальность теней солнца", "Sun shadow distance", "Portée des ombres du soleil", "Sonnenschatten: Weite", "Distanza ombre del sole", "Distancia sombras del sol", "Дальність тіней сонця"),
         "ui_mm_r1p_torch_shadow": ("Тени от фонаря", "Flashlight shadows", "Ombres de la lampe torche", "Taschenlampenschatten", "Ombre della torcia", "Sombras de la linterna", "Тіні від ліхтаря"),
         "ui_mm_r1p_lamp_shadows": ("Тени от ламп", "Lamp shadows", "Ombres des lampes", "Lampenschatten", "Ombre delle lampade", "Sombras de lámparas", "Тіні від ламп"),
@@ -60,10 +61,11 @@ TEXT = {
         "ui_mm_r1p_wet": ("Мокрые поверхности", "Wet surfaces", "Surfaces mouillées", "Nasse Oberflächen", "Superfici bagnate", "Superficies mojadas", "Мокрі поверхні"),
         "ui_mm_r1p_wet_dist": ("Дальность луж", "Puddle distance", "Portée des flaques", "Pfützenreichweite", "Distanza pozzanghere", "Distancia de charcos", "Дальність калюж"),
         "ui_mm_r1p_refl_world": ("Мир в отражениях", "World in reflections", "Monde dans les reflets", "Welt in Spiegelungen", "Mondo nei riflessi", "Mundo en los reflejos", "Світ у відбиттях"),
-        "ui_mm_r1p_ssr": ("Отражения с экрана", "Screen reflections", "Reflets de l'écran", "Bildschirmspiegelungen", "Riflessi dello schermo", "Reflejos de pantalla", "Відбиття з екрана"),
+        "ui_mm_r1p_ssr": ("Отражения SSR", "SSR reflections", "Reflets SSR", "SSR-Spiegelungen", "Riflessi SSR", "Reflejos SSR", "Відбиття SSR"),
         "ui_mm_r1p_refl_power": ("Сила отражений", "Reflection strength", "Force des reflets", "Spiegelungsstärke", "Intensità riflessi", "Intensidad de reflejos", "Сила відбиттів"),
         "ui_mm_r1p_water_shore": ("Мягкий берег", "Soft shoreline", "Rivage adouci", "Weiche Uferlinie", "Riva sfumata", "Orilla suave", "М'який берег"),
         "ui_mm_r1p_parallax": ("Объёмный рельеф", "Relief depth", "Relief en profondeur", "Relieftiefe", "Profondità del rilievo", "Profundidad del relieve", "Об'ємний рельєф"),
+        "ui_mm_r1p_ao": ("Затенение щелей", "Crevice shading", "Ombrage des creux", "Fugenschattierung", "Ombre nelle fessure", "Sombras en grietas", "Затінення щілин"),
         "ui_mm_detail_radius": ("Дальность травы", "Grass distance", "Distance de l'herbe", "Grasreichweite", "Distanza dell'erba", "Distancia de la hierba", "Дальність трави"),
         "ui_mm_r2_smap_size": ("Размер карт теней", "Shadow map size", "Taille des ombres", "Schattenkartengröße", "Dimensione mappe ombre", "Tamaño mapas de sombra", "Розмір карт тіней"),
         "ui_mm_r1_detail_textures": ("Детальные текстуры", "Detail textures", "Textures détaillées", "Detailtexturen", "Texture dettagliate", "Texturas detalladas", "Детальні текстури"),

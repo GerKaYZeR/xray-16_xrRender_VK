@@ -45,10 +45,11 @@ half4 	_main	( v2p I )
 	half3	bump_n	= unpack_bump_normal(I.tc0);
 	half3	N	= r1p_world_normal(I.norm_w.xyz, I.tan_w, bump_n);
 	half	relief	= r1p_bump_relief(N, I.norm_w.xyz);
-	half2	wet	= r1p_wetness_at(p_hemi(I.tc2).r, I.norm_w.xyz, I.pos_w.xyz);
+	half	sky	= p_hemi(I.tc2).r;
+	half2	wet	= r1p_wetness_at(sky, I.norm_w.xyz, I.pos_w.xyz);
 	N	= r1p_wet_normal(N, I.norm_w.xyz, wet, I.pos_w.xyz);
 	relief	= mix(relief, 1.0, wet.y);
-	half	sh	= r1p_sun_mask(I.pos_w.xyz, I.norm_w.xyz, t_lmap.a);	// тень солнца; вдали -- из карты света
+	half	sh	= r1p_sun_mask(I.pos_w.xyz, I.norm_w.xyz, r1p_sun_baked(t_lmap.a, sky));	// тень солнца; вдали -- из карты света
 	half	sun_mask = r1p_parallax_shadow(I.tc0, sh);	// и тень выступов на щели
 	l_sun		= L_sun_color * max(dot(N, -L_sun_dir_w), 0.0) * sun_mask;
 #endif

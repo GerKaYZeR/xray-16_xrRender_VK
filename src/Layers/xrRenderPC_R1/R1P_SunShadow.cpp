@@ -160,6 +160,42 @@ void CRender::update_r1p_water_window()
     r1p_water_grid.set(map.x + float(x0) * WATER_CELL, map.z + float(z0) * WATER_CELL, 1.f / size, any ? 1.f : 0.f);
 }
 
+// Без карты теней солнцу ходить нельзя: тени на земле нарисованы в картах света раз и навсегда.
+bool CRender::is_sun_static() { return !ps_r1p || !ps_r1p_sun_path || !ps_r1p_sun_shadow; }
+
+// Солнце ходит по небу (CEnvDescriptorMixer::lerp), а карты света и картины неба сделаны под одно его место. Здесь --
+// насколько оно оттуда ушло (r1p_sun_baked в common.h) и как повернуть небо, чтобы светлое пятно картины шло за солнцем.
+void CRender::update_r1p_sun_path()
+{
+    const auto& env = g_pGamePersistent->Environment().CurrentEnv;
+    float turn[2] = { env.sky_rotation, env.sky_rotation };
+    r1p_sun_path.set(0.f, 1.f, 0.f, 0.f);
+    if (!is_sun_static() && env.use_dynamic_sun_dir)
+    {
+        const float azimuth = atan2f(-env.sun_dir.x, -env.sun_dir.z); // 0 -- север (+Z), 90 -- восток (+X)
+        for (u32 i = 0; i < 2; ++i)
+        {
+            if (r1p_sky_glow[i] >= 0.f)
+                turn[i] = azimuth - deg2rad(r1p_sky_glow[i]);
+        }
+        if (const light* sun = (const light*)Lights.sun._get())
+        {
+            Fvector baked;
+            baked.set(sun->ldata.direction).normalize_safe();
+            static const light* logged = nullptr;
+            if (logged != sun)
+            {
+                logged = sun;
+                Msg("* Солнце карт света: азимут %.0f, высота %.0f", rad2deg(angle_normalize(atan2f(-baked.x, -baked.z))), rad2deg(asinf(-baked.y)));
+            }
+            const float k = clampr((baked.dotproduct(env.sun_dir) - 0.82f) / (0.985f - 0.82f), 0.f, 1.f); // 35 и 10 градусов
+            r1p_sun_path.x = 1.f - k * k * (3.f - 2.f * k);
+        }
+        r1p_sun_path.y = std::min(0.4f - 1.2f * env.sun_dir.y, 1.5f); // трава: низкое солнце землю почти не освещает
+    }
+    r1p_sky_rot.set(_sin(turn[0]), _cos(turn[0]), _sin(turn[1]), _cos(turn[1]));
+}
+
 void CRender::update_r1p_wetness()
 {
     if (!r1p_full() || r1_in_scope_view)

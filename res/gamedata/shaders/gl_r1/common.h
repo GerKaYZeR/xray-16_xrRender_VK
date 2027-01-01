@@ -108,6 +108,12 @@ float	calc_specular	(half3 norm_w, half3 view_dir, half3 light_dir, half power, 
 	return	intensity * n_dot_l * spec;
 }
 
+// Солнце ходит по небу (CRender::update_r1p_sun_path)
+uniform highp float4	r1p_sun_path;	// x: 0 -- солнце там же, где при расчёте карт света, 1 -- ушло
+// Видимость солнца из карт света годится, пока оно стоит на прежнем месте. Ушло -- вместо неё открытость неба: стена,
+// на которую солнце раньше не светило, утром освещена и вдали, за краем карты теней.
+half	r1p_sun_baked	(half mask, half sky)	{ return mix(mask, smoothstep(0.12, 0.45, sky), half(r1p_sun_path.x)); }
+
 // Блеск материала из карты bump (канал R): ставит unpack_bump_normal.
 half	r1p_gloss	= half(0.25);
 
@@ -239,6 +245,16 @@ uniform half4	r1p_obj_dir;	// откуда он идёт
 // Сторона, отвёрнутая от ламп, почти не светлеет: лампа за дверью её обратную сторону не подсвечивает.
 half3	r1p_lamp_fill	(half3 n)	{ return r1p_obj_light.rgb * saturate(0.45 + 0.75 * dot(n, r1p_obj_dir.xyz)); }
 uniform highp float4	r1p_wet_sky;	// xyz=цвет неба, w=доля второй текстуры
+uniform highp float4	r1p_sky_rot;	// поворот двух картин неба: синус и косинус каждой
+// Направление в мире -> точка картины неба; rot -- её поворот. Куб натянут на верхнюю полусферу (hbox_verts в
+// dxEnvironmentRender.cpp): боковые грани занимают высоту от горизонта до 45 градусов.
+highp float3	r1p_sky_dir	(highp float3 d, highp float2 rot)	{
+	highp float3	l	= float3(d.x * rot.y - d.z * rot.x, d.y, d.x * rot.x + d.z * rot.y);
+	highp float	m	= max(abs(l.x), abs(l.z));
+	if (l.y < m)
+		l.y	= max(2.0 * l.y - m, -m);
+	return	l;
+}
 uniform samplerCube	s_wsky0;
 uniform samplerCube	s_wsky1;
 // Отражения (R1P_Reflection.cpp)
@@ -432,17 +448,12 @@ half3	r1p_wet_normal	(half3 N, half3 geom_n, half2 wet, float3 pos_w)	{ return N
 half	r1p_wet_dark	(half2 wet)	{ return 1.0; }
 #endif
 
-// Цвет неба по направлению. Куб натянут на верхнюю полусферу (hbox_verts в dxEnvironmentRender.cpp): боковые грани
-// занимают высоту от горизонта до 45 градусов.
+// Цвет неба по направлению.
 half3	r1p_sky	(half3 d)	{
-	float	s	= sin(r1p_wet.w);
-	float	c	= cos(r1p_wet.w);
-	float3	l	= float3(d.x * c - d.z * s, abs(d.y), d.x * s + d.z * c);
-	float	m	= max(abs(l.x), abs(l.z));
-	if (l.y < m)
-		l.y	= 2.0 * l.y - m;
+	d.y	= abs(d.y);
 	// Уровень -- явно: лужа рисуется внутри ветвления, производных там нет.
-	return	mix(textureLod(s_wsky0, l, 1.0).rgb, textureLod(s_wsky1, l, 1.0).rgb, r1p_wet_sky.w) * r1p_wet_sky.rgb;
+	return	mix(textureLod(s_wsky0, r1p_sky_dir(d, r1p_sky_rot.xy), 1.0).rgb,
+		textureLod(s_wsky1, r1p_sky_dir(d, r1p_sky_rot.zw), 1.0).rgb, r1p_wet_sky.w) * r1p_wet_sky.rgb;
 }
 
 #ifdef R1P_FULL

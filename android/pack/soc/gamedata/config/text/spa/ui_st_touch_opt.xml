@@ -4,6 +4,9 @@
 	<string id="ui_mm_r1p_sun_shadow">
 		<text>Sombras del sol</text>
 	</string>
+	<string id="ui_mm_r1p_sun_path">
+		<text>Sol en movimiento</text>
+	</string>
 	<string id="ui_mm_r1p_sun_dist">
 		<text>Distancia sombras del sol</text>
 	</string>
@@ -26,7 +29,7 @@
 		<text>Mundo en los reflejos</text>
 	</string>
 	<string id="ui_mm_r1p_ssr">
-		<text>Reflejos de pantalla</text>
+		<text>Reflejos SSR</text>
 	</string>
 	<string id="ui_mm_r1p_refl_power">
 		<text>Intensidad de reflejos</text>
