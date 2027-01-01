@@ -4,13 +4,15 @@
 #   * В САМОМ НАЧАЛЕ, перед первой страницей оригинала (Григорович), -- «Создатель Mobile S.T.A.L.K.E.R.» и два листа
 #     «участникам ЗБТ» (27.10, решение пользователя; раньше стояли после «спасибо» разработчиков, 25.10);
 #   * «Движок OpenXRay» -- по-прежнему после титров разработчиков, перед третьими сторонами/издателем.
-# Страницы: создатель; благодарность участникам ЗБТ (два листа по 10 ников: латиница по алфавиту, затем кириллица).
+# Страницы: создатель; благодарность участникам ЗБТ (два листа ников поровну: латиница по алфавиту, затем кириллица).
 import re
 import sys
 
 game, src, dst = sys.argv[1], sys.argv[2], sys.argv[3]
 
-NAMES = """Crusher Crafts
+NAMES = """A B [as]
+Carpp
+Crusher Crafts
 Cyberfan228
 DistraickTheEnd
 elf_elder
@@ -33,7 +35,8 @@ VeLeS
 lat = sorted([n for n in NAMES if not any("а" <= c.lower() <= "я" for c in n)], key=str.lower)
 cyr = sorted([n for n in NAMES if n not in lat], key=str.lower)
 names = lat + cyr
-assert len(names) == 20
+HALF = (len(names) + 1) // 2   # два листа поровну
+assert HALF <= 12            # больше строк на лист не помещается
 
 # Поддержавшие проект (5.11): по убыванию суммы; суммы выводятся (решение пользователя 5.11).
 SUPPORTERS = [("Shut", 1500), ("Agent_Orange", 1500), ("Killaura", 300), ("Аноним", 170), ("Аноним", 150), ("Аноним", 75),
@@ -79,7 +82,7 @@ def st(t0, dur, y, font, color, text, h=40):
 
 def block_start(at):
     t = at
-    block = ['\n\t\t\t\t' + MARK + ' создатель, поддержавшие и участники ЗБТ (gen_credits.py) -->\n']
+    block = ['']
     block.append(st(t, 6, y_big_t, f_title, c_title, 'st_thanks_creator'))
     block.append(st(t, 6, y_big_n, f_name, c_name, 'NXVVision'))
     t += 6
@@ -88,12 +91,14 @@ def block_start(at):
     for i, (n, amount) in enumerate(SUPPORTERS):
         block.append(st(t, 9, y_names + step * i, f_name, c_name, '%s - %d руб.' % (n, amount)))
     t += 9
-    for page in (names[:10], names[10:]):
+    for page in (names[:HALF], names[HALF:]):
         block.append(st(t, 9, y_t1, f_title, c_title, 'st_thanks_beta_1'))
         block.append(st(t, 9, y_t2, f_title, c_title, 'st_thanks_beta_2'))
         for i, n in enumerate(page):
             block.append(st(t, 9, y_names + step * i, f_name, c_name, n.replace('&', '&amp;')))
         t += 9
+    # число узлов пишется в метку: по нему strip_old вырезает блок при любом числе ников
+    block[0] = '\n\t\t\t\t' + MARK + ' создатель, поддержавшие и участники ЗБТ (gen_credits.py, узлов %d) -->\n' % (len(block) - 1)
     return block, t - at
 
 
@@ -120,7 +125,10 @@ def strip_old(text):
         cend = text.find('-->', m) + 3
         comment = text[m:cend]
         # сколько узлов в блоке: старый общий (создатель + 2 листа + движок) -- 29, начало -- 26, движок -- 3
-        if 'поддержавшие' in comment:
+        written = re.search(r'узлов (\d+)', comment)
+        if written:
+            count = int(written.group(1))
+        elif 'поддержавшие' in comment:
             count = 38
         elif 'создатель' in comment and 'движок' in comment:
             count = 29
@@ -147,6 +155,8 @@ def strip_old(text):
         if count != 3:
             LAST_TOTAL = total
         head = text[:ls]
+        if head.endswith('\n\n'):   # пустая строка, с которой начинался блок
+            head = head[:-1]
         tail = text[end:].lstrip('\n')
         tail = re.sub(r'start_time="(\d+)"',
                       lambda g: 'start_time="%d"' % (int(g.group(1)) - total if int(g.group(1)) >= first + total else int(g.group(1))),

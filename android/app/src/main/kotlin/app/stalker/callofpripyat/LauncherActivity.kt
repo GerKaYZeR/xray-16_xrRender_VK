@@ -93,6 +93,10 @@ class LauncherActivity : Activity() {
     private var waitingAccess = false
     private var leftForAccess = false
 
+    // Игра с ярлыка на рабочем столе (GameShortcut): ждёт доступа к файлам и разбора прошлого вылета.
+    private var pendingShortcut: Game? = null
+    private var pdaDialog: Dialog? = null
+
     @Volatile
     private var installing = false
 
@@ -104,6 +108,13 @@ class LauncherActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Не при восстановлении: интент тот же, а игрок ярлык второй раз не нажимал.
+        if (savedInstanceState == null) pendingShortcut = GameShortcut.gameFrom(intent)
+        if (pendingShortcut != null && !isTaskRoot) {
+            // Лаунчер открывали не со значка, и Android положил новый экран поверх открытой игры. Возвращаем её.
+            finish()
+            return
+        }
         applyFullscreen()
         LauncherLog.open(this)
         if (!StartupAccess.granted(this)) {
@@ -113,6 +124,12 @@ class LauncherActivity : Activity() {
             return
         }
         onAccessReady()
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        // Запуск -- из onResume: там же разбирается возврат из прошлой игры.
+        pendingShortcut = GameShortcut.gameFrom(intent)
     }
 
     private fun applyFullscreen() {
@@ -164,6 +181,7 @@ class LauncherActivity : Activity() {
             return
         }
         if (waitingAccess) return
+        val returned = awaitingGameReturn
         if (awaitingGameReturn) {
             awaitingGameReturn = false
             selectedGame = null
@@ -173,6 +191,7 @@ class LauncherActivity : Activity() {
             refreshChooserStatuses()
             refreshDriverStatus()
         }
+        if (pendingShortcut != null && !returned) scheduleCrashGuardCheck(0L)
     }
 
     override fun onDestroy() {
@@ -228,9 +247,35 @@ class LauncherActivity : Activity() {
                     )
                     if (screen == SCREEN_CHOOSER) refreshDriverStatus()
                     showDriverRemovedDialog(result)
+                } else {
+                    openPendingShortcut()
                 }
             }
         }, "driver-guard").start()
+    }
+
+    /**
+     * Игра с ярлыка идёт тем же путём, что и касание карточки. Только после разбора прошлой сессии:
+     * launchGame пишет новый маркер и стёр бы улики против драйвера.
+     */
+    private fun openPendingShortcut() {
+        val game = pendingShortcut ?: return
+        if (isFinishing) return
+        pendingShortcut = null
+        if (installing || driverBusy || pdaDialog?.isShowing == true) {
+            LauncherLog.write("ярлык ${game.id}: лаунчер занят, игру не запускаем")
+            return
+        }
+        LauncherLog.write("открыто с ярлыка: ${game.id}")
+        selectedGameIndex = game.ordinal
+        activeTab = TAB_GAME
+        if (screen == SCREEN_CHOOSER) {
+            switchTab(TAB_GAME, animate = false)
+            syncCardSelection()
+        } else {
+            showChooser()
+        }
+        onGameChosen(game)
     }
 
     private fun showDriverRemovedDialog(result: DriverCrashGuard.Result) {
@@ -244,6 +289,7 @@ class LauncherActivity : Activity() {
             title = if (ruText) "ДРАЙВЕР ОТКЛЮЧЁН" else "DRIVER DISABLED",
             message = msg,
             accentColor = PdaPalette.RED,
+            onClose = { openPendingShortcut() },
         )
     }
 
@@ -279,6 +325,7 @@ class LauncherActivity : Activity() {
 
     private fun createPdaDialog(title: String, accentColor: Int = PdaPalette.ACCENT, maxWidthDp: Float = 460f): Pair<Dialog, LinearLayout> {
         val dlg = Dialog(this)
+        pdaDialog = dlg
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
@@ -312,8 +359,14 @@ class LauncherActivity : Activity() {
         return dlg to body
     }
 
-    private fun showPdaMessageDialog(title: String, message: String, accentColor: Int = PdaPalette.ACCENT) {
+    private fun showPdaMessageDialog(
+        title: String,
+        message: String,
+        accentColor: Int = PdaPalette.ACCENT,
+        onClose: (() -> Unit)? = null,
+    ) {
         val (dlg, body) = createPdaDialog(title, accentColor, maxWidthDp = 420f)
+        if (onClose != null) dlg.setOnDismissListener { onClose() }
         body.addView(TextView(this).apply {
             text = message
             textSize = 13f
@@ -444,6 +497,8 @@ class LauncherActivity : Activity() {
             gravity = Gravity.CENTER
         }
         gameCards.clear()
+        val ruText = ru()
+        val canPin = GameShortcut.supported(this)
         val games = Game.entries
         for (i in games.indices) {
             val game = games[i]
@@ -459,10 +514,36 @@ class LauncherActivity : Activity() {
             val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
                 if (i > 0) leftMargin = dp(6)
             }
-            row.addView(card, lp)
+            if (!canPin) {
+                row.addView(card, lp)
+                continue
+            }
+            val column = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+            column.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+            column.addView(PdaButton(
+                this,
+                label = if (ruText) "ЯРЛЫК НА РАБОЧИЙ СТОЛ" else "ADD TO HOME SCREEN",
+                style = PdaButton.Style.GHOST,
+                textSp = 10.5f,
+                minHeightDp = 32f,
+                padHDp = 10f,
+            ).apply {
+                // Фокуса у кнопок КПК не видно, а выбор карточки с геймпада ведёт onKeyDown: пусть не перехватывает.
+                isFocusable = false
+                setOnClickListener { pinShortcut(game) }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)).apply { topMargin = dp(4) })
+            row.addView(column, lp)
         }
         panel.addView(row, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         return panel
+    }
+
+    private fun pinShortcut(game: Game) {
+        if (GameShortcut.pin(this, game, artworkFor(game), ru())) return
+        Toast.makeText(this, if (ru()) "Не удалось создать ярлык" else "Could not create shortcut", Toast.LENGTH_SHORT).show()
     }
 
     private fun syncCardSelection() {
@@ -1764,7 +1845,7 @@ class LauncherActivity : Activity() {
 
         /** Участники закрытого теста -- тот же список, что в титрах игр (android/tools/gen_credits.py). */
         private val TESTERS = listOf(
-            "Crusher Crafts", "Cyberfan228", "DistraickTheEnd", "elf_elder", "ezio", "Fatik", "LOSTEREST",
+            "A B [as]", "Carpp", "Crusher Crafts", "Cyberfan228", "DistraickTheEnd", "elf_elder", "ezio", "Fatik", "LOSTEREST",
             "Mamkinsunok99", "Man-Gosling", "Morphusss", "seven", "Unknownpaa", "Vadislav17", "VeLeS",
             "Бисквит official", "Жека бдбд", "Максим Мефаев", "Нафаня", "Никита.А", "Элин",
         )

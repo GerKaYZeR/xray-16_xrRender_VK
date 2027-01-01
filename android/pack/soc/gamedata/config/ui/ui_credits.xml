@@ -48,7 +48,7 @@
 
 
 
-				<!-- Mobile S.T.A.L.K.E.R.: создатель, поддержавшие и участники ЗБТ (gen_credits.py) -->
+				<!-- Mobile S.T.A.L.K.E.R.: создатель, поддержавшие и участники ЗБТ (gen_credits.py, узлов 40) -->
 				<auto_static start_time="2" length_sec="6" x="85" y="250" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
 					<text align="c" font="letterica25" color="ui_clr_1">st_thanks_creator</text>
 				</auto_static>
@@ -98,34 +98,37 @@
 					<text align="c" font="letterica25" color="ui_clr_1">st_thanks_beta_2</text>
 				</auto_static>
 				<auto_static start_time="17" length_sec="9" x="85" y="185" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
-					<text align="c" font="graffiti32" color="white">Crusher Crafts</text>
+					<text align="c" font="graffiti32" color="white">A B [as]</text>
 				</auto_static>
 				<auto_static start_time="17" length_sec="9" x="85" y="223" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
-					<text align="c" font="graffiti32" color="white">Cyberfan228</text>
+					<text align="c" font="graffiti32" color="white">Carpp</text>
 				</auto_static>
 				<auto_static start_time="17" length_sec="9" x="85" y="261" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
-					<text align="c" font="graffiti32" color="white">DistraickTheEnd</text>
+					<text align="c" font="graffiti32" color="white">Crusher Crafts</text>
 				</auto_static>
 				<auto_static start_time="17" length_sec="9" x="85" y="299" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
-					<text align="c" font="graffiti32" color="white">elf_elder</text>
+					<text align="c" font="graffiti32" color="white">Cyberfan228</text>
 				</auto_static>
 				<auto_static start_time="17" length_sec="9" x="85" y="337" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
-					<text align="c" font="graffiti32" color="white">ezio</text>
+					<text align="c" font="graffiti32" color="white">DistraickTheEnd</text>
 				</auto_static>
 				<auto_static start_time="17" length_sec="9" x="85" y="375" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
-					<text align="c" font="graffiti32" color="white">Fatik</text>
+					<text align="c" font="graffiti32" color="white">elf_elder</text>
 				</auto_static>
 				<auto_static start_time="17" length_sec="9" x="85" y="413" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
-					<text align="c" font="graffiti32" color="white">LOSTEREST</text>
+					<text align="c" font="graffiti32" color="white">ezio</text>
 				</auto_static>
 				<auto_static start_time="17" length_sec="9" x="85" y="451" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
-					<text align="c" font="graffiti32" color="white">Mamkinsunok99</text>
+					<text align="c" font="graffiti32" color="white">Fatik</text>
 				</auto_static>
 				<auto_static start_time="17" length_sec="9" x="85" y="489" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
-					<text align="c" font="graffiti32" color="white">Man-Gosling</text>
+					<text align="c" font="graffiti32" color="white">LOSTEREST</text>
 				</auto_static>
 				<auto_static start_time="17" length_sec="9" x="85" y="527" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
-					<text align="c" font="graffiti32" color="white">Morphusss</text>
+					<text align="c" font="graffiti32" color="white">Mamkinsunok99</text>
+				</auto_static>
+				<auto_static start_time="17" length_sec="9" x="85" y="565" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
+					<text align="c" font="graffiti32" color="white">Man-Gosling</text>
 				</auto_static>
 				<auto_static start_time="26" length_sec="9" x="85" y="100" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
 					<text align="c" font="letterica25" color="ui_clr_1">st_thanks_beta_1</text>
@@ -134,33 +137,36 @@
 					<text align="c" font="letterica25" color="ui_clr_1">st_thanks_beta_2</text>
 				</auto_static>
 				<auto_static start_time="26" length_sec="9" x="85" y="185" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
-					<text align="c" font="graffiti32" color="white">seven</text>
+					<text align="c" font="graffiti32" color="white">Morphusss</text>
 				</auto_static>
 				<auto_static start_time="26" length_sec="9" x="85" y="223" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
-					<text align="c" font="graffiti32" color="white">Unknownpaa</text>
+					<text align="c" font="graffiti32" color="white">seven</text>
 				</auto_static>
 				<auto_static start_time="26" length_sec="9" x="85" y="261" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
-					<text align="c" font="graffiti32" color="white">Vadislav17</text>
+					<text align="c" font="graffiti32" color="white">Unknownpaa</text>
 				</auto_static>
 				<auto_static start_time="26" length_sec="9" x="85" y="299" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
-					<text align="c" font="graffiti32" color="white">VeLeS</text>
+					<text align="c" font="graffiti32" color="white">Vadislav17</text>
 				</auto_static>
 				<auto_static start_time="26" length_sec="9" x="85" y="337" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
-					<text align="c" font="graffiti32" color="white">Бисквит official   </text>
+					<text align="c" font="graffiti32" color="white">VeLeS</text>
 				</auto_static>
 				<auto_static start_time="26" length_sec="9" x="85" y="375" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
-					<text align="c" font="graffiti32" color="white">Жека бдбд   </text>
+					<text align="c" font="graffiti32" color="white">Бисквит official   </text>
 				</auto_static>
 				<auto_static start_time="26" length_sec="9" x="85" y="413" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
-					<text align="c" font="graffiti32" color="white">Максим Мефаев   </text>
+					<text align="c" font="graffiti32" color="white">Жека бдбд   </text>
 				</auto_static>
 				<auto_static start_time="26" length_sec="9" x="85" y="451" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
-					<text align="c" font="graffiti32" color="white">Нафаня   </text>
+					<text align="c" font="graffiti32" color="white">Максим Мефаев   </text>
 				</auto_static>
 				<auto_static start_time="26" length_sec="9" x="85" y="489" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
-					<text align="c" font="graffiti32" color="white">Никита.А   </text>
+					<text align="c" font="graffiti32" color="white">Нафаня   </text>
 				</auto_static>
 				<auto_static start_time="26" length_sec="9" x="85" y="527" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
+					<text align="c" font="graffiti32" color="white">Никита.А   </text>
+				</auto_static>
+				<auto_static start_time="26" length_sec="9" x="85" y="565" width="700" height="40" light_anim="credits_head" la_cyclic="0" la_texture="0" la_alpha="1">
 					<text align="c" font="graffiti32" color="white">Элин   </text>
 				</auto_static>
 
