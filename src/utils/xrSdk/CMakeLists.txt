@@ -28,11 +28,40 @@ find_package(ZLIB REQUIRED)
 find_package(astcenc CONFIG REQUIRED)
 
 file(GLOB XRSDK_CORE CONFIGURE_DEPENDS core/*.cpp core/*.h)
-add_library(xrSdkCore STATIC ${XRSDK_CORE})
+file(GLOB XRSDK_DATA CONFIGURE_DEPENDS data/*)
+set(XRSDK_BUILTIN "${CMAKE_CURRENT_BINARY_DIR}/builtin.cpp")
+add_custom_command(OUTPUT "${XRSDK_BUILTIN}"
+    COMMAND ${CMAKE_COMMAND} "-DOUT=${XRSDK_BUILTIN}" "-DFILES=${XRSDK_DATA}" -P "${CMAKE_CURRENT_SOURCE_DIR}/core/embed.cmake"
+    DEPENDS ${XRSDK_DATA} core/embed.cmake VERBATIM)
+add_library(xrSdkCore STATIC ${XRSDK_CORE} "${XRSDK_BUILTIN}")
 target_include_directories(xrSdkCore PUBLIC core PRIVATE ../xrdb_astc SYSTEM PRIVATE "${XRSDK_ENGINE}/Externals/gli")
 target_link_libraries(xrSdkCore PUBLIC Threads::Threads PRIVATE ZLIB::ZLIB astcenc::astcenc)
+find_package(JPEG QUIET) # не обязателен: без него свои картинки -- только PNG и TGA
+if (JPEG_FOUND)
+    target_compile_definitions(xrSdkCore PRIVATE XRSDK_JPEG)
+    target_link_libraries(xrSdkCore PRIVATE JPEG::JPEG)
+endif()
 if (NOT MSVC)
     target_compile_options(xrSdkCore PRIVATE -Wall -Wextra)
+endif()
+
+# Lua -- та же, что в движке: проверка скриптов и проба их в просмотре. Собирается своим Makefile в копии, исходники не трогаем.
+set(XRSDK_LUAJIT "${XRSDK_ENGINE}/Externals/LuaJIT")
+find_program(XRSDK_MAKE NAMES make gmake)
+if (EXISTS "${XRSDK_LUAJIT}/src/lua.h" AND XRSDK_MAKE AND NOT MSVC)
+    set(LUA_OUT "${CMAKE_CURRENT_BINARY_DIR}/luajit")
+    add_custom_command(OUTPUT "${LUA_OUT}/src/libluajit.a"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${XRSDK_LUAJIT}/src" "${LUA_OUT}/src"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${XRSDK_LUAJIT}/dynasm" "${LUA_OUT}/dynasm"
+        COMMAND ${CMAKE_COMMAND} -E env --unset=MAKEFLAGS --unset=MAKELEVEL ${XRSDK_MAKE} -C "${LUA_OUT}/src" -j4 libluajit.a BUILDMODE=static
+        COMMENT "LuaJIT для SDK" VERBATIM)
+    add_custom_target(xrSdkLuaBuild DEPENDS "${LUA_OUT}/src/libluajit.a")
+    add_dependencies(xrSdkCore xrSdkLuaBuild)
+    target_compile_definitions(xrSdkCore PUBLIC XRSDK_LUA)
+    target_include_directories(xrSdkCore SYSTEM PUBLIC "${XRSDK_LUAJIT}/src")
+    target_link_libraries(xrSdkCore PUBLIC "${LUA_OUT}/src/libluajit.a" ${CMAKE_DL_LIBS} m)
+else()
+    message(STATUS "xrSdk: без LuaJIT, скрипты не проверяются")
 endif()
 
 add_executable(xrsdk cli/main.cpp)
@@ -52,6 +81,14 @@ if (SDL2_FOUND AND OPENGL_FOUND)
     target_include_directories(xrStudioImGui SYSTEM PUBLIC "${IMGUI}" "${IMGUI}/backends")
     target_link_libraries(xrStudioImGui PUBLIC SDL2::SDL2 OpenGL::GL ${CMAKE_DL_LIBS})
     target_link_libraries(xrStudio PRIVATE xrSdkCore xrStudioImGui)
+    # Звуки для пробы скриптов; без vorbisfile студия работает молча.
+    find_path(XRSDK_VORBIS_INCLUDE vorbis/vorbisfile.h)
+    find_library(XRSDK_VORBISFILE vorbisfile)
+    if (XRSDK_VORBIS_INCLUDE AND XRSDK_VORBISFILE)
+        target_compile_definitions(xrStudio PRIVATE XRSDK_OGG)
+        target_include_directories(xrStudio SYSTEM PRIVATE "${XRSDK_VORBIS_INCLUDE}")
+        target_link_libraries(xrStudio PRIVATE "${XRSDK_VORBISFILE}")
+    endif()
     if (NOT MSVC)
         target_compile_options(xrStudio PRIVATE -Wall -Wextra)
     endif()

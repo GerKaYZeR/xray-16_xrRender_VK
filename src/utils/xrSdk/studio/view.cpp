@@ -102,6 +102,53 @@ void Camera::look(float dx, float dy)
     }
 }
 
+void Camera::turn(float dx, float dy)
+{
+    yaw += dx * 0.005f;
+    pitch = std::clamp(pitch - dy * 0.005f, -1.55f, 1.55f);
+    float d[3];
+    direction(d);
+    for (int i = 0; i < 3; ++i)
+        target[i] = pos[i] + d[i] * distance;
+}
+
+void Camera::basis(float* d, float* r, float* u) const
+{
+    float up[3] = { 0, 1, 0 };
+    switch (axis)
+    {
+    case Axis::free: direction(d); break;
+    case Axis::front: d[0] = 0, d[1] = 0, d[2] = 1; break;
+    case Axis::side: d[0] = 1, d[1] = 0, d[2] = 0; break;
+    case Axis::top: d[0] = 0, d[1] = -1, d[2] = 0; up[1] = 0, up[2] = 1; break;
+    }
+    cross(up, d, r);
+    unit(r);
+    cross(d, r, u);
+}
+
+void Camera::ray(float x, float y, float aspect, float range, float* o, float* dir) const
+{
+    float d[3]{}, r[3]{}, u[3]{};
+    basis(d, r, u);
+    if (axis == Axis::free)
+    {
+        const float k = std::tan(fov * PI / 360);
+        for (int i = 0; i < 3; ++i)
+        {
+            o[i] = pos[i];
+            dir[i] = d[i] + r[i] * x * aspect * k + u[i] * y * k;
+        }
+        unit(dir);
+    }
+    else
+        for (int i = 0; i < 3; ++i)
+        {
+            o[i] = target[i] - d[i] * range + (r[i] * x * aspect + u[i] * y) * scale;
+            dir[i] = d[i];
+        }
+}
+
 void Camera::pan(float dx, float dy, float height)
 {
     if (axis != Axis::free)
@@ -158,20 +205,10 @@ void Camera::fly(float right, float up, float forward, float seconds)
 
 Matrix Camera::view_projection(float aspect, float range) const
 {
-    float d[3]{}, up[3] = { 0, 1, 0 }, eye[3];
-    switch (axis)
-    {
-    case Axis::free: direction(d); break;
-    case Axis::front: d[0] = 0, d[1] = 0, d[2] = 1; break;
-    case Axis::side: d[0] = 1, d[1] = 0, d[2] = 0; break;
-    case Axis::top: d[0] = 0, d[1] = -1, d[2] = 0; up[1] = 0, up[2] = 1; break;
-    }
+    float d[3]{}, eye[3], r[3]{}, u[3]{};
+    basis(d, r, u);
     for (int i = 0; i < 3; ++i)
         eye[i] = axis == Axis::free ? pos[i] : target[i] - d[i] * range;
-    float r[3], u[3];
-    cross(up, d, r);
-    unit(r);
-    cross(d, r, u);
     Matrix v;
     for (int i = 0; i < 3; ++i)
     {
@@ -206,10 +243,11 @@ Matrix Camera::view_projection(float aspect, float range) const
 
 static const char* const VS = R"(#version 330 core
 layout(location = 0) in vec3 P; layout(location = 1) in vec3 N; layout(location = 2) in vec2 T;
-uniform mat4 vp; uniform mat4 world; out vec3 n; out vec2 t;
-void main() { gl_Position = vp * (world * vec4(P, 1.0)); n = mat3(world) * N; t = T; })";
+uniform mat4 vp; uniform mat4 world; out vec3 n; out vec3 w; out vec2 t;
+void main() { vec4 q = world * vec4(P, 1.0); gl_Position = vp * q; w = q.xyz; n = transpose(inverse(mat3(world))) * N; t = T; })";
 static const char* const FS = R"(#version 330 core
-in vec3 n; in vec2 t; out vec4 o; uniform int mode; uniform int cutout; uniform vec4 color; uniform sampler2D s;
+in vec3 n; in vec3 w; in vec2 t; out vec4 o; uniform int mode; uniform int cutout; uniform vec4 color; uniform sampler2D s;
+uniform int lights; uniform vec4 at[8]; uniform vec3 light[8]; uniform vec3 ambient; // lights < 0 -- дежурный свет
 void main() {
     if (mode == 4) { o = color; return; }
     vec4 c = mode == 0 ? texture(s, t) : vec4(0.47, 0.46, 0.44, 1.0);
@@ -217,8 +255,16 @@ void main() {
     vec3 v = dot(n, n) > 0.0001 ? normalize(n) : vec3(0.0, 1.0, 0.0);
     if (mode == 2) { o = vec4(v * 0.5 + 0.5, 1.0); return; }
     if (mode == 3) { vec2 k = floor(t * 8.0); float q = mod(k.x + k.y, 2.0); c = vec4(mix(vec3(0.25, 0.45, 0.75), vec3(0.85), q), 1.0); }
-    float light = 0.62 + 0.25 * v.y + 0.75 * max(dot(v, normalize(vec3(0.45, 0.75, -0.5))), 0.0);
-    o = vec4(c.rgb * light * color.rgb, cutout == 2 ? max(c.a, 0.15) : 1.0);
+    vec3 sum = vec3(0.62 + 0.25 * v.y + 0.75 * max(dot(v, normalize(vec3(0.45, 0.75, -0.5))), 0.0));
+    if (lights >= 0) {
+        sum = ambient * (1.0 + 0.3 * v.y);
+        for (int i = 0; i < lights; ++i) {
+            if (at[i].w == 0.0) { sum += light[i] * max(dot(v, -at[i].xyz), 0.0); continue; }
+            vec3 d = at[i].xyz - w; float r = length(d), k = clamp(1.0 - r / at[i].w, 0.0, 1.0);
+            sum += light[i] * k * k * max(dot(v, d / max(r, 0.001)), 0.0);
+        }
+    }
+    o = vec4(c.rgb * sum * color.rgb, cutout == 2 ? max(c.a, 0.15) : 1.0);
 })";
 
 bool Viewer::init(std::string& error)
@@ -250,6 +296,10 @@ bool Viewer::init(std::string& error)
     u_color = gl::GetUniformLocation(program, "color");
     u_texture = gl::GetUniformLocation(program, "s");
     u_cutout = gl::GetUniformLocation(program, "cutout");
+    u_lights = gl::GetUniformLocation(program, "lights");
+    u_at = gl::GetUniformLocation(program, "at");
+    u_light = gl::GetUniformLocation(program, "light");
+    u_ambient = gl::GetUniformLocation(program, "ambient");
     gl::GenVertexArrays(1, &line_vao);
     gl::GenBuffers(1, &line_vbo);
     gl::BindVertexArray(line_vao);
@@ -260,43 +310,73 @@ bool Viewer::init(std::string& error)
     return true;
 }
 
+void Viewer::upload(Mesh& mesh, std::shared_ptr<const Model> m)
+{
+    if (mesh.vao)
+    {
+        gl::DeleteVertexArrays(1, &mesh.vao);
+        gl::DeleteBuffers(1, &mesh.vbo);
+        gl::DeleteBuffers(1, &mesh.ibo);
+        mesh.vao = mesh.vbo = mesh.ibo = 0;
+    }
+    mesh.model = std::move(m);
+    if (mesh.model)
+    {
+        gl::GenVertexArrays(1, &mesh.vao);
+        gl::GenBuffers(1, &mesh.vbo);
+        gl::GenBuffers(1, &mesh.ibo);
+        gl::BindVertexArray(mesh.vao);
+        gl::BindBuffer(GL_ARRAY_BUFFER, mesh.vbo);
+        gl::BufferData(GL_ARRAY_BUFFER, GLsizeiptr(mesh.model->vertices.size() * sizeof(Vertex)), mesh.model->vertices.data(), GL_STATIC_DRAW);
+        gl::BindBuffer(GL_ELEMENT_ARRAY_BUFFER, mesh.ibo);
+        gl::BufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(mesh.model->indices.size() * 4), mesh.model->indices.data(), GL_STATIC_DRAW);
+        for (const auto& [slot, count, at] : { std::tuple{ 0u, 3, 0 }, std::tuple{ 1u, 3, 12 }, std::tuple{ 2u, 2, 24 } })
+        {
+            gl::EnableVertexAttribArray(slot);
+            gl::VertexAttribPointer(slot, count, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<const void*>(intptr_t(at)));
+        }
+        gl::BindVertexArray(0);
+    }
+    sort(mesh);
+}
+
 void Viewer::set_model(std::shared_ptr<const Model> m)
 {
-    if (vao)
-    {
-        gl::DeleteVertexArrays(1, &vao);
-        gl::DeleteBuffers(1, &vbo);
-        gl::DeleteBuffers(1, &ibo);
-        vao = vbo = ibo = 0;
-    }
-    current = std::move(m);
-    order.clear();
-    if (!current)
+    if (meshes[1].model)
+        upload(meshes[1], nullptr);
+    props_marked.clear();
+    upload(meshes[0], std::move(m));
+}
+
+void Viewer::set_props(std::shared_ptr<const Model> m) { upload(meshes[1], std::move(m)); }
+
+float Viewer::range() const
+{
+    float r = least_range;
+    if (const Model* m = model(); m && m->box.valid())
+        for (int i = 0; i < 3; ++i)
+            r = std::max(r, m->box.max[i] - m->box.min[i]);
+    return r;
+}
+
+void Viewer::sort(Mesh& mesh)
+{
+    mesh.order.clear();
+    if (!mesh.model)
         return;
-    gl::GenVertexArrays(1, &vao);
-    gl::GenBuffers(1, &vbo);
-    gl::GenBuffers(1, &ibo);
-    gl::BindVertexArray(vao);
-    gl::BindBuffer(GL_ARRAY_BUFFER, vbo);
-    gl::BufferData(GL_ARRAY_BUFFER, GLsizeiptr(current->vertices.size() * sizeof(Vertex)), current->vertices.data(), GL_STATIC_DRAW);
-    gl::BindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
-    gl::BufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(current->indices.size() * 4), current->indices.data(), GL_STATIC_DRAW);
-    for (const auto& [slot, count, at] : { std::tuple{ 0u, 3, 0 }, std::tuple{ 1u, 3, 12 }, std::tuple{ 2u, 2, 24 } })
-    {
-        gl::EnableVertexAttribArray(slot);
-        gl::VertexAttribPointer(slot, count, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<const void*>(intptr_t(at)));
-    }
-    gl::BindVertexArray(0);
-    for (u32 i = 0; i < current->parts.size(); ++i)
-        order.push_back(i);
-    const Model& k = *current;
-    std::stable_sort(order.begin(), order.end(), [&](u32 a, u32 b)
+    const Model& k = *mesh.model;
+    for (u32 i = 0; i < k.parts.size(); ++i)
+        mesh.order.push_back(i);
+    std::stable_sort(mesh.order.begin(), mesh.order.end(), [&](u32 a, u32 b)
         {
             const Part &x = k.parts[a], &y = k.parts[b];
             const bool bx = k.materials[x.material].blend, by = k.materials[y.material].blend;
             return bx != by ? by : x.material < y.material; // прозрачное -- последним
         });
 }
+
+void Viewer::refresh() { sort(meshes[0]); }
+void Viewer::refresh_props() { sort(meshes[1]); }
 
 void Viewer::lines(const std::vector<float>& points, const float* color, const Matrix& vp)
 {
@@ -348,11 +428,7 @@ GLuint Viewer::render(int slot, int w, int h, const Camera& camera, const ViewOp
     glDepthFunc(GL_LEQUAL);
     glDisable(GL_BLEND);
 
-    float range = 10;
-    if (current)
-        for (int i = 0; i < 3; ++i)
-            range = std::max(range, current->box.max[i] - current->box.min[i]);
-    const Matrix vp = camera.view_projection(float(w) / float(h), range);
+    const Matrix vp = camera.view_projection(float(w) / float(h), range());
     gl::UseProgram(program);
     gl::Uniform1i(u_texture, 0);
     gl::ActiveTexture(GL_TEXTURE0);
@@ -382,10 +458,13 @@ GLuint Viewer::render(int slot, int w, int h, const Camera& camera, const ViewOp
     }
 
     drawn_parts = drawn_triangles = 0;
-    if (current && vao)
+    for (const Mesh& mesh : meshes)
     {
-        const Model& k = *current;
-        gl::BindVertexArray(vao);
+        if (!mesh.vao)
+            continue;
+        const Model& k = *mesh.model;
+        const std::vector<char>& picked = &mesh == meshes ? marked : props_marked;
+        gl::BindVertexArray(mesh.vao);
         gl::UniformMatrix4fv(u_vp, 1, GL_FALSE, vp.m);
         static const Matrix one;
         if (options.backfaces)
@@ -396,12 +475,27 @@ GLuint Viewer::render(int slot, int w, int h, const Camera& camera, const ViewOp
             glCullFace(GL_BACK);
             glFrontFace(GL_CW); // порядок вершин в игре -- по часовой
         }
-        const int mode = options.wire ? 1 : int(options.shade);
+        const int mode = options.wire ? 1 : int(options.shade), count = int(std::min<size_t>(lights.size(), 8));
+        gl::Uniform1i(u_lights, lit ? count : -1);
+        float at[8][4], light[8][3];
+        for (int i = 0; i < count; ++i)
+        {
+            std::memcpy(at[i], lights[size_t(i)].at, 12);
+            at[i][3] = lights[size_t(i)].range;
+            std::memcpy(light[i], lights[size_t(i)].color, 12);
+        }
+        if (count)
+        {
+            gl::Uniform4fv(u_at, count, at[0]);
+            gl::Uniform3fv(u_light, count, light[0]);
+        }
+        gl::Uniform3fv(u_ambient, 1, ambient);
         glPolygonMode(GL_FRONT_AND_BACK, options.wire ? GL_LINE : GL_FILL);
         gl::Uniform1i(u_mode, mode);
         u32 material = ~0u;
+        char mark = 0;
         int matrix = -2;
-        for (const u32 id : order)
+        for (const u32 id : mesh.order)
         {
             const Part& p = k.parts[id];
             // Ящик целиком за одной из плоскостей обзора -- не рисуем.
@@ -421,12 +515,17 @@ GLuint Viewer::render(int slot, int w, int h, const Camera& camera, const ViewOp
             }
             if (outside)
                 continue;
-            if (p.material != material)
+            const char own = id < picked.size() ? picked[id] : 0;
+            if (p.material != material || own != mark)
             {
                 material = p.material;
+                mark = own;
                 const Material& m = k.materials[material];
                 const bool dim = options.only_material >= 0 && options.only_material != int(material);
-                gl::Uniform4f(u_color, dim ? 0.3f : 1, dim ? 0.3f : 1, dim ? 0.34f : 1, 1);
+                if (mark)
+                    gl::Uniform4f(u_color, 1.25f, 1.1f, 0.8f, 1);
+                else
+                    gl::Uniform4f(u_color, dim ? 0.3f : 1, dim ? 0.3f : 1, dim ? 0.34f : 1, 1);
                 gl::Uniform1i(u_cutout, m.blend ? 2 : m.cutout ? 1 : 0);
                 if (m.blend && !options.wire && options.shade == Shade::texture)
                 {
@@ -476,5 +575,19 @@ GLuint Viewer::render(int slot, int w, int h, const Camera& camera, const ViewOp
     glDisable(GL_DEPTH_TEST);
     gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
     return t.color;
+}
+
+GLuint Viewer::snapshot(int slot)
+{
+    const Target& t = targets[slot];
+    GLuint copy = 0;
+    glGenTextures(1, &copy);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, t.fbo);
+    glBindTexture(GL_TEXTURE_2D, copy);
+    glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 0, 0, t.w, t.h, 0);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    return copy;
 }
 } // namespace xrsdk

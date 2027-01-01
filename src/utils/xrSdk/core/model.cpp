@@ -171,7 +171,8 @@ void place_bones(Model& m, Reader ik)
     {
         const u32 version = ik.get<u32>();
         ik.text();                            // материал
-        ik.skip(2 + 2 + 60 + 16 + 32);        // форма: вид, флаги, ящик, шар, цилиндр
+        m.solid = ik.get<u16>() != 0 || m.solid; // форма: вид (0 -- нет), флаги, ящик, шар, цилиндр
+        ik.skip(2 + 60 + 16 + 32);
         ik.skip(4 + 3 * 16 + 8);              // сустав: вид, пределы по трём осям, пружина и гашение
         ik.skip(4 + 4 + 4);                   // флаги, сила и момент разрыва
         if (version > 0)
@@ -548,7 +549,7 @@ bool save_obj(const fs::path& path, const Model& m, const std::string& textures,
         for (u32 i = 0; i + 2 < p.count; i += 3)
         {
             const u32 a = at + m.indices[p.first + i], b = at + m.indices[p.first + i + 1], c = at + m.indices[p.first + i + 2];
-            obj += format("f %u/%u/%u %u/%u/%u %u/%u/%u\n", a, a, a, b, b, b, c, c, c);
+            obj += format("f %u/%u/%u %u/%u/%u %u/%u/%u\n", a, a, a, c, c, c, b, b, b); // и обход граней в обратную сторону
         }
         at += top;
     }

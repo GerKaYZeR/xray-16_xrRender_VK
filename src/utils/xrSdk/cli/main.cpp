@@ -1,7 +1,12 @@
 // xrsdk -- командная строка SDK: то же ядро, что у xrStudio, для сборок из скриптов.
+#include "level_build.h"
+#include "testground.h"
+#include "import.h"
 #include "model.h"
 #include "process.h"
 #include "project.h"
+#include "script.h"
+#include "spawn.h"
 #include "texture.h"
 
 #include <cstdio>
@@ -23,10 +28,18 @@ static int usage()
           "xrsdk game ПАПКА                      какая игра, источники файлов, сколько чего\n"
           "xrsdk get ПАПКА ФАЙЛ КУДА             достать файл из игры; .png и .obj -- с переводом\n"
           "xrsdk check ПАПКА [часть имени]       открыть все текстуры и модели, показать негодные\n"
-          "xrsdk new ПАПКА_ИГРЫ ПАПКА_ПРОЕКТА    новый проект мода\n"
+          "xrsdk new ПРОЕКТ                       своя игра: пустой проект, файлы Сталкера не нужны\n"
+          "xrsdk new ИГРА ПРОЕКТ                  мод: проект поверх папки игры\n"
+          "xrsdk import ПРОЕКТ ФАЙЛЫ...           картинки и модели (PNG, TGA, JPEG, OBJ, GLB) в DDS и OGF;\n"
+          "                                       --folder ПОДПАПКА, --scale N, --item предмет с физикой, --static без неё\n"
           "xrsdk take ПРОЕКТ ФАЙЛ...             взять файлы игры в проект, чтобы править\n"
           "xrsdk build ПРОЕКТ pc|android|both    собрать мод в архивы\n"
           "xrsdk stage ПРОЕКТ                    папка, из которой движок запускается с модом\n"
+          "xrsdk play ПРОЕКТ [СЦЕНА] [--stage]   своя игра: собрать сцену и запустить в движке; --stage -- только собрать\n"
+          "xrsdk export ПРОЕКТ [СЦЕНА]           готовая игра папкой в out/game: движок внутри, SDK для запуска не нужен\n"
+          "xrsdk testground ПРОЕКТ/gamedata      полигон шейдеров: материалы, лужи, лампы, дерево, камыш, манекен\n"
+          "xrsdk spawn unpack ИГРА [КУДА] [ФАЙЛ] all.spawn -> текст; ИГРА -- папка игры или проекта, у проекта текст ложится в spawn\n"
+          "xrsdk spawn pack ИГРА [ОТКУДА] [ФАЙЛ] текст -> all.spawn, ошибки с файлом и строкой\n"
           "xrsdk phones                          какие телефоны подключены\n"
           "xrsdk send ПРОЕКТ [ТЕЛЕФОН]           собрать под Android и положить в папку игры на телефоне\n", stderr);
     return 2;
@@ -82,20 +95,121 @@ int main(int argc, char** argv)
             printf("%s  %s\n", path_utf8(p).c_str(), human_size(fs::file_size(p)).c_str());
         return 0;
     }
-    if (a[0] == "new" && a.size() > 2)
+    if (a[0] == "new")
     {
+        // new ПАПКА_ПРОЕКТА -- своя игра; new ПАПКА_ИГРЫ ПАПКА_ПРОЕКТА -- мод
         Project p;
-        p.base = fs::absolute(utf8_path(a[1]));
-        p.folder = fs::absolute(utf8_path(a[2]));
-        p.game = detect_game(p.base);
+        p.game = Game::custom;
+        if (a.size() > 2)
+        {
+            p.base = fs::absolute(utf8_path(a[1]));
+            if (!fs::is_directory(p.base))
+                return fail("нет такой папки: " + a[1]);
+            p.game = detect_game(p.base);
+        }
+        p.folder = fs::absolute(utf8_path(a[a.size() > 2 ? 2 : 1])).lexically_normal();
+        if (p.folder.filename().empty())
+            p.folder = p.folder.parent_path();
         p.name = path_utf8(p.folder.filename());
-        if (!fs::is_directory(p.base))
-            return fail("нет такой папки: " + a[1]);
-        if (fs::exists(p.file()))
-            return fail("проект уже есть: " + path_utf8(p.file()));
-        if (!p.save(error))
+        if (!create_project(p, error))
             return fail(error);
         printf("%s: %s\n", game_title(p.game), path_utf8(p.file()).c_str());
+        return 0;
+    }
+    if ((a[0] == "play" || a[0] == "export") && a.size() > 1)
+    {
+        // play ПРОЕКТ [СЦЕНА] [--stage] -- собрать сцену и запустить её в движке; --stage -- только собрать
+        Project p;
+        fs::path file = utf8_path(a[1]), where;
+        if (fs::is_directory(file))
+            file /= "project.xrsdk";
+        if (!Project::load(file, p, error))
+            return fail(error);
+        const bool only = a.back() == "--stage";
+        const std::string name = a.size() > 2 && a[2] != "--stage" ? a[2] : "main";
+        bytes text;
+        Scene scene;
+        if (!read_file(p.gamedata() / "scenes" / utf8_path(name + ".xrscene"), text))
+            return fail("нет сцены scenes/" + name + ".xrscene");
+        Progress progress;
+        if (!Scene::parse({ reinterpret_cast<const char*>(text.data()), text.size() }, scene, error) ||
+            !(a[0] == "export" ? export_game : stage_scene)(p, scene, asset_name(name), progress, where, error) ||
+            (!only && a[0] == "play" && !start_detached(scene_arguments(p, asset_name(name)), where, error)))
+            return fail(error);
+        printf("%s\n", path_utf8(where).c_str());
+        return 0;
+    }
+    if (a[0] == "testground" && a.size() > 1)
+    {
+        // testground GAMEDATA -- полигон для шейдеров: scenes/poligon.xrscene со своими картинками и моделями
+        if (!write_testground(utf8_path(a[1]), error))
+            return fail(error);
+        printf("готово: scenes/poligon.xrscene\n");
+        return 0;
+    }
+    if (a[0] == "bake" && a.size() > 3)
+    {
+        // bake СЦЕНА.xrscene GAMEDATA ИМЯ -- уровень для движка без игры
+        bytes file;
+        if (!read_file(utf8_path(a[1]), file))
+            return fail("не читается " + a[1]);
+        Scene scene;
+        if (!Scene::parse({ reinterpret_cast<const char*>(file.data()), file.size() }, scene, error))
+            return fail(error);
+        const fs::path gamedata = utf8_path(a[2]);
+        const auto load = [&](const std::string& path, Model& out, std::string& why)
+        {
+            std::string name = path;
+            for (char& c : name)
+                c = c == '\\' ? '/' : c;
+            bytes data;
+            if (!read_file(gamedata / utf8_path(name), data))
+            {
+                why = "нет файла " + path;
+                return false;
+            }
+            return load_ogf(data, out, why);
+        };
+        LevelBuild level;
+        if (!build_level(scene, load, level, error) || !write_level(gamedata, a[3], level, error))
+            return fail(error);
+        for (const std::string& n : level.notes)
+            printf("  %s\n", n.c_str());
+        printf("%s: граней %zu, вершин %zu, кусков %zu\n", a[3].c_str(), level.triangles, level.vertices, level.pieces);
+        return 0;
+    }
+    if (a[0] == "import" && a.size() > 2)
+    {
+        Project p;
+        fs::path file = utf8_path(a[1]);
+        if (fs::is_directory(file))
+            file /= "project.xrsdk";
+        if (!Project::load(file, p, error))
+            return fail(error);
+        ImportOptions o;
+        o.physics = !p.own();
+        std::vector<std::string> files;
+        for (size_t i = 2; i < a.size(); ++i)
+            if (a[i] == "--folder" && i + 1 < a.size())
+                o.folder = a[++i];
+            else if (a[i] == "--scale" && i + 1 < a.size())
+                o.scale = float(atof(a[++i].c_str()));
+            else if (a[i] == "--item")
+                o.physics = true;
+            else if (a[i] == "--static")
+                o.physics = false;
+            else
+                files.push_back(a[i]);
+        if (!(o.scale > 0))
+            return fail("масштаб должен быть больше нуля");
+        for (const std::string& f : files)
+        {
+            std::vector<std::string> made;
+            if (!import_file(utf8_path(f), p.gamedata(), o, made, error))
+                return fail(error);
+            for (const std::string& m : made)
+                printf("%s\n", m.c_str());
+        }
         return 0;
     }
     if (a[0] == "take" || a[0] == "build" || a[0] == "stage" || a[0] == "send")
@@ -165,6 +279,55 @@ int main(int argc, char** argv)
             return 0;
         }
         return usage();
+    }
+    if (a[0] == "spawn" && a.size() > 2 && (a[1] == "unpack" || a[1] == "pack"))
+    {
+        Project p;
+        fs::path file = utf8_path(a[2]);
+        if (fs::is_directory(file) && fs::exists(file / "project.xrsdk"))
+            file /= "project.xrsdk";
+        if (fs::is_directory(file))
+            p.base = file;
+        else if (!Project::load(file, p, error))
+            return fail(error);
+        if (p.folder.empty() && a.size() < (a[1] == "pack" ? 5 : 4))
+            return usage();
+        Vfs vfs;
+        vfs.mount(p.base, p.folder, progress);
+        SpawnClasses classes;
+        if (!classes.load(vfs, error))
+            return fail(error);
+        const fs::path folder = a.size() > 3 ? utf8_path(a[3]) : p.spawn();
+        const fs::path binary = a.size() > 4 ? utf8_path(a[4]) : p.folder.empty() ? fs::path() : p.gamedata() / "spawns" / "all.spawn";
+        bytes data, graph;
+        vfs.read("game.graph", graph);
+        SpawnStats stats;
+        if (a[1] == "unpack")
+        {
+            if (a.size() > 4 ? !read_file(binary, data) : !vfs.read("spawns\\all.spawn", data))
+                return fail("не читается all.spawn");
+            if (!spawn_unpack(data, graph, classes, folder, stats, error))
+                return fail(error);
+        }
+        else
+        {
+            std::vector<Issue> issues;
+            const bool ok = spawn_pack(folder, graph, classes, &vfs, data, stats, issues);
+            size_t bad = 0;
+            for (const Issue& i : issues)
+            {
+                bad += i.level == 2;
+                printf("%s %s\n", i.level == 2 ? "ОШИБКА" : "!", describe(i).c_str());
+            }
+            if (!ok)
+                return fail(format("не собрано, ошибок %zu", bad));
+            if (!write_file(binary, data, error))
+                return fail(error);
+            if (stats.scripts && !p.folder.empty() && !connect_scripts(vfs, p, error))
+                return fail(error);
+        }
+        printf("%s: объектов %zu, путей %zu, файлов %zu, не разобрано %zu\n", path_utf8(a[1] == "unpack" ? folder : binary).c_str(), stats.objects, stats.paths, stats.files, stats.raw);
+        return 0;
     }
     if (a[0] == "game" || a[0] == "get" || a[0] == "check")
     {

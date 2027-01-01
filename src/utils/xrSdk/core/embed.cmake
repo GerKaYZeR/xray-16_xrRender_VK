@@ -1,0 +1,12 @@
+# Файлы из data -- внутрь программы: cmake -DOUT=файл.cpp -DFILES="a;b" -P embed.cmake
+set(text "#include \"builtin.h\"\nnamespace xrsdk\n{\n")
+set(list "")
+foreach (f ${FILES})
+    get_filename_component(name "${f}" NAME)
+    string(MAKE_C_IDENTIFIER "${name}" id)
+    file(READ "${f}" hex HEX)
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," hex "${hex}")
+    string(APPEND text "static const u8 ${id}[] = {${hex}};\n")
+    string(APPEND list "    if (name == \"${name}\")\n        return { ${id}, ${id} + sizeof ${id} };\n")
+endforeach()
+file(WRITE "${OUT}" "${text}bytes builtin(std::string_view name)\n{\n${list}    return {};\n}\n}\n")

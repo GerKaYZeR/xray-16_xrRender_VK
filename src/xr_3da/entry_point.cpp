@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "scene_module.h"
 
 #include "xrEngine/x_ray.h"
 #include "xrGame/xrGame.h"
@@ -79,7 +80,11 @@ struct tracy_raii
 int entry_point(pcstr commandLine)
 {
     tracy_raii raii;
-    auto* game = strstr(commandLine, "-nogame") ? nullptr : &xrGame;
+    GameModule* game = &xrGame;
+    if (strstr(commandLine, "-scene"))
+        game = &sceneModule;
+    else if (strstr(commandLine, "-nogame"))
+        game = nullptr;
 
     CApplication app{ commandLine, game, s_render_modules };
 

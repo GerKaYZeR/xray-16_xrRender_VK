@@ -1,5 +1,9 @@
 #include "app.h"
 
+#include "scene_editor.h"
+#include "import.h"
+#include "testground.h"
+
 #include <algorithm>
 #include <cstdlib>
 
@@ -129,6 +133,12 @@ TextureCache::TextureCache(const App& a) : app(a)
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 2, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    const u8 grey[4] = { 176, 178, 182, 255 };
+    glGenTextures(1, &plain);
+    glBindTexture(GL_TEXTURE_2D, plain);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, grey);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     thread = std::thread([this] { run(); });
 }
 
@@ -145,7 +155,7 @@ TextureCache::~TextureCache()
 GLuint TextureCache::texture(const std::string& name)
 {
     if (name.empty())
-        return checker;
+        return plain;
     const auto [it, fresh] = ready.try_emplace(name, 0);
     if (fresh)
     {
@@ -169,6 +179,13 @@ void TextureCache::clear(const std::string& level_folder)
     done.clear();
     folder = level_folder;
     ++generation;
+}
+
+void TextureCache::retry()
+{
+    for (const std::string& m : missing)
+        ready.erase(m);
+    missing.clear();
 }
 
 size_t TextureCache::waiting() const
@@ -242,6 +259,8 @@ void TextureCache::poll()
 
 // ------------------------------------------------------------------------------------------------ редактор
 
+App::~App() = default;
+
 App::App()
 {
     jobs.progress.log = [this](const std::string& s) { log(s); };
@@ -289,11 +308,14 @@ void App::open_game(const fs::path& base, const fs::path& folder)
     jobs.add("Читаю файлы игры", [=](Progress& p) { fresh->mount(base, folder, p); },
         [=, this]
         {
-            if (fresh->files().empty())
+            if (fresh->files().empty() && folder.empty())
             {
                 log("В папке нет файлов игры: " + path_utf8(base), 2);
                 return;
             }
+            std::error_code gone;
+            if (!base.empty() && !fs::is_directory(base, gone))
+                log("Папки игры больше нет: " + path_utf8(base) + ". Видны только файлы проекта, новый путь задаётся в «Проекте»", 1);
             {
                 std::unique_lock guard(vfs_lock);
                 vfs = fresh;
@@ -305,24 +327,206 @@ void App::open_game(const fs::path& base, const fs::path& folder)
                 project.game = detect_game(base);
                 project.name = folder.empty() ? "" : path_utf8(folder.filename());
             }
-            levels.clear();
-            for (const File& f : fresh->files())
-                if (f.path.rfind("levels\\", 0) == 0 && ends_with(f.path, "\\level.geom"))
-                    levels.push_back(f.path.substr(0, f.path.size() - 11));
+            list_folders();
             ++files_version;
+            set_document({});
+            problems.clear();
             if (textures)
                 textures->clear();
-            viewer.set_model(nullptr);
-            doc = {};
-            log(format("%s: файлов %zu, источников %zu, уровней %zu", game_title(project.game), fresh->files().size(), fresh->sources.size(), levels.size()));
+            if (base.empty())
+                log(format("Проект «%s»: файлов %zu, сцен %zu", project.name.c_str(), fresh->files().size(), scenes.size()));
+            else
+                log(format("%s: файлов %zu, источников %zu, уровней %zu", game_title(project.game), fresh->files().size(), fresh->sources.size(), levels.size()));
             for (const std::string& s : fresh->problems)
                 log(s, 1);
             const std::string entry = path_utf8(folder.empty() ? base : project.file());
             std::erase(recent, entry);
             recent.insert(recent.begin(), entry);
-            if (recent.size() > 12)
-                recent.resize(12);
+            if (recent.size() > 40)
+                recent.resize(40);
             save_settings();
+            if (base.empty() && !scenes.empty()) // своя игра открывается сразу сценой
+                open_file(scenes.front());
+        });
+}
+
+void App::list_folders()
+{
+    levels.clear();
+    scenes.clear();
+    for (const File& f : vfs->files())
+        if (f.path.rfind("levels\\", 0) == 0 && ends_with(f.path, "\\level.geom"))
+            levels.push_back(f.path.substr(0, f.path.size() - 11));
+        else if (ends_with(f.path, ".xrscene"))
+            scenes.push_back(f.path);
+}
+
+bool App::new_project(const Project& p, std::string& error)
+{
+    if (!create_project(p, error))
+        return false;
+    open_project(p.file());
+    return true;
+}
+
+void App::forget(const std::string& path)
+{
+    std::erase(recent, path);
+    save_settings();
+    list_recent();
+}
+
+void App::list_recent()
+{
+    cards.clear();
+    for (const std::string& r : recent)
+    {
+        Recent c;
+        c.path = r;
+        c.project = ends_with(r, ".xrsdk");
+        std::error_code ec;
+        std::string error;
+        Project p;
+        const fs::path where = utf8_path(r);
+        c.lost = !fs::exists(where, ec);
+        if (!c.project)
+        {
+            c.name = path_utf8(where.filename());
+            c.about = c.lost ? "папки больше нет" : std::string("просмотр, ") + game_title(detect_game(where));
+        }
+        else if (Project::load(where, p, error))
+        {
+            c.name = p.name;
+            c.about = p.own() ? "своя игра" : std::string("мод: ") + game_title(p.game);
+        }
+        else
+        {
+            c.name = path_utf8(where.parent_path().filename());
+            c.about = c.lost ? "проекта здесь больше нет" : "не открывается: " + error;
+        }
+        cards.push_back(std::move(c));
+    }
+}
+
+void App::new_scene(const std::string& name)
+{
+    const std::string file = "scenes\\" + asset_name(name) + ".xrscene";
+    fs::path where;
+    std::string error;
+    std::error_code ec;
+    if (project.folder.empty() || !inside(project.gamedata(), file, where))
+        return;
+    if (fs::exists(where, ec))
+        log("Такая сцена уже есть: " + file, 1);
+    else if (!Scene::sample().save(where, error))
+    {
+        log(error, 2);
+        return;
+    }
+    rescan();
+    open_file(file);
+}
+
+void App::import_files(const std::vector<std::string>& files, const ImportOptions& options)
+{
+    if (project.folder.empty() || files.empty())
+    {
+        log("Чтобы добавить свои файлы, нужен проект", 1);
+        return;
+    }
+    const fs::path to = project.gamedata();
+    auto made = std::make_shared<std::vector<std::string>>();
+    auto errors = std::make_shared<std::vector<std::string>>();
+    jobs.add("Импорт", [=](Progress& p)
+        {
+            p.total = files.size();
+            for (const std::string& f : files)
+            {
+                if (p.cancel)
+                    break;
+                std::string error;
+                if (!import_file(utf8_path(f), to, options, *made, error))
+                    errors->push_back(error);
+                ++p.done;
+            }
+        },
+        [=, this]
+        {
+            for (const std::string& m : *made)
+                log("Импорт: " + m);
+            for (const std::string& e : *errors)
+                log(e, 2);
+            rescan();
+            if (!made->empty() && doc.kind != DocKind::scene && !doc.dirty)
+                open_file(made->back()); // последняя -- сама модель, картинки идут перед ней
+        });
+}
+
+// all.spawn: чей лежит в проекте, тот и распаковываем, иначе -- из игры.
+void App::spawn_unpack()
+{
+    if (!vfs || project.folder.empty())
+        return;
+    const Project p = project;
+    const auto files = vfs;
+    auto error = std::make_shared<std::string>();
+    auto stats = std::make_shared<SpawnStats>();
+    jobs.add("Распаковываю all.spawn", [=, this](Progress&)
+        {
+            std::shared_lock guard(vfs_lock);
+            bytes data, graph;
+            SpawnClasses classes;
+            if (!files->read("spawns\\all.spawn", data))
+            {
+                *error = "в игре нет all.spawn";
+                return;
+            }
+            files->read("game.graph", graph);
+            if (classes.load(*files, *error))
+                xrsdk::spawn_unpack(data, graph, classes, p.spawn(), *stats, *error);
+        },
+        [=, this]
+        {
+            if (!error->empty())
+                log("Спаун: " + *error, 2);
+            else
+                log(format("Спаун распакован в %s: объектов %zu, путей %zu, файлов %zu", path_utf8(p.spawn()).c_str(), stats->objects, stats->paths, stats->files));
+            ++files_version;
+        });
+}
+
+void App::spawn_pack()
+{
+    if (!vfs || project.folder.empty())
+        return;
+    const Project p = project;
+    const auto files = vfs;
+    auto issues = std::make_shared<std::vector<Issue>>();
+    auto error = std::make_shared<std::string>();
+    auto stats = std::make_shared<SpawnStats>();
+    jobs.add("Собираю all.spawn", [=, this](Progress&)
+        {
+            std::shared_lock guard(vfs_lock);
+            bytes data, graph;
+            SpawnClasses classes;
+            files->read("game.graph", graph);
+            if (!classes.load(*files, *error))
+                return;
+            if (!xrsdk::spawn_pack(p.spawn(), graph, classes, files.get(), data, *stats, *issues))
+                *error = "не собран, ошибки — во вкладке «Проверка»";
+            else if (write_file(p.gamedata() / "spawns" / "all.spawn", data, *error) && stats->scripts)
+                connect_scripts(*files, p, *error);
+        },
+        [=, this]
+        {
+            problems.clear();
+            for (const Issue& i : *issues)
+                problems.push_back((i.level == 2 ? "ОШИБКА " : "") + describe(i));
+            if (!error->empty())
+                log("Спаун: " + *error, 2);
+            else
+                log(format("all.spawn собран: объектов %zu, путей %zu, замечаний %zu. Действует с новой игры", stats->objects, stats->paths, issues->size()));
+            rescan();
         });
 }
 
@@ -345,7 +549,13 @@ void App::rescan()
         return;
     std::unique_lock guard(vfs_lock);
     vfs->rescan_project();
+    guard.unlock();
+    list_folders();
     ++files_version;
+    if (textures)
+        textures->retry();
+    if (scene)
+        scene->reload();
 }
 
 static bool looks_text(const bytes& b)
@@ -363,6 +573,7 @@ void App::set_document(Document d)
         glDeleteTextures(1, &preview);
     preview = 0;
     doc = std::move(d);
+    ++document;
     view.only_material = -1;
     if (!doc.error.empty())
         log(doc.path + ": " + doc.error, 2);
@@ -370,6 +581,17 @@ void App::set_document(Document d)
     {
         preview = upload_texture(doc.texture);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    }
+    scene.reset();
+    viewer.lit = false;
+    viewer.least_range = 10;
+    viewer.marked.clear();
+    if (doc.kind != DocKind::model && doc.kind != DocKind::scene)
+        viewer.set_model(nullptr);
+    if (doc.kind == DocKind::scene)
+    {
+        textures->clear();
+        scene = std::make_unique<SceneEditor>(*this, std::move(doc.scene));
     }
     if (doc.kind == DocKind::model)
     {
@@ -413,6 +635,8 @@ void App::open_file(const std::string& path)
                 d->kind = load_ogf(d->data, *m, d->error) ? DocKind::model : DocKind::binary;
                 d->model = m;
             }
+            else if (ext == ".xrscene" && Scene::parse({ reinterpret_cast<const char*>(d->data.data()), d->data.size() }, d->scene, d->error))
+                d->kind = DocKind::scene;
             else if (looks_text(d->data) || d->data.empty())
             {
                 d->kind = DocKind::text;
@@ -483,6 +707,21 @@ void App::take_to_project(const std::string& path)
 
 void App::save_document()
 {
+    if (doc.kind == DocKind::scene && scene)
+    {
+        fs::path to;
+        std::string why;
+        if (project.folder.empty() || !inside(project.gamedata(), doc.path, to))
+            log("Сцена сохраняется только в проект", 2);
+        else if (!scene->scene.save(to, why))
+            log(why, 2);
+        else
+        {
+            doc.dirty = false;
+            log("Сохранено: " + path_utf8(to));
+        }
+        return;
+    }
     if (doc.kind != DocKind::text || doc.too_big)
         return;
     if (project.folder.empty())
@@ -645,8 +884,85 @@ void App::send_to_phone(const Phone& phone)
         });
 }
 
+void App::add_testground()
+{
+    const fs::path to = project.gamedata();
+    auto error = std::make_shared<std::string>();
+    jobs.add("Полигон шейдеров", [=](Progress&) { write_testground(to, *error); },
+        [=, this]
+        {
+            if (!error->empty())
+            {
+                log(*error, 2);
+                return;
+            }
+            rescan();
+            if (!doc.dirty)
+                open_file("scenes\\poligon.xrscene");
+            log("Полигон готов: F5 запускает его в движке");
+        });
+}
+
+// Что запускать и собирать в игру.
+bool App::start_scene(Scene& scene_now, std::string& name)
+{
+    // Запускается то, что открыто, даже несохранённое; иначе -- главная сцена.
+    std::string why;
+    name = "main";
+    if (scene)
+    {
+        scene_now = scene->scene;
+        name = asset_name(path_utf8(utf8_path(file_name(doc.path)).stem()));
+    }
+    else if (bytes text; !read_file(project.gamedata() / "scenes/main.xrscene", text) ||
+        !Scene::parse({ reinterpret_cast<const char*>(text.data()), text.size() }, scene_now, why))
+    {
+        log("Нет сцены scenes/main.xrscene: откройте свою сцену и запустите её", 1);
+        return false;
+    }
+    return true;
+}
+
+void App::export_game()
+{
+    Scene scene_now;
+    std::string name;
+    if (!start_scene(scene_now, name))
+        return;
+    const Project own = project;
+    auto problem = std::make_shared<std::string>();
+    auto place = std::make_shared<fs::path>();
+    jobs.add("Собираю игру", [=](Progress& progress) { xrsdk::export_game(own, scene_now, name, progress, *place, *problem); },
+        [=, this]
+        {
+            if (problem->empty())
+                log("Игра готова: " + path_utf8(*place));
+            else
+                log(*problem, 2);
+        });
+}
+
 void App::launch()
 {
+    if (!project.folder.empty() && project.own())
+    {
+        Scene scene_now;
+        std::string name;
+        if (!start_scene(scene_now, name))
+            return;
+        const Project own = project;
+        auto problem = std::make_shared<std::string>();
+        auto place = std::make_shared<fs::path>();
+        jobs.add("Собираю сцену", [=](Progress& progress) { stage_scene(own, scene_now, name, progress, *place, *problem); },
+            [=, this]
+            {
+                if (problem->empty() && start_detached(scene_arguments(own, name), *place, *problem))
+                    log("Сцена " + name + " запущена в движке. Летать: W A S D, мышь; выход -- Esc");
+                else
+                    log(*problem, 2);
+            });
+        return;
+    }
     if (project.folder.empty() || project.engine.empty())
     {
         log("Для запуска нужен проект и путь к движку (xr_3da) в его настройках", 1);

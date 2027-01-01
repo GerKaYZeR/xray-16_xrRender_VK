@@ -56,6 +56,8 @@ bool Vfs::mount(const fs::path& base_path, const fs::path& project_path, Progres
     std::vector<fs::path> archives;
     for (const char* folder : { "", "mp", "levels", "resources", "localization", "patches", "mods" })
     {
+        if (base.empty())
+            break; // своя игра: архивов нет, а "" / "mp" читало бы текущую папку
         std::vector<fs::path> here;
         for (const auto& e : fs::directory_iterator(*folder ? base / folder : base, ec))
             if (e.is_regular_file(ec) && is_archive(e.path()))
@@ -109,7 +111,7 @@ bool Vfs::mount(const fs::path& base_path, const fs::path& project_path, Progres
     for (const auto& [title, path, mine] : { std::tuple{ "gamedata", base / "gamedata", false }, std::tuple{ "проект", project / "gamedata", true } })
     {
         ++progress.done;
-        if ((mine && project.empty()) || (!mine && !fs::is_directory(path, ec)))
+        if ((mine ? project : base).empty() || (!mine && !fs::is_directory(path, ec)))
             continue;
         sources.push_back({ title, path, nullptr, mine, 0 });
         folder_files.emplace_back();

@@ -10,6 +10,8 @@ endif()
 
 target_sources(xr_3da PRIVATE
     entry_point.cpp
+    scene_module.cpp
+    scene_module.h
     $<$<PLATFORM_ID:Android>:android_fs_names.cpp>
     stdafx.h
 
@@ -31,12 +33,17 @@ set_property(
 target_include_directories(xr_3da
     PRIVATE
     "${CMAKE_SOURCE_DIR}/src"
+    "${CMAKE_SOURCE_DIR}/Externals/imgui"
 )
 
 target_link_libraries(xr_3da
     PRIVATE
     xrCore
     xrAPI
+    xrCDB
+    xrMaterialSystem
+    xrSound
+    xrScriptEngine
     xrEngine
     xrRender_GL
     xrRender_VK

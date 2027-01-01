@@ -1,10 +1,13 @@
 #include "panels.h"
 
+#include "scene_editor.h"
+
 #include "imgui.h"
 #include "imgui_internal.h"
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace xrsdk
 {
@@ -71,7 +74,7 @@ void theme(float scale)
     s.ScaleAllSizes(scale);
 }
 
-static int grow(ImGuiInputTextCallbackData* d)
+int grow(ImGuiInputTextCallbackData* d)
 {
     if (d->EventFlag == ImGuiInputTextFlags_CallbackResize)
     {
@@ -104,6 +107,7 @@ static bool table(const char* id)
 
 void Panels::draw()
 {
+    hands.check();
     menu();
     const float status_height = ImGui::GetFrameHeight();
     const ImGuiViewport* v = ImGui::GetMainViewport();
@@ -122,27 +126,38 @@ void Panels::draw()
         ImGui::DockBuilderSetNodeSize(dock, { v->WorkSize.x, v->WorkSize.y - status_height });
         ImGuiID centre = dock;
         const ImGuiID left = ImGui::DockBuilderSplitNode(centre, ImGuiDir_Left, 0.23f, nullptr, &centre);
+        ImGuiID files_node = left;
+        const ImGuiID scene_node = ImGui::DockBuilderSplitNode(left, ImGuiDir_Up, 0.4f, nullptr, &files_node);
         const ImGuiID right = ImGui::DockBuilderSplitNode(centre, ImGuiDir_Right, 0.27f, nullptr, &centre);
         const ImGuiID bottom = ImGui::DockBuilderSplitNode(centre, ImGuiDir_Down, 0.24f, nullptr, &centre);
-        ImGui::DockBuilderDockWindow("Файлы", left);
+        ImGui::DockBuilderDockWindow("Сцена", scene_node);
+        ImGui::DockBuilderDockWindow("Файлы", files_node);
         ImGui::DockBuilderDockWindow("Просмотр", centre);
         ImGui::DockBuilderDockWindow("Сведения", right);
         ImGui::DockBuilderDockWindow("Проект", right);
+        ImGui::DockBuilderDockWindow("Спаун", right);
         ImGui::DockBuilderDockWindow("Журнал", bottom);
         ImGui::DockBuilderDockWindow("Проверка", bottom);
         ImGui::DockBuilderFinish(dock);
     }
     ImGui::DockSpace(dock);
     ImGui::End();
+    scene_panel();
     files();
     viewer();
     inspector(); // кто первый, та вкладка и открыта
     project_panel();
+    spawn.draw();
+    hands.draw();
+    script.draw();
     log_panel();
     problems_panel();
     status(status_height);
-    if (show_start)
+    if (show_start || (!app.vfs && !app.jobs.busy()))
         start_window();
+    picker.draw();
+    import_window();
+    unsaved_window();
 }
 
 void Panels::menu()
@@ -151,37 +166,67 @@ void Panels::menu()
         return;
     if (ImGui::BeginMenu("Файл"))
     {
-        if (ImGui::MenuItem("Открыть игру или проект..."))
+        if (ImGui::MenuItem("Проекты..."))
             show_start = true;
+        if (ImGui::MenuItem("Импорт своих файлов...", nullptr, false, !app.project.folder.empty()))
+            picker.ask("Картинки, модели, звуки", home_folder(), [](const std::string& n) { return can_import(n); }, [this](const std::vector<std::string>& f) { offer_import(f); });
         ImGui::Separator();
         if (ImGui::MenuItem("Сохранить", "Ctrl+S", false, app.doc.dirty))
             app.save_document();
         if (ImGui::MenuItem("Взять в проект", nullptr, false, !app.doc.path.empty() && !app.project.folder.empty() && !app.doc.data.empty()))
             app.take_to_project(app.doc.path);
+        ImGui::Separator();
+        if (ImGui::MenuItem("Выход"))
+            ask_quit();
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Уровень", !app.levels.empty()))
     {
         for (const std::string& l : app.levels)
             if (ImGui::MenuItem(file_name(l).c_str()))
-                app.open_level(l);
+                open_level(l);
+        ImGui::EndMenu();
+    }
+    if (ImGui::BeginMenu("Спаун", app.vfs != nullptr && !app.project.folder.empty() && !app.project.own()))
+    {
+        const bool ready = !app.jobs.busy();
+        std::error_code ec;
+        const bool have = fs::exists(app.project.spawn() / "all.ltx", ec);
+        if (ImGui::MenuItem("Распаковать all.spawn", nullptr, false, ready && !have))
+            app.spawn_unpack();
+        if (have && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("Уже распакован в %s.\nЧтобы начать заново, уберите эту папку", path_utf8(app.project.spawn()).c_str());
+        if (ImGui::MenuItem("Собрать all.spawn", nullptr, false, ready && have))
+        {
+            if (spawn.flush())
+                app.spawn_pack();
+        }
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Сборка", app.vfs != nullptr))
     {
         const bool ready = !app.project.folder.empty() && !app.jobs.busy();
-        if (ImGui::MenuItem("Мод для ПК", nullptr, false, ready))
+        if (ImGui::MenuItem(app.project.own() ? "Ресурсы для ПК" : "Мод для ПК", nullptr, false, ready))
             app.build(Target::pc);
-        if (ImGui::MenuItem("Мод для Android", nullptr, false, ready))
+        if (ImGui::MenuItem(app.project.own() ? "Ресурсы для Android" : "Мод для Android", nullptr, false, ready))
             app.build(Target::android);
-        if (ImGui::MenuItem("Мод для обеих платформ", nullptr, false, ready))
+        if (ImGui::MenuItem(app.project.own() ? "Ресурсы для обеих платформ" : "Мод для обеих платформ", nullptr, false, ready))
         {
             app.build(Target::pc);
             app.build(Target::android);
         }
         ImGui::Separator();
-        if (ImGui::MenuItem("Запустить игру с модом", "F5", false, ready))
+        if (ImGui::MenuItem(app.project.own() ? "Запустить сцену в движке" : "Запустить игру с модом", "F5", false, ready))
             app.launch();
+        if (app.project.own())
+        {
+            if (ImGui::MenuItem("Собрать готовую игру", nullptr, false, ready))
+                app.export_game();
+            std::error_code ec;
+            const bool there = fs::exists(app.project.gamedata() / "scenes/poligon.xrscene", ec);
+            if (ImGui::MenuItem(there ? "Открыть полигон шейдеров" : "Добавить полигон шейдеров", nullptr, false, ready && !app.doc.dirty))
+                there ? open_file("scenes\\poligon.xrscene") : app.add_testground();
+        }
         ImGui::Separator();
         if (ImGui::MenuItem("Проверить текстуры", nullptr, false, !app.jobs.busy()))
             app.check_files("textures\\");
@@ -205,87 +250,17 @@ void Panels::menu()
     const ImGuiIO& io = ImGui::GetIO();
     if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false) && app.doc.dirty)
         app.save_document();
+    if (io.KeyCtrl && app.scene && !io.WantTextInput && !hands.active()) // у рук своя отмена
+    {
+        if (ImGui::IsKeyPressed(io.KeyShift ? ImGuiKey_Z : ImGuiKey_Y))
+            app.scene->redo();
+        else if (ImGui::IsKeyPressed(ImGuiKey_Z))
+            app.scene->undo();
+    }
     if (ImGui::IsKeyPressed(ImGuiKey_F4, false))
         quad = !quad;
     if (ImGui::IsKeyPressed(ImGuiKey_F5, false) && !app.jobs.busy())
         app.launch();
-}
-
-void Panels::start_window()
-{
-    ImGui::OpenPopup("Открыть");
-    const ImVec2 size = ImGui::GetMainViewport()->Size;
-    ImGui::SetNextWindowPos({ size.x / 2, size.y / 2 }, ImGuiCond_Always, { 0.5f, 0.5f });
-    ImGui::SetNextWindowSize({ std::min(size.x * 0.9f, ImGui::GetFontSize() * 44), 0 });
-    if (!ImGui::BeginPopupModal("Открыть", &show_start, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove))
-        return;
-    const auto open = [&](const std::string& p)
-    {
-        if (ends_with(p, ".xrsdk"))
-            app.open_project(utf8_path(p));
-        else
-        {
-            app.project = {};
-            app.open_game(utf8_path(p), {});
-        }
-        show_start = false;
-        ImGui::CloseCurrentPopup();
-    };
-    if (!app.recent.empty())
-    {
-        ImGui::TextDisabled("Недавние");
-        for (const std::string& r : std::vector<std::string>(app.recent))
-            if (ImGui::Selectable(r.c_str()))
-                open(r);
-        ImGui::Separator();
-    }
-    std::error_code ec;
-    const fs::path game = utf8_path(trim(path_game)), folder = utf8_path(trim(path_project));
-    ImGui::TextUnformatted("Папка игры");
-    ImGui::SetNextItemWidth(-1);
-    ImGui::InputTextWithHint("##игра", "где лежат архивы .db: «Тень Чернобыля», «Чистое небо» или «Зов Припяти»", path_game, sizeof path_game);
-    const bool game_ok = path_game[0] && fs::is_directory(game, ec);
-    if (game_ok)
-        ImGui::TextDisabled("Нашлось: %s", game_title(detect_game(game)));
-    else if (path_game[0])
-        ImGui::TextColored({ 0.9f, 0.45f, 0.35f, 1 }, "Такой папки нет");
-    else
-        ImGui::TextDisabled("Из неё только читаем, сама игра не меняется");
-    ImGui::Spacing();
-    ImGui::TextUnformatted("Папка проекта");
-    ImGui::SetNextItemWidth(-1);
-    ImGui::InputTextWithHint("##проект", "новая пустая папка для мода; без неё — только просмотр", path_project, sizeof path_project);
-    const bool exists = path_project[0] && fs::exists(folder / "project.xrsdk", ec);
-    ImGui::Spacing();
-    ImGui::BeginDisabled(!game_ok || path_project[0]);
-    if (ImGui::Button("Только посмотреть игру"))
-        open(path_utf8(game));
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    if (exists)
-    {
-        if (ImGui::Button("Открыть проект"))
-            open(path_utf8(folder / "project.xrsdk"));
-    }
-    else
-    {
-        ImGui::BeginDisabled(!game_ok || !path_project[0]);
-        if (ImGui::Button("Создать проект"))
-        {
-            Project p;
-            p.folder = folder;
-            p.name = path_utf8(folder.filename());
-            p.base = game;
-            p.game = detect_game(game);
-            std::string error;
-            if (p.save(error))
-                open(path_utf8(p.file()));
-            else
-                app.log(error, 2);
-        }
-        ImGui::EndDisabled();
-    }
-    ImGui::EndPopup();
 }
 
 // ---------------------------------------------------------------------------------------------------- файлы
@@ -295,7 +270,7 @@ void Panels::file_menu(const std::string& path)
     if (!ImGui::BeginPopupContextItem())
         return;
     if (ImGui::MenuItem("Открыть"))
-        app.open_file(path);
+        open_file(path);
     if (ImGui::MenuItem("Взять в проект", nullptr, false, !app.project.folder.empty()))
         app.take_to_project(path);
     if (ImGui::MenuItem("Скопировать путь"))
@@ -343,7 +318,7 @@ void Panels::tree(size_t from, size_t to, size_t depth)
         {
             const std::string level = std::string(folder.substr(0, folder.size() - 1));
             if (folder.rfind("levels\\", 0) == 0 && depth == 7 && ImGui::SmallButton("Показать уровень"))
-                app.open_level(level);
+                open_level(level);
             tree(i, low, slash + 1);
             ImGui::TreePop();
         }
@@ -361,9 +336,15 @@ void Panels::tree(size_t from, size_t to, size_t depth)
             if (own)
                 ImGui::PushStyleColor(ImGuiCol_Text, { 0.90f, 0.74f, 0.40f, 1 });
             if (ImGui::Selectable(f.path.c_str() + depth, app.doc.path == f.path))
-                app.open_file(f.path);
+                open_file(f.path);
             if (own)
                 ImGui::PopStyleColor();
+            if (ImGui::BeginDragDropSource())
+            {
+                ImGui::SetDragDropPayload("файл", f.path.data(), f.path.size());
+                ImGui::TextUnformatted(file_name(f.path).c_str());
+                ImGui::EndDragDropSource();
+            }
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
                 ImGui::SetTooltip("%s\n%s, %s", f.path.c_str(), app.vfs->sources[f.source].title.c_str(), human_size(f.size).c_str());
             file_menu(f.path);
@@ -380,7 +361,9 @@ void Panels::files()
         if (app.vfs && !app.project.folder.empty())
             ImGui::Checkbox("Только файлы проекта", &only_project);
         if (!app.vfs)
-            ImGui::TextDisabled("Игра не открыта");
+            ImGui::TextDisabled("Проект не открыт");
+        else if (app.vfs->files().empty())
+            ImGui::TextWrapped("Пока пусто. Перетащите сюда картинки и модели или возьмите «Файл» — «Импорт своих файлов»");
         else
         {
             if (listed_version != app.files_version || listed_search != search || listed_project != only_project)
@@ -422,11 +405,94 @@ void Panels::files()
     ImGui::End();
 }
 
+// Сверху слева: дерево открытой сцены, а пока её нет -- что можно открыть.
+void Panels::scene_panel()
+{
+    if (!ImGui::Begin("Сцена"))
+    {
+        ImGui::End();
+        return;
+    }
+    if (!app.vfs)
+        ImGui::TextDisabled("Проект не открыт");
+    else if (app.scene)
+    {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted((file_name(app.doc.path) + (app.doc.dirty ? " *" : "")).c_str());
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Сцены..."))
+            ImGui::OpenPopup("сцены");
+        if (ImGui::BeginPopup("сцены"))
+        {
+            for (const std::string& s : app.scenes)
+                if (ImGui::MenuItem(s.c_str(), nullptr, s == app.doc.path))
+                    open_file(s);
+            ImGui::Separator();
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
+            const bool enter = ImGui::InputTextWithHint("##новая", "название новой сцены", scene_name, sizeof scene_name, ImGuiInputTextFlags_EnterReturnsTrue);
+            ImGui::SameLine();
+            ImGui::BeginDisabled(trim(scene_name).empty() || app.doc.dirty);
+            if ((ImGui::Button("Создать") || enter) && !trim(scene_name).empty() && !app.doc.dirty)
+            {
+                app.new_scene(scene_name);
+                scene_name[0] = 0;
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndDisabled();
+            if (app.doc.dirty)
+                ImGui::TextDisabled("сначала сохраните эту");
+            ImGui::EndPopup();
+        }
+        if (app.scene)
+            app.scene->hierarchy();
+    }
+    else
+    {
+        if (!app.project.folder.empty())
+        {
+            ImGui::SetNextItemWidth(-ImGui::GetFontSize() * 5);
+            ImGui::InputTextWithHint("##новая", "название новой сцены", scene_name, sizeof scene_name);
+            ImGui::SameLine();
+            ImGui::BeginDisabled(trim(scene_name).empty() || app.doc.dirty);
+            if (ImGui::Button("Создать", { -1, 0 }))
+            {
+                app.new_scene(scene_name);
+                scene_name[0] = 0;
+            }
+            ImGui::EndDisabled();
+        }
+        for (const std::string& s : app.scenes)
+            if (ImGui::Selectable(s.c_str()))
+                open_file(s);
+        if (!app.levels.empty())
+            ImGui::TextDisabled("Уровни игры");
+        for (const std::string& l : app.levels)
+            if (ImGui::Selectable(file_name(l).c_str(), app.doc.path == l))
+                open_level(l);
+    }
+    ImGui::End();
+}
+
 // ---------------------------------------------------------------------------------------------------- просмотр
 
 void Panels::viewport(int slot, float w, float h)
 {
     Camera& camera = app.cameras[slot];
+    const bool staged = app.scene != nullptr;
+    if (hands.active() && slot == 3)
+    {
+        const GLuint picture = app.viewer.render(slot, int(w), int(h), camera, app.view, *app.textures);
+        const ImVec2 corner = ImGui::GetCursorScreenPos();
+        ImGui::Image(ImTextureRef(ImTextureID(picture)), { w, h }, { 0, 1 }, { 1, 0 });
+        ImGui::SetCursorScreenPos(corner);
+        ImGui::InvisibleButton("##руки", { w, h }, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
+        view_centre[0] = corner.x + w / 2;
+        view_centre[1] = corner.y + h / 2;
+        if (!app.scene)
+            spawn.follow();
+        hands.viewport(corner, { w, h }, ImGui::IsItemClicked(ImGuiMouseButton_Left), ImGui::IsItemClicked(ImGuiMouseButton_Right));
+        return;
+    }
     const GLuint image = app.viewer.render(slot, int(w), int(h), camera, app.view, *app.textures);
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImGui::Image(ImTextureRef(ImTextureID(image)), { w, h }, { 0, 1 }, { 1, 0 });
@@ -436,15 +502,19 @@ void Panels::viewport(int slot, float w, float h)
     ImGui::PopID();
     ImGuiIO& io = ImGui::GetIO();
     if (ImGui::IsItemActive())
-    {
         active_view = slot;
+    const bool taken = !staged && spawn.viewport(slot, at, { w, h }, ImGui::IsItemHovered());
+    if (staged)
+        app.scene->viewport(slot, at, { w, h });
+    if (ImGui::IsItemActive() && !staged && !taken)
+    {
         const bool pan = ImGui::IsMouseDown(ImGuiMouseButton_Middle) || (camera.axis != Axis::free) || (ImGui::IsMouseDown(ImGuiMouseButton_Left) && io.KeyShift);
         if (pan)
             camera.pan(io.MouseDelta.x, io.MouseDelta.y, h);
         else
             camera.look(camera.orbit ? io.MouseDelta.x : io.MouseDelta.x, io.MouseDelta.y);
     }
-    if (ImGui::IsItemHovered())
+    if (ImGui::IsItemHovered() && !staged)
     {
         if (io.MouseWheel != 0)
             camera.zoom(io.MouseWheel);
@@ -479,15 +549,27 @@ void Panels::viewer()
     if (d.kind == DocKind::none)
     {
         if (d.error.empty())
-            ImGui::TextDisabled("Выберите файл слева или уровень в меню «Уровень»");
+            ImGui::TextDisabled(app.project.own() ? "Откройте сцену или файл слева" : "Выберите файл слева или уровень в меню «Уровень»");
         else
             ImGui::TextColored({ 0.94f, 0.47f, 0.38f, 1 }, "%s: %s", d.path.c_str(), d.error.c_str());
         ImGui::End();
         return;
     }
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted((d.path + (d.dirty ? " *" : "")).c_str());
-    if (d.kind == DocKind::model)
+    if (d.kind != DocKind::scene) // у сцены имя -- над деревом узлов, здесь тесно
+        ImGui::TextUnformatted((d.path + (d.dirty ? " *" : "")).c_str());
+    if (d.kind == DocKind::scene)
+    {
+        ImGui::BeginDisabled(!d.dirty);
+        if (ImGui::Button("Сохранить"))
+            app.save_document();
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        app.scene->toolbar();
+        ImGui::SameLine();
+        ImGui::Checkbox("Свет сцены", &app.viewer.lit);
+    }
+    if (d.kind == DocKind::model || d.kind == DocKind::scene)
     {
         static const char* const shades[] = { "Текстуры", "Без текстур", "Нормали", "Развёртка" };
         ImGui::SameLine();
@@ -495,11 +577,34 @@ void Panels::viewer()
         int shade = int(app.view.shade);
         if (ImGui::Combo("##вид материала", &shade, shades, 4))
             app.view.shade = Shade(shade);
+        if (!app.scene)
+        {
+            ImGui::SameLine();
+            ImGui::Checkbox("Каркас", &app.view.wire);
+        }
         ImGui::SameLine();
-        ImGui::Checkbox("Каркас", &app.view.wire);
-        ImGui::SameLine();
+        ImGui::BeginDisabled(hands.active());
         ImGui::Checkbox("4 вида", &quad);
-        if (!d.model->bones.empty())
+        ImGui::EndDisabled();
+        HandsWorld* const world = app.scene ? static_cast<HandsWorld*>(app.scene.get()) : spawn.on_level() ? &spawn : nullptr;
+        const bool level = d.path.rfind("levels\\", 0) == 0;
+        if (app.scene || level)
+        {
+            ImGui::SameLine();
+            ImGui::BeginDisabled(!world);
+            if (ImGui::Button("Руки") || (world && !hands.active() && !script.is_open() && !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_H, false)))
+                if (app.scene || spawn.flush())
+                {
+                    ImGui::SetWindowFocus(); // иначе Del и прочее ловило бы ещё и дерево
+                    hands.begin(*world, level);
+                }
+            ImGui::EndDisabled();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip(world ? "H: ходить от первого лица, расставлять предметы, писать им скрипты" : "Сначала распакуйте all.spawn на панели «Спаун»");
+        }
+        if (app.scene && app.scene->want_script)
+            script.open(*app.scene, std::exchange(app.scene->want_script, 0));
+        if (d.model && !d.model->bones.empty())
         {
             ImGui::SameLine();
             ImGui::Checkbox("Кости", &app.view.bones);
@@ -510,7 +615,7 @@ void Panels::viewer()
         if (space.x > 20 && space.y > 20)
         {
             const ImVec2 at = ImGui::GetCursorScreenPos();
-            if (quad)
+            if (quad && !hands.active())
             {
                 const float w = std::floor((space.x - 2) / 2), h = std::floor((space.y - 2) / 2);
                 for (int i = 0; i < 4; ++i)
@@ -522,7 +627,8 @@ void Panels::viewer()
             else
                 viewport(3, std::floor(space.x), std::floor(space.y));
             ImGui::SetCursorScreenPos({ at.x, at.y + space.y });
-            ImGui::TextDisabled("Мышь — поворот, Shift или колесо нажато — сдвиг, колесо — ближе, WASD QE — полёт, F — показать целиком");
+            ImGui::TextDisabled(hands.active() ? "Руки: ходьба — WASD, Shift — бегом, пробел — прыжок" : app.scene ? "Правая кнопка — смотреть и лететь (WASD QE), колесо нажато — сдвиг, Alt — облёт, W E R — ручки, F — к узлу, Ctrl+D — копия, Del — удалить" :
+                                            "Мышь — поворот, Shift или колесо нажато — сдвиг, колесо — ближе, WASD QE — полёт, F — показать целиком");
         }
     }
     else if (d.kind == DocKind::texture)
@@ -620,7 +726,9 @@ void Panels::inspector()
         return;
     }
     Document& d = app.doc;
-    if (d.kind == DocKind::none)
+    if (app.scene)
+        app.scene->inspector();
+    else if (d.kind == DocKind::none)
         ImGui::TextDisabled(d.error.empty() ? "Файл не выбран" : "Файл не открылся");
     else
     {
@@ -688,7 +796,7 @@ void Panels::inspector()
                     ImGui::PopID();
                     if (open)
                     {
-                        app.open_file("textures\\" + k.texture + ".dds");
+                        open_file("textures\\" + k.texture + ".dds");
                         break;
                     }
                 }
@@ -727,13 +835,14 @@ void Panels::project_panel()
     }
     Project& p = app.project;
     if (!app.vfs)
-        ImGui::TextDisabled("Игра не открыта");
+        ImGui::TextDisabled("Проект не открыт");
     else
     {
         if (table("проект"))
         {
-            row("Игра", game_title(p.game));
-            row("Папка игры", path_utf8(p.base));
+            row("Вид", p.folder.empty() ? "просмотр файлов игры" : p.own() ? "своя игра" : std::string("мод: ") + game_title(p.game));
+            if (!p.base.empty())
+                row("Папка игры", path_utf8(p.base));
             row("Проект", p.folder.empty() ? "нет, только просмотр" : path_utf8(p.folder));
             ImGui::EndTable();
         }
@@ -741,8 +850,8 @@ void Panels::project_panel()
         {
             if (ImGui::Button("Создать проект..."))
             {
-                snprintf(path_game, sizeof path_game, "%s", path_utf8(p.base).c_str());
-                show_start = true;
+                path_game = path_utf8(p.base);
+                create_mod = show_start = true;
             }
         }
         else
@@ -758,16 +867,37 @@ void Panels::project_panel()
                 return changed;
             };
             std::string engine = path_utf8(p.engine);
-            bool save = field("Название мода", "", p.name);
+            bool save = field(p.own() ? "Название игры" : "Название мода", "", p.name);
             static std::string editing;
             if (!ImGui::IsAnyItemActive())
                 editing = engine;
-            if (field("Движок для запуска на ПК", "путь к xr_3da", editing))
+            static std::string moved;
+            if (!ImGui::IsAnyItemActive())
+                moved = path_utf8(p.base);
+            if (!p.own() && field("Папка игры", "там, где архивы .db", moved) && utf8_path(trim(moved)) != p.base)
+            {
+                std::error_code ec;
+                const fs::path to = utf8_path(trim(moved));
+                if (!fs::is_directory(to, ec) || detect_game(to) == Game::custom)
+                    app.log("Игры здесь нет: " + trim(moved), 2);
+                else
+                {
+                    Project next = p;
+                    next.base = fs::absolute(to, ec).lexically_normal();
+                    next.game = detect_game(to);
+                    std::string why;
+                    if (next.save(why))
+                        open_path(path_utf8(next.file()));
+                    else
+                        app.log(why, 2);
+                }
+            }
+            if (!p.own() && field("Движок для запуска на ПК", "путь к xr_3da", editing))
             {
                 p.engine = utf8_path(trim(editing));
                 save = true;
             }
-            save = field("Параметры запуска", "-start server(...) client(localhost)", p.launch) || save;
+            save = (!p.own() && field("Параметры запуска", "-start server(...) client(localhost)", p.launch)) || save;
             std::string error;
             if (save && !p.save(error))
                 app.log(error, 2);
@@ -778,9 +908,16 @@ void Panels::project_panel()
             ImGui::SameLine();
             if (ImGui::Button("Собрать для Android"))
                 app.build(Target::android);
-            if (ImGui::Button("Запустить игру с модом"))
+            if (p.own())
+                ImGui::TextWrapped("F5 собирает открытую сцену и запускает её в движке: настоящий свет, тени, лужи. Файлы Сталкера не нужны.");
+            if (ImGui::Button(p.own() ? "Запустить сцену в движке" : "Запустить игру с модом"))
                 app.launch();
             ImGui::Spacing();
+            ImGui::EndDisabled();
+        }
+        if (!p.folder.empty() && !p.own())
+        {
+            ImGui::BeginDisabled(app.jobs.busy());
             if (ImGui::Button("Найти телефон"))
                 app.find_phones();
             for (size_t i = 0; i < app.phones.size(); ++i)
@@ -847,8 +984,8 @@ void Panels::problems_panel()
         clip.Begin(int(app.problems.size()));
         while (clip.Step())
             for (int i = clip.DisplayStart; i < clip.DisplayEnd; ++i)
-                if (ImGui::Selectable((app.problems[size_t(i)] + format("##%d", i)).c_str()))
-                    app.open_file(app.problems[size_t(i)].substr(0, app.problems[size_t(i)].find(':')));
+                if (ImGui::Selectable((app.problems[size_t(i)] + format("##%d", i)).c_str()) && app.vfs && app.vfs->find(app.problems[size_t(i)].substr(0, app.problems[size_t(i)].find(':'))))
+                    open_file(app.problems[size_t(i)].substr(0, app.problems[size_t(i)].find(':')));
     }
     ImGui::End();
 }
@@ -874,7 +1011,7 @@ void Panels::status(float height)
     }
     else
         ImGui::TextDisabled("%s", app.vfs ? format("%s, файлов %zu%s", game_title(app.project.game), app.vfs->files().size(),
-            app.project.folder.empty() ? "" : (", проект «" + app.project.name + "»").c_str()).c_str() : "Игра не открыта");
+            app.project.folder.empty() ? "" : (", проект «" + app.project.name + "»").c_str()).c_str() : "Проект не открыт");
     ImGui::End();
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(2);

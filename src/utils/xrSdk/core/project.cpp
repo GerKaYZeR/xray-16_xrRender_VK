@@ -1,6 +1,9 @@
 #include "project.h"
+#include "script.h"
 
 #include "dds_to_ktx2.h"
+#include "scene.h"
+#include "level_build.h"
 
 #include <fstream>
 #include <set>
@@ -46,6 +49,27 @@ bool Project::load(const fs::path& path, Project& out, std::string& error)
     return true;
 }
 
+bool create_project(const Project& p, std::string& error)
+{
+    std::error_code ec;
+    if (p.folder.empty() || p.name.empty())
+    {
+        error = "нужны имя и папка проекта";
+        return false;
+    }
+    if (fs::exists(p.folder, ec) && (!fs::is_directory(p.folder, ec) || !fs::is_empty(p.folder, ec)))
+    {
+        error = "папка занята: " + path_utf8(p.folder);
+        return false;
+    }
+    if (!p.save(error))
+        return false;
+    for (const char* f : { "configs", "meshes", "scenes", "scripts", "sounds", "textures" })
+        if (p.own() || !std::strcmp(f, "scenes"))
+            fs::create_directories(p.gamedata() / f, ec);
+    return !p.own() || Scene::sample().save(p.gamedata() / "scenes" / "main.xrscene", error);
+}
+
 bool inside(const fs::path& root, std::string_view game_name, fs::path& out)
 {
     std::string n = game_path(game_name);
@@ -81,6 +105,8 @@ bool take(const Vfs& vfs, const Project& p, const File& f, fs::path& where, std:
 
 bool build(const Project& p, Target target, Progress& progress, std::vector<fs::path>& made, std::string& error)
 {
+    if (!refresh_scripts(p, error))
+        return false;
     std::vector<PackItem> items;
     std::error_code ec;
     for (const auto& e : fs::recursive_directory_iterator(p.gamedata(), ec))
@@ -176,10 +202,171 @@ static bool stage_user_data(const Project& p, const fs::path& where, std::string
     return true;
 }
 
+// Файлы самого движка (шейдеры, тексты): gamedata рядом с xr_3da или res/gamedata в исходниках, откуда он собран.
+static bool engine_files(const fs::path& engine, fs::path& out)
+{
+    std::error_code ec;
+    for (fs::path at = fs::absolute(engine, ec).parent_path(); !at.empty(); at = at.parent_path())
+    {
+        for (const char* name : { "gamedata", "res/gamedata" })
+            if (fs::is_directory(at / name / "shaders/gl_r1", ec) && fs::is_regular_file((at / name).parent_path() / "fsgame.ltx", ec))
+            {
+                out = at / name;
+                return true;
+            }
+        if (at == at.root_path())
+            break;
+    }
+    return false;
+}
+
+std::vector<std::string> scene_arguments(const Project& p, const std::string& name)
+{
+    return { path_utf8(fs::absolute(p.engine)), "-nointro", "-nosplash", "-scene", "-start", "server(" + name + ")", "client(localhost)" };
+}
+
+bool stage_scene(const Project& p, const Scene& scene, const std::string& name, Progress& progress, fs::path& where, std::string& error)
+{
+    where = p.out() / "scene";
+    fs::path engine;
+    std::error_code ec;
+    if (!fs::is_regular_file(p.engine, ec))
+    {
+        error = "в настройках проекта не указан движок: файл xr_3da";
+        return false;
+    }
+    if (!engine_files(p.engine, engine))
+    {
+        error = "рядом с движком нет его папки gamedata с шейдерами";
+        return false;
+    }
+    const auto load = [&](const std::string& path, Model& out, std::string& why)
+    {
+        fs::path file;
+        bytes data;
+        if (!inside(p.gamedata(), path, file) || !read_file(file, data))
+        {
+            why = "нет файла " + path;
+            return false;
+        }
+        return load_ogf(data, out, why);
+    };
+    LevelBuild level;
+    const fs::path target = where / "gamedata", made = p.out() / "scene_files";
+    fs::remove_all(made, ec);
+    fs::remove_all(target, ec); // обе папки создаём только мы
+    if (!build_level(scene, load, level, error, [&](float f) { progress.total = 1000, progress.done = u64(f * 1000); }) || !write_level(made, name, level, error))
+        return false;
+    for (const std::string& n : level.notes)
+        progress.say(n);
+    std::set<std::string> taken;
+    for (const fs::path& layer : { p.gamedata(), made, engine })
+    {
+        std::error_code e;
+        for (const auto& f : fs::recursive_directory_iterator(layer, e))
+        {
+            if (!f.is_regular_file(e))
+                continue;
+            if (progress.cancel)
+            {
+                error = "остановлено";
+                return false;
+            }
+            const fs::path rel = f.path().lexically_relative(layer);
+            if (!taken.insert(lower(path_utf8(rel))).second)
+                continue;
+            fs::create_directories((target / rel).parent_path(), e);
+            e.clear();
+            fs::create_symlink(fs::absolute(f.path()), target / rel, e);
+            if (e)
+            {
+                e.clear();
+                fs::copy_file(f.path(), target / rel, e); // Windows без прав на ссылки
+            }
+            if (e)
+            {
+                error = "не пишется " + path_utf8(target / rel);
+                return false;
+            }
+        }
+    }
+    fs::copy_file(engine.parent_path() / "fsgame.ltx", where / "fsgame.ltx", fs::copy_options::overwrite_existing, ec);
+    const fs::path settings = where / "_appdata_" / "user.ltx";
+    if (!fs::exists(settings, ec))
+    {
+        const std::string text = "renderer " + p.renderer + "\nvid_mode 1280x720\nrs_fullscreen off\n";
+        return write_file(settings, text.data(), text.size(), error);
+    }
+    return true;
+}
+
+bool export_game(const Project& p, const Scene& scene, const std::string& name, Progress& progress, fs::path& where, std::string& error)
+{
+    fs::path from;
+    if (!stage_scene(p, scene, name, progress, from, error))
+        return false;
+    std::string title;
+    for (const char c : p.name)
+        title += strchr("/\\:*?\"<>|\n\r\t", c) ? '_' : c;
+    if (title.empty() || title[0] == '.')
+        title = "game" + title;
+    where = p.out() / "game" / utf8_path(title);
+    std::error_code ec;
+    fs::remove_all(where, ec); // папку создаём только мы
+    const fs::path bin = where / "bin", engine = fs::absolute(p.engine).parent_path();
+    const bool windows = lower(path_utf8(p.engine.extension())) == ".exe";
+    const auto copy = [&](const fs::path& a, const fs::path& b)
+    {
+        std::error_code e;
+        fs::create_directories(b.parent_path(), e);
+        e.clear();
+        fs::copy_file(a, b, fs::copy_options::overwrite_existing, e); // по ссылке берётся сам файл
+        if (e)
+            error = "не копируется " + path_utf8(a);
+        return !e;
+    };
+    for (const auto& f : fs::recursive_directory_iterator(from / "gamedata", ec))
+    {
+        if (progress.cancel)
+        {
+            error = "остановлено";
+            return false;
+        }
+        if (f.is_regular_file(ec) && !copy(f.path(), where / "gamedata" / f.path().lexically_relative(from / "gamedata")))
+            return false;
+    }
+    for (const auto& f : fs::directory_iterator(engine, ec))
+    {
+        const std::string n = lower(path_utf8(f.path().filename()));
+        if (f.is_regular_file(ec) && n.find(windows ? ".dll" : ".so") != std::string::npos && !copy(f.path(), bin / f.path().filename()))
+            return false;
+    }
+    if (!copy(p.engine, bin / p.engine.filename()) || !copy(from / "fsgame.ltx", where / "fsgame.ltx"))
+        return false;
+    const std::string settings = "renderer " + p.renderer + "\nvid_mode 1280x720\n";
+    const std::string exe = path_utf8(p.engine.filename()), rest = " -nointro -nosplash -scene -start \"server(" + name + ")\" \"client(localhost)\"";
+    const std::string run = windows ? "@echo off\r\ncd /d \"%~dp0\"\r\nstart \"\" \"bin\\" + exe + "\"" + rest + "\r\n" :
+        "#!/bin/sh\ncd \"$(dirname \"$(readlink -f \"$0\")\")\" || exit 1\nexport LD_LIBRARY_PATH=\"$PWD/bin${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\"\nexec \"./bin/" + exe + "\"" + rest + "\n";
+    const fs::path start = where / utf8_path(title + (windows ? ".bat" : ".sh"));
+    if (!write_file(where / "_appdata_" / "user.ltx", settings.data(), settings.size(), error) || !write_file(start, run.data(), run.size(), error))
+        return false;
+    if (!windows)
+        for (const fs::path& f : { start, bin / p.engine.filename() })
+            fs::permissions(f, fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec, fs::perm_options::add, ec);
+    return true;
+}
+
 bool stage(const Project& p, Progress& progress, fs::path& where, std::string& error)
 {
     where = p.out() / "stage";
     std::error_code ec;
+    if (p.own())
+    {
+        error = "своя игра запускается сценой";
+        return false;
+    }
+    if (!refresh_scripts(p, error))
+        return false;
     fs::create_directories(where, ec);
     // Всё из папки игры -- ссылками, кроме gamedata: она собирается из двух слоёв.
     const auto link = [&](const fs::path& from, const fs::path& to)

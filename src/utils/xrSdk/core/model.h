@@ -64,6 +64,7 @@ struct Model
     std::string user_data;                       // ini из модели
     std::string source, author;                  // откуда собрана
     std::string kind;                            // как показать человеку
+    bool solid = false;                          // есть формы для физики: такая модель может лежать и падать
     Box box;
     u32 triangles() const;
 };

@@ -32,7 +32,7 @@ struct File
 class Vfs
 {
 public:
-    // project может быть пустым. Архивы, которые не открылись, попадают в problems, остальное работает.
+    // Пустым может быть и project (только смотрим игру), и base (своя игра без файлов Сталкера). Архивы, которые не открылись, попадают в problems, остальное работает.
     bool mount(const fs::path& base, const fs::path& project, Progress& progress);
     void rescan_project(); // после правок в папке проекта
 
