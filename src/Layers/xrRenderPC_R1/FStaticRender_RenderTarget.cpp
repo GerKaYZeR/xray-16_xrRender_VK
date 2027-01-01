@@ -127,13 +127,15 @@ CRenderTarget::CRenderTarget()
         rt_r1p_refl.create(r1p_RT_refl, R1P_REFL_FACE * 3, R1P_REFL_FACE * 4, D3DFMT_A16B16G16R16F);
         rt_r1p_face.create(r1p_RT_face, R1P_MIRROR_W, R1P_MIRROR_H, HW.Caps.fTarget);
         rt_r1p_face_zb.create(r1p_RT_face_zb, R1P_MIRROR_W, R1P_MIRROR_H, HW.Caps.fDepth, 0, { CRT::CreateSurface });
-        rt_r1p_ssr.create(r1p_RT_ssr, std::max(rtWidth / 2, 64u), std::max(rtHeight / 2, 64u), D3DFMT_A16B16G16R16F);
+        rt_r1p_ssr.create(r1p_RT_ssr, std::max(rtWidth / 2, 64u), std::max(rtHeight / 2, 64u) * 2, D3DFMT_A16B16G16R16F);
         g_r1p_copy.create(FVF::F_TL, RImplementation.Vertex.Buffer(), RImplementation.QuadIB);
         s_r1p_copy_face.create("r1p_copy", r1p_RT_face "," r1p_RT_face_zb);
         const xr_string frame = xr_string(r1_RT_generic) + "," + rt_Depth->cName.c_str();
         s_r1p_copy_frame.create("r1p_copy", frame.c_str());
         rt_r1p_shafts.create(r1p_RT_shafts, std::max(rtWidth / 2, 64u), std::max(rtHeight / 2, 64u), D3DFMT_A16B16G16R16F);
         s_r1p_shafts.create("r1p_shafts", rt_Depth->cName.c_str());
+        s_r1p_ao.create("r1p_ao", rt_Depth->cName.c_str());
+        s_r1p_ao_blur.create("r1p_ao_blur", r1p_RT_shafts);
         const xr_string shafts = xr_string(r1p_RT_shafts) + "," + rt_Depth->cName.c_str();
         s_r1p_shafts_add.create("r1p_shafts_add", shafts.c_str());
     }
@@ -344,8 +346,8 @@ bool CRenderTarget::Perform() const
     const bool post = NeedPostProcess();
 #endif
 #if defined(USE_VK)
-    // Отражениям с экрана и лучам солнца нужны цвет и глубина мира в своих целях.
-    const bool ssr = (RImplementation.r1p_ssr_on || RImplementation.r1p_shafts_on) && !menu_frame;
+    // Отражениям с экрана, лучам солнца и затенению нужны цвет и глубина мира в своих целях.
+    const bool ssr = (RImplementation.r1p_ssr_on || RImplementation.r1p_shafts_on || RImplementation.r1p_ao_on) && !menu_frame;
 #else
     const bool ssr = false;
 #endif

@@ -85,12 +85,14 @@ half4 _main(v2p I)
 
 	// Солнце пересчитываем по пер-пиксельной нормали с сохранением маски t_lmap.a.
 	half	sh	= r1p_sun_mask(I.pos_w.xyz, I.norm_w.xyz, t_lmap.a);	// тень солнца; вдали -- из карты света
-	half	sun_mask = sh;
+	half	sun_mask = r1p_parallax_shadow(I.tc0, sh);	// и тень выступов на щели
 	l_sun	= L_sun_color * max(dot(N, -L_sun_dir_w), 0.0) * sun_mask;
 
 	// Рельеф также модулирует ambient/hemi и статическую карту: иначе в тени
 	// и при слабом солнце bump почти не виден.
-	light	= L_ambient.rgb * relief + l_base * mix(1.0, relief, 0.7) + l_hemi * relief + l_sun;
+	half	ao	= r1p_corner_ao(I.pos_w.xyz);	// углы и стыки: солнца не касаются
+	half	cav	= mix(r1p_cavity(I.tc0, I.pos_w.xyz), 1.0, wet.y);	// щели текстуры
+	light	= (L_ambient.rgb + l_hemi) * (relief * ao * cav) + l_base * (mix(1.0, relief, 0.7) * ao * cav) + l_sun * mix(1.0, cav, 0.6);
 
 	// Спекуляр от солнца, замаскированный картой света.
 	half3	view_dir  = normalize(eye_position - I.pos_w.xyz);

@@ -130,7 +130,7 @@ void CRender::build_r1p_water_map()
             }
     }
     Msg("* R1P: вода -- треугольников %u, сетка %ux%u, высота %.1f..%.1f, %u мс", u32(water.size()), map.w, map.h,
-        bounds.vMin.y, bounds.vMax.y, timer.GetElapsed_ms());
+        bounds.vMin.y, bounds.vMax.y, u32(timer.GetElapsed_ms()));
 }
 
 // Окно вокруг камеры: клетка окна -- наибольший уровень воды среди своих клеток сетки. Охватывает дальность луж.
@@ -168,7 +168,9 @@ void CRender::update_r1p_wetness()
         build_r1p_water_map();
     update_r1p_water_window();
     const float rain = g_pGamePersistent->Environment().CurrentEnv.rain_density;
-    const float target = rain > 0.01f ? std::min(sqrtf(rain * 1.5f), 1.f) : 0.f;
+    // Лужи собирает и слабый дождь: в погоде «Тени Чернобыля» его сила всего 0.05..0.2. Порог луж в шейдере -- 0.35..0.42,
+    // сильный дождь (от 0.65) даёт полную влажность.
+    const float target = rain > 0.01f ? std::min(0.62f + 0.58f * rain, 1.f) : 0.f;
     // Высыхание -- по игровому времени: лужи (влажность от 0.35) держатся около двух с половиной часов и под конец
     // сжимаются. Перемотка времени и сон тоже сушат.
     constexpr float DRY_TIME = 4.f * 3600.f;

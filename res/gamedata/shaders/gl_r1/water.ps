@@ -42,7 +42,7 @@ half4	r1p_water	(float2 tc, float3 pos_w, half3 light, half sky)	{
 		float4	h	= mul(m_r1p_ssr, float4(pos_w, 1.0));
 		float2	uv	= h.xy / h.w;
 		if (all(greaterThan(uv, float2(0.0))) && all(lessThan(uv, float2(1.0)))) {
-			float	d	= textureLod(s_wssr, uv, 0.0).a;
+			float	d	= r1p_prev_frame(uv).a;
 			float	deep	= view.y * (d / h.w - 1.0);	// толща воды по вертикали
 			if (d > h.w * 0.995)	// ближе -- предмет перед водой
 				a	*= smoothstep(0.0, r1p_water_params.x, deep);

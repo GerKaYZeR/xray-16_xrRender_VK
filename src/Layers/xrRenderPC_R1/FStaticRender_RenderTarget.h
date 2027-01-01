@@ -99,6 +99,7 @@ public:
     ref_rt rt_r1p_smap_static, rt_r1p_lsmap_static; // R1P: неподвижная часть карт солнца и ламп
     ref_rt rt_r1p_refl, rt_r1p_face, rt_r1p_face_zb, rt_r1p_ssr; // R1P: отражения (R1P_Reflection.cpp)
     ref_shader s_r1p_copy_face, s_r1p_copy_frame;
+    ref_shader s_r1p_ao, s_r1p_ao_blur; // R1P: затенение углов (R1P_Reflection.cpp)
     ref_geom g_r1p_copy;
     ref_rt rt_r1p_shafts; // R1P: лучи солнца (R1P_SunShafts.cpp)
     ref_shader s_r1p_shafts, s_r1p_shafts_add;

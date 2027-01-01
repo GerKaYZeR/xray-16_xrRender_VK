@@ -197,6 +197,12 @@
 			<list_font_s r="240" g="217" b="182"/>
 			<list_font r="216" g="186" b="140" font="letterica16"/>
 		</ctl_r1p_parallax>
+		<cap_r1p_ao x="20" y="0" width="170" height="21">
+			<text font="letterica16" r="215" g="195" b="170">ui_mm_r1p_ao</text>
+		</cap_r1p_ao>
+		<ctl_r1p_ao x="194" y="0" width="245" height="21" step="0.05">
+			<options_item entry="r1p_ao" group="mm_opt_video_adv"/>
+		</ctl_r1p_ao>
 		<cap_msaa x="20" y="0" width="170" height="21">
 			<text font="letterica16" r="215" g="195" b="170">ui_mm_supersample</text>
 		</cap_msaa>

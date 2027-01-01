@@ -367,6 +367,7 @@ int ps_r1p_refl_world = 1; // «Улучшенный R1»: в лужах и во
 float ps_r1p_refl_dist = 150.f; // дальность этой карты, м (60 м открытая местность не заполняла -- отражалось одно небо)
 float ps_r1p_obj_light = 0.35f; // рассеянный свет ламп на дверях, предметах и НПС
 float ps_r1p_shafts_power = 1.f; // «Улучшенный R1»: яркость лучей солнца (сами лучи -- r2_sun_shafts)
+float ps_r1p_ao = 0.8f; // «Улучшенный R1»: затенение щелей, углов и стыков; 0 -- выключено
 float ps_r1p_refl_power = 0.65f; // сила отражений в лужах и воде
 float ps_r1p_water_shore = 0.2f; // вода у берега тает на такой глубине, м; 0 -- резкая граница
 u32 ps_r_ssr_mode = 0; // отражения с экрана в лужах и воде (для мощных устройств): 0, 1 -- 8 шагов, 2 -- 12
@@ -1110,6 +1111,7 @@ void xrRender_initconsole()
     CMD4(CCC_Float, "r1p_refl_dist", &ps_r1p_refl_dist, 100.f, 300.f);
     CMD4(CCC_Float, "r1p_obj_light", &ps_r1p_obj_light, 0.f, 1.f);
     CMD4(CCC_Float, "r1p_shafts_power", &ps_r1p_shafts_power, 0.f, 4.f);
+    CMD4(CCC_Float, "r1p_ao", &ps_r1p_ao, 0.f, 1.f);
     CMD4(CCC_Float, "r1p_refl_power", &ps_r1p_refl_power, 0.1f, 1.f);
     CMD4(CCC_Float, "r1p_water_shore", &ps_r1p_water_shore, 0.f, 1.f);
     CMD3(CCC_TokenOrNumber, "r_ssr_mode", &ps_r_ssr_mode, qr_ssr_mode_token);

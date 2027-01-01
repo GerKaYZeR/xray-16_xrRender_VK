@@ -86,9 +86,13 @@ half4 _main(v2p I)
 	half2	wet	= r1p_wetness_at(I.sky - 1.0, I.norm_w.xyz, I.pos_w.xyz);
 	N	= r1p_wet_normal(N, I.norm_w.xyz, wet, I.pos_w.xyz);
 	relief	= mix(relief, 1.0, wet.y);
-	half	sh	= r1p_sun_shadow(I.pos_w.xyz, I.norm_w.xyz);	// тень солнца
+	half	sh	= r1p_parallax_shadow(I.tc0, r1p_sun_shadow(I.pos_w.xyz, I.norm_w.xyz));	// тень солнца и выступов
 	light		= max(light - I.sun * (1.0 - sh), 0.0);	// c0 -- весь свет вершины, солнце в нём отдельно в sun
 	light	       *= mix(1.0, relief, fine);
+	if (I.sky > 0.5 || abs(I.tan_w.w) < 0.001) {	// не дерево: в листве глубина соседних точек случайна
+		half3	sun	= min(I.sun * sh, light);
+		light	= (sun + (light - sun) * r1p_corner_ao(I.pos_w.xyz)) * mix(r1p_cavity(I.tc0, I.pos_w.xyz), 1.0, wet.y);
+	}
 #endif
 	half3 final 	= t_base.rgb*(light*2.0);
 

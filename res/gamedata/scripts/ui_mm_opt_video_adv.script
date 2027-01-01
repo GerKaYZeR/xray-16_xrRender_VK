@@ -118,6 +118,7 @@ function opt_video_adv:InitR1P(handler)
 	row("refl_power", xml.InitTrackBar, "track", mode_r1pf)
 	row("water_shore", xml.InitTrackBar, "track", mode_r1pf)
 	row("parallax", xml.InitComboBox, "combo", mode_r1pf)
+	row("ao", xml.InitTrackBar, "track", mode_r1pf)
 end
 
 -- Как эту долю экрана называют в FSR; пусто -- растяжки нет.

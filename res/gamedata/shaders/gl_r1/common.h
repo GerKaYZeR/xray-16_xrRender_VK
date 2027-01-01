@@ -249,7 +249,38 @@ uniform highp float4	r1p_refl_dyn[8];	// подвижные предметы в 
 uniform highp float4x4	m_r1p_mirror;	// мир -> координаты в кадре зеркала (xy*w, w -- глубина)
 uniform highp float4x4	m_r1p_ssr;	// мир -> координаты прошлого кадра (xy*w, w -- глубина)
 uniform sampler2D	s_wrefl;	// две карты по шесть граней 3x2; альфа: расстояние в долях дальности, 2 -- небо
-uniform highp sampler2D	s_wssr;		// прошлый кадр вполовину, альфа -- глубина (м)
+// Прошлый кадр: нижняя половина -- цвет вполовину, верхняя -- затенение углов (красный); альфа в обеих -- глубина (м).
+// Половины вместе, потому что у ландшафта заняты все 16 текстур.
+uniform highp sampler2D	s_wssr;
+uniform highp float4	r1p_ao;		// затенение: x=щели текстур, y=углы и стыки (0 -- нет), zw=тексель s_wssr
+highp float4	r1p_prev_frame	(highp float2 uv)	{
+	return	textureLod(s_wssr, float2(uv.x, min(uv.y * 0.5, 0.5 - 0.5 * r1p_ao.w)), 0.0);
+}
+
+// Затенение углов и стыков (r1p_ao.ps) для точки мира. Четыре соседа взвешены по глубине: чужая поверхность не
+// подмешивается, а открывшееся за предметом место кадр остаётся светлым.
+half	r1p_corner_ao	(highp float3 pos_w)	{
+#ifdef R1P_FULL
+	if (r1p_ao.y <= 0.0)
+		return	1.0;
+	highp float4	h	= mul(m_r1p_ssr, float4(pos_w, 1.0));
+	if (h.w < 1.0)		// руки и оружие: проекция у них своя
+		return	1.0;
+	highp float2	uv	= h.xy / h.w;
+	if (any(lessThan(uv, float2(0.0))) || any(greaterThan(uv, float2(1.0))))
+		return	1.0;
+	uv		= clamp(float2(uv.x, 0.5 + 0.5 * uv.y), float2(0.0, 0.5) + r1p_ao.zw, float2(1.0) - r1p_ao.zw);
+	highp float2	f	= frac(uv / r1p_ao.zw - 0.5);
+	highp float4	k	= float4((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y)) + 0.01;
+	k		*= max(1.0 - abs(textureGather(s_wssr, uv, 3) - h.w) / (0.04 + 0.01 * h.w + 0.0015 * h.w * h.w), 0.0);
+	highp float	s	= dot(k, float4(1.0));
+	if (s < 0.001)
+		return	1.0;
+	return	mix(1.0, dot(k, textureGather(s_wssr, uv, 0)) / s, r1p_ao.y * saturate(s * 8.0) * saturate(h.w * 2.0 - 2.0));
+#else
+	return	1.0;
+#endif
+}
 
 float	r1p_hash	(float2 p)	{
 	float3	h	= frac(p.xyx * 0.1031);
@@ -534,7 +565,7 @@ half4	r1p_screen_refl	(float3 pos_w, float3 R)	{
 		float2	uv	= h.xy / h.w;
 		if (any(lessThan(uv, float2(0.0))) || any(greaterThan(uv, float2(1.0))))
 			break;
-		float4	hit	= textureLod(s_wssr, uv, 0.0);
+		float4	hit	= r1p_prev_frame(uv);
 		if (h.w > hit.a + 0.03 && hit.a > 1.2) {	// ближе -- оружие в руках
 			// Точное место -- делением пополам. Луч мог пройти и позади предмета: тогда глубина в найденной точке
 			// не сходится, и цвет брать нельзя (сталкеры отражались не перевёрнутыми и со сдвигом).
@@ -545,7 +576,7 @@ half4	r1p_screen_refl	(float3 pos_w, float3 R)	{
 				float	mid	= 0.5 * (lo + hi);
 				float4	h2	= mul(m_r1p_ssr, float4(pos_w + R * mid, 1.0));
 				float2	uv2	= h2.xy / h2.w;
-				float4	s2	= textureLod(s_wssr, uv2, 0.0);
+				float4	s2	= r1p_prev_frame(uv2);
 				if (h2.w > s2.a + 0.02 && s2.a > 1.2) {
 					hi	= mid;
 					uv	= uv2;
@@ -830,9 +861,14 @@ uniform highp float4	r1p_parallax;	// x=0 нет, 1 простой, 2 с пер�
 #if defined(R1P_PARALLAX) && !defined(R1P_TERRAIN)
 // Режим 2: на краях выступов сдвиг рвётся, и по сдвинутым координатам видеочип брал бы размытый мип-уровень.
 // Поэтому там производные -- до сдвига (их ставит r1p_parallax_shift). На Adreno это дорого; в режиме 1 сдвиг
-// плавный (высота сглажена), хватает обычной выборки.
+// плавный (высота сглажена), хватает обычной выборки. Делить точки на кромки и середину нельзя: ветвление по точкам
+// на Adreno 650 дороже самих выборок (+1,5..2 мс у стены, даже в режиме 1).
 highp float2	r1p_dx;
 highp float2	r1p_dy;
+// Режим 2: глубина рельефа в долях текстуры (0 -- объёма нет), мип-уровень высоты, солнце в осях текстуры
+highp float	r1p_depth	= 0.0;
+highp float	r1p_hlod;
+highp float3	r1p_sun_ts;
 half4	r1p_tex	(sampler2D s, float2 tc, float2 scale)	{
 	if (r1p_parallax.x < 1.5)
 		return texture(s, tc);
@@ -913,6 +949,9 @@ float4	r1p_parallax_view	(float3 pos_w, half3 geom_n, half4 tan_w)	{
 	T		*= inversesqrt(tl);
 	half3	B	= cross(N, T) * (tan_w.w < 0.0 ? -1.0 : 1.0);
 	float3	v	= float3(dot(V, T), dot(V, B), dot(V, N));
+#ifndef R1P_TERRAIN
+	r1p_sun_ts	= -float3(dot(L_sun_dir_w, T), dot(L_sun_dir_w, B), dot(L_sun_dir_w, N));
+#endif
 	return	float4(v, power * saturate(v.z * 5.0));
 }
 
@@ -925,6 +964,9 @@ float	r1p_height_lod	(sampler2D s, float2 dx, float2 dy)	{
 }
 
 #ifdef R1P_TERRAIN
+half	r1p_parallax_shadow	(float2 tc, half sun)	{ return sun; }
+half	r1p_cavity	(float2 tc, float3 pos_w)	{ return 1.0; }	// карты высот нет, а цвет трещин и так тёмный
+
 // У ландшафта высота -- яркость главного слоя: трещины и щели тёмные.
 float2	r1p_parallax_shift	(float2 tc, float3 pos_w, half3 geom_n, half4 tan_w)	{
 	float2	tcd	= tc * dt_params.xy;
@@ -946,6 +988,21 @@ float2	r1p_parallax_shift	(float2 tc, float3 pos_w, half3 geom_n, half4 tan_w)	{
 	return	v.xy * (h * r1p_parallax.y * v.w) / dt_params.xy;
 }
 #else
+// Щели текстуры: точка ниже среднего вокруг неё темнее. С 6 м слабеет, дальше 12 м его нет. Звать после
+// r1p_parallax_shift.
+half	r1p_cavity	(float2 tc, float3 pos_w)	{
+	float	power	= r1p_ao.x * saturate(2.0 - distance(eye_position, pos_w) * (1.0 / 6.0));
+	if (power <= 0.0 || r1p_parallax.x < 0.5)
+		return	1.0;
+	float2	sz	= float2(textureSize(s_bumpX, 0));
+	float2	dx	= r1p_dx * sz;
+	float2	dy	= r1p_dy * sz;
+	// Не резче второго мип-уровня: иначе темнеют не швы, а каждая крапинка материала.
+	float	lod	= max(0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-8)), 2.0);
+	half	deep	= textureLod(s_bumpX, tc, lod + 3.0).a - textureLod(s_bumpX, tc, lod).a;
+	return	1.0 - smoothstep(0.03, 0.35, deep) * 0.8 * power;
+}
+
 float2	r1p_parallax_shift	(float2 tc, float3 pos_w, half3 geom_n, half4 tan_w)	{
 	float2	dx	= dFdx(tc);
 	float2	dy	= dFdy(tc);
@@ -958,26 +1015,47 @@ float2	r1p_parallax_shift	(float2 tc, float3 pos_w, half3 geom_n, half4 tan_w)	{
 		return float2(0.0);
 	if (r1p_parallax.x < 1.5)
 		return v.xy * ((textureLod(s_bumpX, tc, r1p_height_lod(s_bumpX, dx, dy)).a - 0.5) * r1p_parallax.y * v.w);
-	// Луч сквозь слой высот: выступы перекрывают впадины. Шагов больше под острым углом.
-	float2	dir	= -v.xy / max(v.z, 0.3) * (r1p_parallax.y * 1.2 * v.w);
+	// Луч сквозь слой высот, как в R3 (sload.h): выступы перекрывают впадины. Карта высот резкая -- грани кирпичей
+	// прямые, по сглаженной они выходили овальными. Под острым углом сдвиг не растёт, а шаг луча -- около точки
+	// текстуры: длинный шаг рисовал слои, и кирпичи множились.
+	r1p_depth	= r1p_parallax.y * v.w;
+	float2	dir	= -v.xy * r1p_depth;
 	int	steps	= int(mix(14.0, 6.0, v.z));
 	float	dt	= 1.0 / float(steps);
+	float2	sz	= float2(textureSize(s_bumpX, 0));
+	r1p_hlod	= max(0.5 * log2(max(max(min(dot(dx * sz, dx * sz), dot(dy * sz, dy * sz)), dot(dir * sz, dir * sz) * dt * dt), 1.0)), 0.0);
 	float	t	= 0.0;
-	float	above	= 1.0 - textureGrad(s_bumpX, tc, dx, dy).a;	// глубина поверхности под лучом
+	float	above	= 1.0 - textureLod(s_bumpX, tc, r1p_hlod).a;	// глубина поверхности под лучом
 	float	prev	= above;
 	for (int i = 0; i < steps && above > t; ++i) {
 		prev	= above - t;
 		t	+= dt;
-		above	= 1.0 - textureGrad(s_bumpX, tc + dir * t, dx, dy).a;
+		above	= 1.0 - textureLod(s_bumpX, tc + dir * t, r1p_hlod).a;
 	}
-	float	after	= t - above;
 	if (t > 0.0)
-		t	-= dt * after / max(after + prev, 0.001);
+		t	-= dt * (t - above) / max(t - above + prev, 0.001);
 	return	dir * t;
+}
+
+// Тень выступов на соседние щели: из найденной точки луч идёт к солнцу по той же карте высот. Только режим 2; sun -- сколько солнца
+// уже дошло: в тени считать нечего.
+half	r1p_parallax_shadow	(float2 tc, half sun)	{
+	if (sun <= 0.0 || r1p_depth <= 0.0 || r1p_sun_ts.z <= 0.05)
+		return	sun;
+	float	h	= textureLod(s_bumpX, tc, r1p_hlod).a;
+	float2	dir	= r1p_sun_ts.xy / max(r1p_sun_ts.z, 0.5) * (r1p_depth * (1.0 - h));
+	float	hide	= 0.0;
+	for (int i = 1; i <= 4; ++i) {
+		float	t	= float(i) * 0.25;
+		hide	= max(hide, (textureLod(s_bumpX, tc + dir * t, r1p_hlod).a - mix(h, 1.0, t)) * (1.4 - t));
+	}
+	return	sun * (1.0 - saturate(hide * 5.0) * 0.85 * saturate(r1p_depth * 60.0));
 }
 #endif
 #endif // R1P_PARALLAX
 #ifdef R1P_FLAT
+half	r1p_parallax_shadow	(float2 tc, half sun)	{ return sun; }
+half	r1p_cavity	(float2 tc, float3 pos_w)	{ return 1.0; }
 float2	r1p_parallax_shift	(float2 tc, float3 pos_w, half3 geom_n, half4 tan_w)	{ return float2(0.0); }
 #endif
 #endif

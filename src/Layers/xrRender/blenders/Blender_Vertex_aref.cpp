@@ -205,7 +205,8 @@ void CBlender_Vertex_aref::CompileProgrammable(CBlender_Compile& C) const
             C.PassSET_Shaders("vert_point", "add_point");
 
             C.PassSET_ZB(true, false);
-            C.PassSET_ablend_mode(true, D3DBLEND_ONE, D3DBLEND_ONE);
+            // Свет ложится с прозрачностью поверхности: иначе прозрачный край светится каймой
+            C.PassSET_ablend_mode(true, blend_src, D3DBLEND_ONE);
             C.PassSET_ablend_aref(true, oAREF.value);
 
             C.SampledImage("s_base", "s_base", C.L_textures[0]);
@@ -231,7 +232,8 @@ void CBlender_Vertex_aref::CompileProgrammable(CBlender_Compile& C) const
             C.PassSET_Shaders("vert_spot", "add_spot");
 
             C.PassSET_ZB(true, false);
-            C.PassSET_ablend_mode(true, D3DBLEND_ONE, D3DBLEND_ONE);
+            // Свет ложится с прозрачностью поверхности: иначе прозрачный край светится каймой
+            C.PassSET_ablend_mode(true, blend_src, D3DBLEND_ONE);
             C.PassSET_ablend_aref(true, oAREF.value);
 
             C.SampledImage("s_base", "s_base", C.L_textures[0]);

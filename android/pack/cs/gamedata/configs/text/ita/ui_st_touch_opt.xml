@@ -37,6 +37,9 @@
 	<string id="ui_mm_r1p_parallax">
 		<text>Profondità del rilievo</text>
 	</string>
+	<string id="ui_mm_r1p_ao">
+		<text>Ombre nelle fessure</text>
+	</string>
 	<string id="ui_mm_detail_radius">
 		<text>Distanza dell'erba</text>
 	</string>

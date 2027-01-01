@@ -186,6 +186,7 @@ extern ECORE_API int ps_r1p_refl_world;
 extern ECORE_API float ps_r1p_refl_dist;
 extern ECORE_API float ps_r1p_obj_light;
 extern ECORE_API float ps_r1p_shafts_power;
+extern ECORE_API float ps_r1p_ao;
 extern ECORE_API float ps_r1p_refl_power;
 extern ECORE_API float ps_r1p_water_shore;
 extern ECORE_API u32 ps_r_ssr_mode;

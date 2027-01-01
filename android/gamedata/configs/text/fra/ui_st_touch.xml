@@ -1235,6 +1235,9 @@
 	<string id="ui_mm_r1p_parallax">
 		<text>Relief en profondeur</text>
 	</string>
+	<string id="ui_mm_r1p_ao">
+		<text>Ombrage des creux</text>
+	</string>
 	<string id="ui_mm_upscale_sharp">
 		<text>Netteté</text>
 	</string>

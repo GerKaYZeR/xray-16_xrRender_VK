@@ -165,6 +165,9 @@
 	<string id="ui_mm_r1p_parallax">
 		<text>G³êbia reliefu</text>
 	</string>
+	<string id="ui_mm_r1p_ao">
+		<text>Cieniowanie szczelin</text>
+	</string>
 	<string id="ui_mm_render_scale">
 		<text>Rozdzielczoœæ renderowania</text>
 	</string>

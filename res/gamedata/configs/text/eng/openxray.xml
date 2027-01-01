@@ -168,6 +168,9 @@
 	<string id="ui_mm_r1p_parallax">
 		<text>Relief depth</text>
 	</string>
+	<string id="ui_mm_r1p_ao">
+		<text>Crevice shading</text>
+	</string>
 	<string id="ui_mm_render_scale">
 		<text>Render resolution</text>
 	</string>

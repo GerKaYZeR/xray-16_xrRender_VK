@@ -46,7 +46,7 @@ sudo apt install libsdl2-2.0-0 libopenal1 libogg0 libvorbis0a libvorbisfile3 lib
 | `renderer_vk_lite2`, `renderer_vk_lite` | облегчённое статическое освещение для слабых устройств |
 | `renderer_vk_r1` | статическое освещение |
 | `renderer_vk_r1p` | улучшенное статическое освещение: рельеф, блики, тени |
-| `renderer_vk_r1pf` | полное улучшенное статическое освещение: ещё лужи, намокание, отражения, лучи солнца и параллакс, для мощных устройств |
+| `renderer_vk_r1pf` | полное улучшенное статическое освещение: ещё лужи, намокание, отражения, лучи солнца, параллакс и затенение щелей, для мощных устройств |
 | `renderer_vk_r2a` | объектное динамическое освещение (только ПК) |
 | `renderer_vk` | динамическое освещение, R2 (только ПК) |
 | `renderer_vk3`, `renderer_vk_r3`, `renderer_vk_r4` | улучшенное динамическое освещение, R3 и R4 (только ПК) |
@@ -129,9 +129,10 @@ sudo apt install libsdl2-2.0-0 libopenal1 libogg0 libvorbis0a libvorbisfile3 lib
 - мягкие переходы между землёй, асфальтом и травой;
 - тени от солнца, фонаря и трёх ближайших ламп;
 - мокрые поверхности и лужи в дождь;
-- объёмный рельеф вблизи (параллакс).
+- объёмный рельеф вблизи (параллакс);
+- затенение углов, стыков и щелей (ambient occlusion), только в полном.
 
-Тени, лужи и параллакс отключаются в «Опции → Видео → Расширенные».
+Тени, лужи, параллакс и затенение отключаются в «Опции → Видео → Расширенные».
 
 **Настройки и управление**
 
@@ -182,7 +183,7 @@ sudo apt install libsdl2-2.0-0 libopenal1 libogg0 libvorbis0a libvorbisfile3 lib
 ```bash
 sudo apt install build-essential cmake ninja-build git \
     libsdl2-dev libopenal-dev libjpeg-dev libogg-dev libvorbis-dev \
-    libtheora-dev liblzo2-dev libvulkan-dev libgl-dev libastcenc-dev
+    libtheora-dev liblzo2-dev libvulkan-dev libgl-dev libastcenc-dev zlib1g-dev
 
 git clone --recursive https://github.com/GerKaYZeR/xray-16_xrRender_VK.git
 cd xray-16_xrRender_VK

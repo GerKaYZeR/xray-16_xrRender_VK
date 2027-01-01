@@ -31,6 +31,10 @@ public:
         collide::ray_cache cache; //
         float test; // note range: (-1[no]..1[yes])
         float energy; //
+#if RENDER == R_R1
+        bool door{}; // между лампой и предметом закрытая дверь
+        u32 door_frame{}; // когда проверить её снова
+#endif
     };
     struct Light
     {

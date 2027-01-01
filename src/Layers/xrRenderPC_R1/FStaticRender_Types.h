@@ -29,7 +29,7 @@ namespace xray::render::RENDER_NAMESPACE
 #define r1p_RT_refl "$user$r1p_refl" // карта мира для отражений: 3x2 грани
 #define r1p_RT_face "$user$r1p_face"
 #define r1p_RT_face_zb "$user$r1p_face_zb"
-#define r1p_RT_ssr "$user$r1p_ssr" // прошлый кадр вполовину, в альфе -- глубина
+#define r1p_RT_ssr "$user$r1p_ssr" // прошлый кадр вполовину (снизу) и затенение углов (сверху), в альфе -- глубина
 #define r1p_RT_shafts "$user$r1p_shafts" // лучи солнца вполовину
 #define R1P_REFL_FACE 512
 #define R1P_WATER_CELL 4.f // клетка сетки уровня воды, м

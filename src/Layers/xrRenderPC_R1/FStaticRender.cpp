@@ -31,6 +31,17 @@ namespace xray::render::RENDER_NAMESPACE
 CRender RImplementation;
 
 //////////////////////////////////////////////////////////////////////////
+// Проход добавочного света (точечный источник или прожектор). Шейдеры без своего варианта для этого прохода -- частицы и
+// экранные эффекты -- отдают сюда обычный, и огонь с дымом рисовались заново на каждый источник рядом: пересвет, лишняя
+// закраска и шов по краю ножниц света (LightPPA.cpp). Одинаковые элементы менеджер ресурсов хранит в одном экземпляре.
+static ShaderElement* light_element(const Shader& shader, u32 id)
+{
+    ShaderElement* E = shader.E[id]._get();
+    if (ps_r1p && E && (E == shader.E[SE_R1_NORMAL_LQ]._get() || E == shader.E[SE_R1_NORMAL_HQ]._get()))
+        return nullptr;
+    return E;
+}
+
 ShaderElement* CRender::rimp_select_sh_dynamic(dxRender_Visual* pVisual, float /*cdist_sq*/, u32 phase)
 {
     switch (phase)
@@ -54,13 +65,13 @@ ShaderElement* CRender::rimp_select_sh_dynamic(dxRender_Visual* pVisual, float /
         // Зеркалу луж -- тоже: карты проектора этого кадра ещё нет.
         return ((RImplementation.L_Projector && RImplementation.L_Projector->shadowing() && !RImplementation.r1p_refl_pass) ?
             pVisual->shader->E[SE_R1_NORMAL_HQ] : pVisual->shader->E[SE_R1_NORMAL_LQ])._get();
-    case PHASE_POINT: return pVisual->shader->E[SE_R1_LPOINT]._get();
+    case PHASE_POINT: return light_element(*pVisual->shader, SE_R1_LPOINT);
     case PHASE_SPOT:
 #if defined(USE_VK)
         if (r1_spot.on && r1_dlight_light == r1_spot.L && pVisual->r1_spot_frame == Device.dwFrame)
             return nullptr; // свет уже лёг вместе с самим предметом
 #endif
-        return pVisual->shader->E[SE_R1_LSPOT]._get();
+        return light_element(*pVisual->shader, SE_R1_LSPOT);
     case PHASE_SUN_SMAP: return pVisual->shader->E[SE_R1_SHADOW]._get();
     default: NODEFAULT;
     }
@@ -101,13 +112,13 @@ ShaderElement* CRender::rimp_select_sh_static(dxRender_Visual* pVisual, float cd
         return (((_sqrt(cdist_sq) - pVisual->vis.sphere.R) < (ps_vk_lite > 1 ? 6 : (ps_vk_lite ? 15 : 44))) ? pVisual->shader->E[SE_R1_NORMAL_HQ] :
                                                                    pVisual->shader->E[SE_R1_NORMAL_LQ])
             ._get();
-    case PHASE_POINT: return pVisual->shader->E[SE_R1_LPOINT]._get();
+    case PHASE_POINT: return light_element(*pVisual->shader, SE_R1_LPOINT);
     case PHASE_SPOT:
 #if defined(USE_VK)
         if (r1_spot.on && r1_dlight_light == r1_spot.L && pVisual->r1_spot_frame == Device.dwFrame)
             return nullptr; // свет уже лёг вместе с самим предметом
 #endif
-        return pVisual->shader->E[SE_R1_LSPOT]._get();
+        return light_element(*pVisual->shader, SE_R1_LSPOT);
     case PHASE_SUN_SMAP: return pVisual->shader->E[SE_R1_SHADOW]._get();
     default: NODEFAULT;
     }
@@ -152,6 +163,7 @@ void CRender::create()
     Resources->RegisterConstantSetup("r1p_water_grid", &r1p_water_grid_binder);
     Resources->RegisterConstantSetup("r1p_water_level", &r1p_water_level_binder);
     Resources->RegisterConstantSetup("r1p_parallax", &r1p_parallax_binder);
+    Resources->RegisterConstantSetup("r1p_ao", &r1p_ao_binder);
     Resources->RegisterConstantSetup("r1p_wet_sky", &r1p_wet_sky_binder);
     Resources->RegisterConstantSetup("r1p_refl", &r1p_refl_binder);
     Resources->RegisterConstantSetup("r1p_refl_pos", &r1p_refl_pos_binder);

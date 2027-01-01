@@ -49,6 +49,10 @@ class cl_r1p_parallax final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override;
 };
+class cl_r1p_ao final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
 class cl_r1p_wet final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override;
@@ -300,6 +304,8 @@ public:
     Fvector4 r1p_refl_dyn[R1P_REFL_DYNAMIC]{}; // шары подвижных предметов в кадре: только их ищут отражения с экрана
     u32 r1p_refl_dyn_count{};
     bool r1p_ssr_on{}; // решение на кадр: мир рисуется в свою цель, её копия нужна следующему
+    bool r1p_ao_on{}, r1p_ao_ready{}; // затенение углов: то же решение; есть ли от прошлого кадра
+    cl_r1p_ao r1p_ao_binder;
     cl_r1p_refl r1p_refl_binder;
     cl_r1p_refl_pos r1p_refl_pos_binder;
     cl_r1p_refl_prev r1p_refl_prev_binder;

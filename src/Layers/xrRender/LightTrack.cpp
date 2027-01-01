@@ -15,6 +15,12 @@
 #include "xrEngine/Environment.h"
 #endif
 
+#if RENDER == R_R1
+#include "Include/xrRender/Kinematics.h"
+#include "xrCore/Animation/Bone.hpp"
+#include "xrMaterialSystem/GameMtlLib.h"
+#endif
+
 namespace xray::render::RENDER_NAMESPACE
 {
 //////////////////////////////////////////////////////////////////////
@@ -478,6 +484,47 @@ void CROS_impl::calc_sky_hemi_value(Fvector& position, IGameObject* _object)
     }
 }
 
+#if RENDER == R_R1
+// Дверь -- не часть уровня, луч по стенам её не видит: лампа из соседней комнаты светила персонажу в лицо и сквозь
+// закрытую. Свет держат крупные непрозрачные предметы; люди, мелочь и сам светильник не в счёт.
+static bool door_between(const Fvector& lamp, const Fvector& position, IGameObject* self)
+{
+    Fvector dir;
+    const float range = dir.sub(position, lamp).magnitude();
+    if (range < 0.1f)
+        return false;
+    dir.div(range);
+
+    const auto big = [](const collide::ray_defs& ray, IGameObject* object, LPVOID) -> bool
+    {
+        if (object->cast_entity_alive() || object->cast_inventory_item() || object->Radius() < 0.6f)
+            return false;
+        Fvector center;
+        object->Center(center);
+        return center.distance_to(ray.start) > 0.5f * object->Radius();
+    };
+    const auto next = [](collide::rq_result& hit, LPVOID found) -> bool
+    {
+        IRenderVisual* visual = hit.O ? hit.O->Visual() : nullptr;
+        IKinematics* skeleton = visual ? visual->dcast_PKinematics() : nullptr;
+        if (skeleton && hit.element >= 0 && hit.element < int(skeleton->LL_BoneCount()))
+        {
+            const u16 index = skeleton->LL_GetData(u16(hit.element)).game_mtl_idx;
+            const SGameMtl* material = index != u16(-1) ? GMLib.GetMaterialByIdx(index) : nullptr;
+            if (material && material->fVisTransparencyFactor > 0.5f)
+                return true; // решётка, стекло: смотрим дальше
+        }
+        *static_cast<bool*>(found) = true;
+        return false;
+    };
+    static collide::rq_results hits;
+    bool found = false;
+    g_pGameLevel->ObjectSpace.RayQuery(
+        hits, collide::ray_defs(lamp, dir, range, CDB::OPT_CULL, collide::rqtObject), next, &found, big, self);
+    return found;
+}
+#endif
+
 void CROS_impl::prepare_lights(Fvector& position, IRenderable* O)
 {
     IGameObject* _object = dynamic_cast<IGameObject*>(O);
@@ -544,7 +591,20 @@ void CROS_impl::prepare_lights(Fvector& position, IRenderable* O)
 
             // point/spot
             float f = D.sub(P, LP).magnitude();
-            if (g_pGameLevel->ObjectSpace.RayTest(LP, D.div(f), f, collide::rqtStatic, &I->cache, _object))
+            bool hidden = g_pGameLevel->ObjectSpace.RayTest(LP, D.div(f), f, collide::rqtStatic, &I->cache, _object);
+#if RENDER == R_R1
+            if (!hidden)
+            {
+                // Двери ходят редко: раз в полтора-два десятка кадров, у всех вразнобой.
+                if (Device.dwFrame >= I->door_frame)
+                {
+                    I->door_frame = Device.dwFrame + 14 + ::Random.randI(8);
+                    I->door = door_between(LP, position, _object);
+                }
+                hidden = I->door;
+            }
+#endif
+            if (hidden)
                 amount -= lt_dec;
             else
                 amount += lt_inc;

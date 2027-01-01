@@ -1235,6 +1235,9 @@
 	<string id="ui_mm_r1p_parallax">
 		<text>Profundidad del relieve</text>
 	</string>
+	<string id="ui_mm_r1p_ao">
+		<text>Sombras en grietas</text>
+	</string>
 	<string id="ui_mm_upscale_sharp">
 		<text>Nitidez</text>
 	</string>

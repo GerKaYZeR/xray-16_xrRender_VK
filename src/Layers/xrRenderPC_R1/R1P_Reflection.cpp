@@ -13,6 +13,7 @@
 //     В альфе -- расстояние (1 -- вплотную, 0 -- небо): по нему шейдер уточняет точку попадания.
 //  3. Отражения с экрана (r_ssr_mode, при r1p_refl_world 0 и 2): уменьшенная копия прошлого кадра, в альфе -- глубина. Только подвижные предметы:
 //     статику уже дала карта мира. Луч шагает лишь внутри их шаров (r1p_refl_dyn); нет таких в кадре -- нет и шагов.
+//  4. Затенение углов и стыков (r1p_ao) -- не отражение, но лежит вместе с копией кадра: см. copy_r1p_ssr.
 // Копии 2 и 3 нужны, только пока на экране мокро или есть вода: в сухую погоду ни проходов, ни сброса кадра из памяти
 // тайлов нет.
 
@@ -69,6 +70,18 @@ void cl_r1p_water::setup(CBackend& cmd_list, R_constant* C)
     const auto& R = RImplementation;
     cmd_list.set_c(C, R.r1p_ssr_ready && !R.r1p_refl_pass ? ps_r1p_water_shore : 0.f, 0.f, 0.f, 0.f);
 }
+// x -- щели текстур (r1p_cavity), y -- углы и стыки (r1p_corner_ao), zw -- тексель копии прошлого кадра
+void cl_r1p_ao::setup(CBackend& cmd_list, R_constant* C)
+{
+    const auto& R = RImplementation;
+    if (R.r1p_refl_pass || !R.Target || !R.Target->rt_r1p_ssr)
+    {
+        cmd_list.set_c(C, 0.f, 0.f, 1.f, 1.f);
+        return;
+    }
+    const auto& rt = R.Target->rt_r1p_ssr;
+    cmd_list.set_c(C, ps_r1p_ao, R.r1p_ao_ready && !R.r1_in_scope_view ? ps_r1p_ao : 0.f, 1.f / float(rt->dwWidth), 1.f / float(rt->dwHeight));
+}
 void cl_r1p_ssr_matrix::setup(CBackend& cmd_list, R_constant* C) { cmd_list.set_c(C, RImplementation.r1p_ssr_matrix); }
 
 void cl_r1p_mirror_matrix::setup(CBackend& cmd_list, R_constant* C) { cmd_list.set_c(C, RImplementation.r1p_mirror_matrix); }
@@ -87,7 +100,7 @@ float CRender::r1p_refl_prev_part() const
 
 void CRender::invalidate_r1p_reflections()
 {
-    r1p_refl_ready = r1p_ssr_ready = r1p_mirror_on = false;
+    r1p_refl_ready = r1p_ssr_ready = r1p_ao_ready = r1p_mirror_on = false;
     r1p_refl_faces = 0;
 }
 
@@ -414,6 +427,8 @@ void CRender::render_r1p_reflection_map()
     const bool shore = ps_r1p_water_shore > 0.f && Device.dwFrame - r1p_water_frame < 30;
     collect_r1p_refl_dynamic();
     r1p_ssr_on = (r1p_refl_dyn_count || shore) && Target && Target->rt_r1p_ssr && r1p_reflections_wanted();
+    r1p_ao_on = r1p_full() && ps_r1p_ao > 0.f && Target && Target->rt_r1p_shafts && g_pGameLevel &&
+        !g_pGamePersistent->MainMenuActiveOrLevelNotExist();
     if (!ps_r1p_refl_world || !r1p_reflections_wanted() || !Target || !Target->rt_r1p_refl ||
         largest_sector_id == IRender_Sector::INVALID_SECTOR_ID)
     {
@@ -497,28 +512,44 @@ void CRender::render_r1p_reflection_map()
     }
 }
 
-// После мира, до пост-обработки: цвет и глубина кадра -- в малую цель, её прочтут лужи следующего кадра.
+// После мира, до пост-обработки. В нижнюю половину малой цели -- цвет и глубина кадра: их прочтут лужи следующего кадра.
+// В верхнюю -- затенение углов и стыков по той же глубине: его прочтёт сам мир (r1p_corner_ao), поэтому темнеет только
+// рассеянный свет, а не солнце, лампы и туман, как при наложении на готовый кадр.
 void CRender::copy_r1p_ssr()
 {
     if (r1_in_scope_view)
         return;
-    if (!r1p_ssr_on)
-    {
-        r1p_ssr_ready = false;
+    r1p_ssr_ready = r1p_ssr_on;
+    r1p_ao_ready = r1p_ao_on;
+    if (!r1p_ssr_on && !r1p_ao_on)
         return;
-    }
     const auto saved_rt = RCache.get_RT();
     const auto saved_zb = RCache.get_ZB();
     const auto& rt = Target->rt_r1p_ssr;
     const float tw = float(Target->world_color()->dwWidth), th = float(Target->world_color()->dwHeight);
     const float n = VIEWPORT_NEAR, f = g_pGamePersistent->Environment().CurrentEnv.far_plane;
     // Проекция камеры -- в стиле DX (0..1), а цель хранит [-1, 1], сжатое пополам: в буфере 0.5 + 0.5 * z.
-    r1p_refl_copy(Target->s_r1p_copy_frame, rt, 0.f, 0.f, float(rt->dwWidth), float(rt->dwHeight),
-        { 0.5f * (f / (f - n) + 1.f), 0.5f * f * n / (f - n), f, 0.f }, { Target->region_width() / tw, Target->region_height() / th, 0.f, 0.f });
+    const Fvector4 depth{ 0.5f * (f / (f - n) + 1.f), 0.5f * f * n / (f - n), f, 0.f };
+    Fvector4 region{ Target->region_width() / tw, Target->region_height() / th, 0.f, 0.f };
+    const float w = float(rt->dwWidth), h = float(rt->dwHeight / 2);
+    if (r1p_ao_on)
+    {
+        // Черновик -- в цели лучей солнца: они на мир уже легли, и до следующего кадра она свободна.
+        const auto& draft = Target->rt_r1p_shafts;
+        const float ty = tanf(deg2rad(Device.fFOV) * 0.5f);
+        region.z = ty / Device.fASPECT;
+        region.w = ty;
+        RCache.ClearRT(draft->pRT, {}); // прежнее содержимое не нужно: иначе видеочип его загружает
+        r1p_refl_copy(Target->s_r1p_ao, draft, 0.f, 0.f, w, h, depth, region);
+    }
+    RCache.ClearRT(rt->pRT, {});
+    if (r1p_ssr_on)
+        r1p_refl_copy(Target->s_r1p_copy_frame, rt, 0.f, 0.f, w, h, depth, region);
+    if (r1p_ao_on)
+        r1p_refl_copy(Target->s_r1p_ao_blur, rt, 0.f, h, w, h, depth, region);
 
     const Fmatrix bias = { 0.5f, 0.f, 0.f, 0.f, 0.f, 0.5f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.5f, 0.5f, 0.f, 1.f };
     r1p_ssr_matrix.mul(bias, Device.mFullTransform);
-    r1p_ssr_ready = true;
 
     RCache.set_RT(saved_rt);
     RCache.set_ZB(saved_zb);

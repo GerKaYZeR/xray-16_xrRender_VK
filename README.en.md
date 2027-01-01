@@ -46,7 +46,7 @@ Choose a renderer in Options → Video or with the console command `renderer <na
 | `renderer_vk_lite2`, `renderer_vk_lite` | lightweight static lighting for slow devices |
 | `renderer_vk_r1` | static lighting |
 | `renderer_vk_r1p` | enhanced static lighting: bump mapping, highlights, shadows |
-| `renderer_vk_r1pf` | full enhanced static lighting: adds puddles, wet surfaces, reflections, sun shafts and parallax, for powerful devices |
+| `renderer_vk_r1pf` | full enhanced static lighting: adds puddles, wet surfaces, reflections, sun shafts, parallax and crevice shading, for powerful devices |
 | `renderer_vk_r2a` | object dynamic lighting (PC only) |
 | `renderer_vk` | dynamic lighting, R2 (PC only) |
 | `renderer_vk3`, `renderer_vk_r3`, `renderer_vk_r4` | enhanced dynamic lighting, R3 and R4 (PC only) |
@@ -129,9 +129,10 @@ OpenGL versions are also available on PC: `renderer_r1` … `renderer_r4`.
 - soft transitions between dirt, asphalt and grass;
 - shadows from the sun, the flashlight and the three nearest lamps;
 - wet surfaces and puddles in the rain;
-- parallax mapping at close range.
+- parallax mapping at close range;
+- shading of corners, joints and crevices (ambient occlusion), full version only.
 
-Shadows, puddles and parallax can be turned off in Options → Video → Advanced.
+Shadows, puddles, parallax and crevice shading can be turned off in Options → Video → Advanced.
 
 **Settings and controls**
 
@@ -182,7 +183,7 @@ The renderers were tested one after another, top to bottom, and the phone heated
 ```bash
 sudo apt install build-essential cmake ninja-build git \
     libsdl2-dev libopenal-dev libjpeg-dev libogg-dev libvorbis-dev \
-    libtheora-dev liblzo2-dev libvulkan-dev libgl-dev libastcenc-dev
+    libtheora-dev liblzo2-dev libvulkan-dev libgl-dev libastcenc-dev zlib1g-dev
 
 git clone --recursive https://github.com/GerKaYZeR/xray-16_xrRender_VK.git
 cd xray-16_xrRender_VK

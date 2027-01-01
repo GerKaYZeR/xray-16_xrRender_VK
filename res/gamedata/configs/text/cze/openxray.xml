@@ -210,6 +210,9 @@
 	<string id="ui_mm_r1p_parallax">
 		<text>Hloubka reliéfu</text>
 	</string>
+	<string id="ui_mm_r1p_ao">
+		<text>Stínování spár</text>
+	</string>
 	<string id="ui_mm_render_scale">
 		<text>Rozlišení vykreslování</text>
 	</string>

@@ -37,6 +37,9 @@
 	<string id="ui_mm_r1p_parallax">
 		<text>Объёмный рельеф</text>
 	</string>
+	<string id="ui_mm_r1p_ao">
+		<text>Затенение щелей</text>
+	</string>
 	<string id="ui_mm_detail_radius">
 		<text>Дальность травы</text>
 	</string>

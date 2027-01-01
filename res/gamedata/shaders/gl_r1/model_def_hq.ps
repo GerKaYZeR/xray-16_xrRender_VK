@@ -60,8 +60,9 @@ half4 _main(v2p I)
 	l_sun		= L_sun_color * max(dot(N, -L_sun_dir_w), 0.0) * sun_mask;
 	// В LQ-части солнце уже сложено с небом в вершинном шейдере (calc_model_lq_lighting) -- вычитаем его долю.
 	lq		= max(lq - L_dynamic_props.xyz * calc_sun(normalize(I.norm_w.xyz)) * (1.0 - sh), 0.0);
-	l_base	       *= mix(1.0, relief, 0.8);
-	lq	       *= mix(1.0, relief, 0.75);
+	half	ao	= r1p_corner_ao(I.pos_w.xyz);
+	l_base	       *= mix(1.0, relief, 0.8) * ao;
+	lq	       *= mix(1.0, relief, 0.75) * ao;
 #endif
 	half3 light		= lerp(l_base + l_sun, lq, I.c1.w);
 #ifdef R1P
