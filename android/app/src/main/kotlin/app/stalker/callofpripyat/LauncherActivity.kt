@@ -529,8 +529,6 @@ class LauncherActivity : Activity() {
             gravity = Gravity.CENTER
         }
         gameCards.clear()
-        val ruText = ru()
-        val canPin = GameShortcut.supported(this)
         val games = Game.entries
         for (i in games.indices) {
             val game = games[i]
@@ -546,36 +544,10 @@ class LauncherActivity : Activity() {
             val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
                 if (i > 0) leftMargin = dp(6)
             }
-            if (!canPin) {
-                row.addView(card, lp)
-                continue
-            }
-            val column = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-            }
-            column.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-            column.addView(PdaButton(
-                this,
-                label = if (ruText) "ЯРЛЫК НА РАБОЧИЙ СТОЛ" else "ADD TO HOME SCREEN",
-                style = PdaButton.Style.GHOST,
-                textSp = 10.5f,
-                minHeightDp = 32f,
-                padHDp = 10f,
-            ).apply {
-                // Фокуса у кнопок КПК не видно, а выбор карточки с геймпада ведёт onKeyDown: пусть не перехватывает.
-                isFocusable = false
-                setOnClickListener { pinShortcut(game) }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)).apply { topMargin = dp(4) })
-            row.addView(column, lp)
+            row.addView(card, lp)
         }
         panel.addView(row, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         return panel
-    }
-
-    private fun pinShortcut(game: Game) {
-        if (GameShortcut.pin(this, game, artworkFor(game), ru())) return
-        Toast.makeText(this, if (ru()) "Не удалось создать ярлык" else "Could not create shortcut", Toast.LENGTH_SHORT).show()
     }
 
     private fun syncCardSelection() {
