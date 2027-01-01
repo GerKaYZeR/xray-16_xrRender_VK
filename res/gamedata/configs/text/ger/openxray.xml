@@ -201,4 +201,37 @@
 	<string id="ui_mm_scale_perf">
 		<text>Leistung</text>
 	</string>
+	<string id="ui_st_net_fail_no_answer">
+		<text>Der Server antwortet nicht. Er ist aus, überlastet oder aus Ihrem Netz nicht erreichbar. Wählen Sie einen anderen Server oder aktualisieren Sie die Liste.</text>
+	</string>
+	<string id="ui_st_net_fail_version">
+		<text>Auf dem Server läuft eine andere Spielversion, Beitritt nicht möglich. Wählen Sie einen Server mit Version 1.5.10.</text>
+	</string>
+	<string id="ui_st_net_fail_files">
+		<text>Der Server hat die Spieldateien geprüft und abgelehnt: Er hat andere Dateien (Mods oder anderer Build). Wählen Sie einen anderen Server.</text>
+	</string>
+	<string id="ui_st_net_fail_timeout">
+		<text>Der Server hat die Verbindung angenommen, aber auf die Anmeldung nicht geantwortet. Vielleicht ist er überlastet oder wechselt die Karte. Versuchen Sie es in einer Minute erneut.</text>
+	</string>
+	<string id="ui_st_net_fail_full">
+		<text>Der Server ist voll. Versuchen Sie es später oder wählen Sie einen anderen Server.</text>
+	</string>
+	<string id="ui_st_net_fail_password">
+		<text>Falsches Serverpasswort. Fragen Sie den Serverbetreiber nach dem Passwort.</text>
+	</string>
+	<string id="ui_st_net_fail_cdkey">
+		<text>Der Server hat den CD-Key abgelehnt. Solche Server verlangen einen Key des Originalspiels: Geben Sie ihn im Feld „CD-key“ ein oder wählen Sie einen anderen Server.</text>
+	</string>
+	<string id="ui_st_net_fail_protocol">
+		<text>Der Server hat Daten gesendet, die diese Spielversion noch nicht versteht (das Netzwerkprotokoll des Originalspiels weicht ab). Die Verbindung wurde getrennt, damit das Spiel nicht abstürzt. Wählen Sie einen anderen Server.</text>
+	</string>
+	<string id="ui_st_net_fail_generic">
+		<text>Verbindung zum Server fehlgeschlagen. Prüfen Sie Ihre Internetverbindung und wählen Sie einen anderen Server.</text>
+	</string>
+	<string id="ui_st_net_fail_lost">
+		<text>Verbindung zum Server verloren: Er hat lange nicht geantwortet. Prüfen Sie das WLAN und treten Sie dem Server erneut bei.</text>
+	</string>
+	<string id="ui_st_net_fail_closed">
+		<text>Der Server hat das Spiel beendet. Wählen Sie einen anderen Server.</text>
+	</string>
 </string_table>

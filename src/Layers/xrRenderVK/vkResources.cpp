@@ -2,6 +2,7 @@
 
 #include "Layers/xrRender/BufferUtils.h"
 #include "vkTextureUtils.h"
+#include "vkGpuDebug.h"
 
 #include <atomic>
 #include <mutex>
@@ -218,6 +219,7 @@ constexpr u64 GARBAGE_DELAY = CHW::FRAMES_IN_FLIGHT + 1;
 
 void destroy_now(vk_garbage& item)
 {
+    GPUDBG(gpudbg::destroyed(item.view, item.buffer);)
     if (HW.device)
     {
         if (item.framebuffer)
@@ -279,6 +281,7 @@ void give_spare(const vk_buffer& buffer)
 
 void defer_destroy(vk_garbage&& item)
 {
+    GPUDBG(gpudbg::retired(item.view, item.buffer);)
     std::scoped_lock guard(garbage_lock);
     item.frame = current_frame;
     garbage.push_back(std::move(item));
@@ -405,6 +408,7 @@ bool uploader_begin(vk_uploader& u)
     VkCommandBufferBeginInfo beginInfo{ VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
     beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(u.cmd, &beginInfo);
+    GPUDBG(gpudbg::upload_begin(u.cmd);)
     u.recording = true;
     return true;
 }
@@ -414,6 +418,7 @@ void uploader_flush_locked(vk_uploader& u)
     if (!u.recording)
         return;
 
+    GPUDBG(gpudbg::upload_end(u.cmd);)
     vkEndCommandBuffer(u.cmd);
     vk_upload_batch& batch = u.batches[u.current];
 
@@ -576,6 +581,7 @@ VkImageView create_texture_view(const vk_texture& texture, u32 baseMip, const Vk
 
     VkImageView view = VK_NULL_HANDLE;
     vkCreateImageView(HW.device, &viewInfo, nullptr, &view);
+    GPUDBG(gpudbg::view_born(view);)
     return view;
 }
 
@@ -872,6 +878,7 @@ void vk_texture_set_base_mip(GLuint id, u32 baseMip)
     if (!changed)
         return;
 
+    GPUDBG(gpudbg::event("первый уровень", id, baseMip);)
     // Наборы дескрипторов держат старое представление: кэш сбросить.
     vk_backend_invalidate_sets();
     if (oldView)
@@ -890,6 +897,7 @@ void vk_texture_write(GLuint id, u32 layer, u32 level, const void* data, size_t 
     if (!data || !size || !HW.device)
         return;
 
+    GPUDBG(gpudbg::event("загрузка уровня", id, level, u32(size));)
     extern std::atomic<u32> g_vk_uploads;
     extern std::atomic<u64> g_vk_upload_bytes, g_vk_upload_ticks;
     const u64 uploadStarted = CPU::QPC();

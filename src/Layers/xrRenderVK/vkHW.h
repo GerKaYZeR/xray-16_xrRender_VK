@@ -97,7 +97,8 @@ public:
     // Поворот прохода драйвером (VK_QCOM_render_pass_transform): итоговый
     // проход рисуется прямо в повёрнутую картинку экрана (vkBackend.cpp).
     bool hasRenderPassTransform{};
-    bool hasBufferMarker{}; // VK_AMD_buffer_marker: отметка у каждой отрисовки (vk_draw_marks)
+    bool hasBufferMarker{}; // VK_AMD_buffer_marker: метка у каждого вызова (vkGpuDebug.cpp)
+    bool hasDeviceFault{};  // VK_EXT_device_fault: драйвер сам называет причину сбоя (vkGpuDebug.cpp)
     PFN_vkCmdWriteBufferMarkerAMD cmdWriteBufferMarker{};
     bool hasShadingRateAttachment{};
     // Запасной путь для видеочипов без Vulkan 1.3 / dynamic rendering (Mali-G57

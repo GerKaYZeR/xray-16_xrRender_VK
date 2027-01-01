@@ -201,4 +201,37 @@
 	<string id="ui_mm_scale_perf">
 		<text>Wydajnoœæ</text>
 	</string>
+	<string id="ui_st_net_fail_no_answer">
+		<text>Serwer nie odpowiada. Jest wy³¹czony, przepe³niony lub niedostêpny z twojej sieci. Wybierz inny serwer lub odœwie¿ listê.</text>
+	</string>
+	<string id="ui_st_net_fail_version">
+		<text>Na serwerze dzia³a inna wersja gry, nie mo¿na do³¹czyæ. Wybierz inny serwer.</text>
+	</string>
+	<string id="ui_st_net_fail_files">
+		<text>Serwer sprawdzi³ pliki gry i odmówi³: ma inne pliki (mody lub inn¹ kompilacjê). Wybierz inny serwer.</text>
+	</string>
+	<string id="ui_st_net_fail_timeout">
+		<text>Serwer przyj¹³ po³¹czenie, ale nie odpowiedzia³ na logowanie. Spróbuj ponownie za minutê.</text>
+	</string>
+	<string id="ui_st_net_fail_full">
+		<text>Serwer jest pe³ny. Spróbuj póŸniej lub wybierz inny serwer.</text>
+	</string>
+	<string id="ui_st_net_fail_password">
+		<text>B³êdne has³o serwera. Zapytaj o has³o w³aœciciela serwera.</text>
+	</string>
+	<string id="ui_st_net_fail_cdkey">
+		<text>Serwer odrzuci³ klucz CD. Wybierz inny serwer.</text>
+	</string>
+	<string id="ui_st_net_fail_protocol">
+		<text>Serwer przys³a³ dane, których ta wersja gry jeszcze nie rozumie. Po³¹czenie przerwano. Wybierz inny serwer.</text>
+	</string>
+	<string id="ui_st_net_fail_generic">
+		<text>Nie uda³o siê po³¹czyæ z serwerem. SprawdŸ internet i wybierz inny serwer.</text>
+	</string>
+	<string id="ui_st_net_fail_lost">
+		<text>Utracono po³¹czenie z serwerem: d³ugo nie odpowiada³. SprawdŸ sieæ i do³¹cz ponownie.</text>
+	</string>
+	<string id="ui_st_net_fail_closed">
+		<text>Serwer zakoñczy³ grê. Wybierz inny serwer.</text>
+	</string>
 </string_table>

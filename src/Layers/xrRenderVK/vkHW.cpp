@@ -16,6 +16,7 @@
 #endif
 
 #include "vkHW.h"
+#include "vkGpuDebug.h"
 #include "vkTextureUtils.h"
 #include "Layers/xrRenderGL/glr_screenshot.h"
 
@@ -127,6 +128,7 @@ void vk_fatal(pcstr what, int result)
         Device.dwHeight, g_pGameLevel ? "загружен" : "нет", Device.vCameraPosition.x, Device.vCameraPosition.y,
         Device.vCameraPosition.z);
     vk_backend_crumbs_report();
+    GPUDBG(gpudbg::report(what, result);)
 #if defined(XR_PLATFORM_ANDROID) && RENDER != R_R1
     // Следующий запуск -- на «Статическом» (Engine.cpp), иначе на таком видеочипе игра падает снова и снова.
     {
@@ -403,9 +405,15 @@ void CHW::CreateDevice(SDL_Window* window)
         chain_available(&availableClip);
     // Переменная частота закраски (VRS): закраска одним запуском шейдера на
     // блок пикселей там, где картинка однородна.
+#ifdef XR_GPU_DEBUG
     hasBufferMarker = hasExtension(VK_AMD_BUFFER_MARKER_EXTENSION_NAME);
     if (hasBufferMarker)
         deviceExtensions.push_back(VK_AMD_BUFFER_MARKER_EXTENSION_NAME);
+    hasDeviceFault = apiAtLeast11 && hasExtension(VK_EXT_DEVICE_FAULT_EXTENSION_NAME);
+    if (hasDeviceFault)
+        deviceExtensions.push_back(VK_EXT_DEVICE_FAULT_EXTENSION_NAME);
+    Msg("* GPU-отладчик: метки вызовов %d, причина сбоя от драйвера %d", int(hasBufferMarker), int(hasDeviceFault));
+#endif
     hasRenderPassTransform = apiAtLeast11 && hasExtension(VK_QCOM_RENDER_PASS_TRANSFORM_EXTENSION_NAME);
     if (hasRenderPassTransform)
         deviceExtensions.push_back(VK_QCOM_RENDER_PASS_TRANSFORM_EXTENSION_NAME);
@@ -637,6 +645,16 @@ void CHW::CreateDevice(SDL_Window* window)
             tail = reinterpret_cast<void**>(&reinterpret_cast<VkBaseOutStructure*>(*tail)->pNext);
         *tail = &enabledRate;
     }
+
+#ifdef XR_GPU_DEBUG
+    VkPhysicalDeviceFaultFeaturesEXT enabledFault{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT };
+    if (hasDeviceFault)
+    {
+        enabledFault.deviceFault = VK_TRUE;
+        enabledFault.pNext = enabled.pNext;
+        enabled.pNext = &enabledFault;
+    }
+#endif
 
     VkDeviceQueueCreateInfo queueInfo{ VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO };
     queueInfo.queueFamilyIndex = queueFamily;

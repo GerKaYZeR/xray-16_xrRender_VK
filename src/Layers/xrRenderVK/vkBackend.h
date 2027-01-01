@@ -115,7 +115,6 @@ void vk_backend_flat_depth(float window_z);
 // Лампы в кадр: 512 -- combine_1 без буфера света; 2048 (и 4096 -- с пылью) -- лампы прибавляются к кадру; 0 -- как обычно.
 void vk_backend_lamp_frame(u32 bits);
 extern int g_vk_merge;
-extern int g_vk_draw_marks; // отладка: после зависания видеочипа журнал называет отрисовку, на которой он встал
 extern int g_vk_clear_nodepth;
 extern int g_vk_depth_elide;
 extern int g_vk_store_none;

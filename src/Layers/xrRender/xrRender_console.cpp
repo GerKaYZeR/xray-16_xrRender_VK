@@ -7,6 +7,9 @@
 
 #include "xrEngine/XR_IOConsole.h"
 #include "xrEngine/xr_ioc_cmd.h"
+#ifdef XR_GPU_DEBUG
+#include "Layers/xrRenderVK/vkGpuDebug.h"
+#endif
 
 #if RENDER != R_R1
 #include "r__pixel_calculator.h"
@@ -1049,7 +1052,21 @@ void xrRender_initconsole()
     CMD4(CCC_Float, "vk_vrs_threshold", &g_vk_vrs_threshold, 0.f, 1.f);
     CMD4(CCC_DebugInteger, "vk_exp", &g_vk_exp, 0, 65535); // опыты для замеров, см. vkBackend.cpp
     CMD4(CCC_DebugInteger, "vk_merge", &g_vk_merge, 0, 1);
-    CMD4(CCC_DebugInteger, "vk_draw_marks", &g_vk_draw_marks, 0, 2);
+#ifdef XR_GPU_DEBUG
+    // Отладчик GPU (xrRenderVK/vkGpuDebug.h)
+    CMD4(CCC_DebugInteger, "vk_gpu_debug", &gpudbg::g_level, 0, 2);
+    CMD4(CCC_DebugInteger, "vk_gpu_test", &gpudbg::g_test, 0, 8191);
+    {
+        class CCC_GpuReport final : public IConsole_Command
+        {
+        public:
+            CCC_GpuReport(pcstr N) : IConsole_Command(N) { bEmptyArgsHandled = true; }
+            void Execute(pcstr) override { gpudbg::report("отчёт по просьбе", 0); }
+            void Save(IWriter*) override {}
+        };
+        CMD1(CCC_GpuReport, "vk_gpu_report");
+    }
+#endif
     CMD4(CCC_DebugInteger, "vk_clear_nodepth", &g_vk_clear_nodepth, 0, 1);
     CMD4(CCC_DebugInteger, "vk_depth_elide", &g_vk_depth_elide, 0, 1);
     CMD4(CCC_DebugInteger, "r2_lum_skip", &ps_r2_lum_skip, 0, 1);

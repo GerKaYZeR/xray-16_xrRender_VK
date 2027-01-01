@@ -246,4 +246,37 @@
 	<string id="ui_mm_scale_perf">
 		<text>Vıkon</text>
 	</string>
+	<string id="ui_st_net_fail_no_answer">
+		<text>Server neodpovídá. Je vypnutı, pøetíenı nebo nedostupnı z vaší sítì. Vyberte jinı server nebo obnovte seznam.</text>
+	</string>
+	<string id="ui_st_net_fail_version">
+		<text>Na serveru bìí jiná verze hry, nelze se pøipojit. Vyberte jinı server.</text>
+	</string>
+	<string id="ui_st_net_fail_files">
+		<text>Server zkontroloval soubory hry a odmítl: má jiné soubory (mody nebo jiné sestavení). Vyberte jinı server.</text>
+	</string>
+	<string id="ui_st_net_fail_timeout">
+		<text>Server pøijal spojení, ale neodpovìdìl na pøihlášení. Zkuste to znovu za minutu.</text>
+	</string>
+	<string id="ui_st_net_fail_full">
+		<text>Server je plnı. Zkuste to pozdìji nebo vyberte jinı server.</text>
+	</string>
+	<string id="ui_st_net_fail_password">
+		<text>Chybné heslo serveru. Zeptejte se na heslo majitele serveru.</text>
+	</string>
+	<string id="ui_st_net_fail_cdkey">
+		<text>Server odmítl CD klíè. Vyberte jinı server.</text>
+	</string>
+	<string id="ui_st_net_fail_protocol">
+		<text>Server poslal data, kterım tato verze hry zatím nerozumí. Spojení bylo pøerušeno. Vyberte jinı server.</text>
+	</string>
+	<string id="ui_st_net_fail_generic">
+		<text>Nepodaøilo se pøipojit k serveru. Zkontrolujte internet a vyberte jinı server.</text>
+	</string>
+	<string id="ui_st_net_fail_lost">
+		<text>Spojení se serverem bylo ztraceno: dlouho neodpovídal. Zkontrolujte sí a pøipojte se znovu.</text>
+	</string>
+	<string id="ui_st_net_fail_closed">
+		<text>Server ukonèil hru. Vyberte jinı server.</text>
+	</string>
 </string_table>

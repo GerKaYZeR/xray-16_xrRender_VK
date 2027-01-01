@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "vkBackend.h"
+#include "vkGpuDebug.h"
 #include "xrCore/Threading/TaskManager.hpp"
 #if defined(XR_PLATFORM_ANDROID)
 #include <pthread.h>
@@ -117,7 +118,6 @@ float g_vk_vrs_threshold = 0.06f;
 // загрузка и выгрузка глубины полноэкранного прохода стоит ~0,5 мс (ТЧ R2, Poco X4 GT: видеочип 14,x -> 12,6 мс).
 int g_vk_sky_far = 1;
 int g_vk_merge = 1;
-int g_vk_draw_marks = 0;
 // Отложенная очистка одного цвета, вытесненная другой очисткой, исполняется проходом без глубины: глубину в нём
 // никто не читает и не пишет, а её загрузка и выгрузка на плиточном чипе -- полный проход по памяти.
 int g_vk_clear_nodepth = 1;
@@ -1553,20 +1553,6 @@ struct label
 };
 label labels[2][PASSES]{};
 u32 labelFrame[2]{};
-
-// vk_draw_marks: номер отрисовки пишется в память дважды -- когда команда дошла до видеочипа и когда закончена.
-constexpr u32 DRAWS = 8192;
-struct draw_label
-{
-    pcstr program{};
-    GLuint vb{}, vb2{}, ib{};
-    u32 stride{}, stride2{}, count{}, first{};
-    s32 base{};
-    u16 pass{};
-    bool indexed{};
-};
-draw_label draws[2][DRAWS]{};
-u32 drawFrame{}, drawIndex{};
 } // namespace crumbs
 
 void crumbs_mark(vk_context& c, pcstr why)
@@ -6572,6 +6558,7 @@ static void draw_one(const vk_draw_desc& draw, float flatDepth)
                 write.pImageInfo = &images[i];
             }
             vkUpdateDescriptorSets(HW.device, writeCount, writes, 0, nullptr);
+            GPUDBG(gpudbg::set_written(set, images, imageCount);)
 
             // Столкновение свёрток -- набор просто не кладётся в кэш.
             if (found == c.setCache.end())
@@ -6662,24 +6649,28 @@ static void draw_one(const vk_draw_desc& draw, float flatDepth)
         c.boundVertexBuffer2 = vertices2;
     }
 
-    u32 mark = 0;
-    if (g_vk_draw_marks && HW.cmdWriteBufferMarker && crumbs::buffer && !c.secondary)
+    u32 instances = 1;
+#ifdef XR_GPU_DEBUG
     {
-        const u32 frame = Device.dwFrame & 0x7FFFF;
-        if (crumbs::drawFrame != frame)
-        {
-            crumbs::drawFrame = frame;
-            crumbs::drawIndex = 0;
-        }
-        if (crumbs::drawIndex < crumbs::DRAWS - 1)
-        {
-            const u32 n = crumbs::drawIndex++;
-            crumbs::draws[frame & 1][n] = { runtime->name.c_str(), draw.vertexBuffer, draw.vertexBuffer2, draw.indexed ? draw.indexBuffer : 0,
-                draw.stride, draw.stride2, draw.count, draw.first, draw.baseVertex, u16(crumbs::frame == (Device.dwFrame & 0xFFFFFF) ? crumbs::index + 1 : 1), draw.indexed };
-            mark = (frame << 13) | (n + 1);
-            HW.cmdWriteBufferMarker(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, crumbs::buffer, 4, mark);
-        }
+        gpudbg::draw_info info;
+        info.draw = &draw;
+        info.runtime = runtime;
+        info.pipeline = pipeline;
+        info.set = set;
+        info.globals = globalsBuffer;
+        info.globalsOffset = globalsOffset;
+        for (const vk_arena& arena : c.slots[HW.frameSlot].arenas)
+            if (globalsBuffer && arena.buffer == globalsBuffer)
+                info.globalsData = static_cast<const u8*>(arena.memory.mapped) + globalsOffset;
+        info.viewport = &cache.viewport;
+        info.scissor = &cache.scissor;
+        info.width = c.passWidth;
+        info.height = c.passHeight;
+        info.pass = crumbs::frame == (Device.dwFrame & 0xFFFFFF) ? crumbs::index + 1 : 1;
+        info.blend = key.blendEnable != 0;
+        instances = gpudbg::draw_begin(cmd, info);
     }
+#endif
 
     if (draw.indexed)
     {
@@ -6697,15 +6688,14 @@ static void draw_one(const vk_draw_desc& draw, float flatDepth)
         }
         pvr_diag("отрисовка индексов: %u с %u, база %d", u32(draw.count), u32(draw.first), s32(draw.baseVertex));
         if (!(g_vk_exp & 8) && !exp_skip_draw(runtime))
-            vkCmdDrawIndexed(cmd, draw.count, 1, draw.first, draw.baseVertex, 0);
+            vkCmdDrawIndexed(cmd, draw.count, instances, draw.first, draw.baseVertex, 0);
     }
     else if (!(g_vk_exp & 8) && !exp_skip_draw(runtime))
     {
         pvr_diag("отрисовка вершин: %u с %u", u32(draw.count), u32(draw.first));
-        vkCmdDraw(cmd, draw.count, 1, draw.first, 0);
+        vkCmdDraw(cmd, draw.count, instances, draw.first, 0);
     }
-    if (mark && g_vk_draw_marks > 1) // ждёт конца отрисовки: точно, но кадр вдвое длиннее
-        HW.cmdWriteBufferMarker(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, crumbs::buffer, 8, mark);
+    GPUDBG(gpudbg::draw_end(cmd, c.id);)
 
     ++c.draws;
     if (g_vk_profile)
@@ -6945,6 +6935,7 @@ void vk_backend_blit(GLuint source, GLuint destination, u32 sourceWidth, u32 sou
     blit.dstOffsets[1] = { s32(destinationWidth), s32(destinationHeight), 1 };
     const VkFilter filter = (sourceWidth == destinationWidth && sourceHeight == destinationHeight)
         ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
+    GPUDBG(gpudbg::command(cmd, CHW::IMM_CTX_ID, "[растяжение картинки]");)
     vkCmdBlitImage(cmd, from.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, to.image,
         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, filter);
 }
@@ -6977,6 +6968,7 @@ void vk_backend_copy_depth(GLuint source, GLuint destination, u32 destinationX, 
     region.dstSubresource = { VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1 };
     region.dstOffset = { s32(destinationX), s32(destinationY), 0 };
     region.extent = { from.width, from.height, 1 };
+    GPUDBG(gpudbg::command(cmd, CHW::IMM_CTX_ID, "[копия глубины]");)
     vkCmdCopyImage(cmd, from.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, to.image,
         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
     // Копия идёт в атлас каскадов, а его только читают шейдеры. Перевести
@@ -7049,6 +7041,7 @@ void vk_backend_copy_depth_areas(GLuint source, GLuint destination, const Irect*
             region.srcOffset = region.dstOffset = { r.x1, r.y1, 0 };
             region.extent = { u32(r.width()), u32(r.height()), 1 };
         }
+        GPUDBG(gpudbg::command(cmd, CHW::IMM_CTX_ID, "[копия картинки]");)
         vkCmdCopyImage(cmd, from.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, to.image,
             VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, part, regions);
         areas += part;
@@ -7112,6 +7105,7 @@ void vk_backend_resolve(GLuint source, GLuint destination)
     region.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
     region.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
     region.extent = { std::min(from.width, to.width), std::min(from.height, to.height), 1 };
+    GPUDBG(gpudbg::command(cmd, CHW::IMM_CTX_ID, "[сведение MSAA]");)
     vkCmdResolveImage(cmd, from.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, to.image,
         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
     // Обе дальше читают шейдеры (bloom, combine_2) -- раскладку сразу.
@@ -7704,6 +7698,7 @@ void vk_backend_present(GLuint presentTarget)
         transform[6] = (!sameSize && g_vk_present_sharpen) ? 1.f / float(Device.dwWidth) : 0.f;
         transform[7] = (!sameSize && g_vk_present_sharpen) ? 1.f / float(Device.dwHeight) : 0.f;
         vkCmdPushConstants(cmd, pass.layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(transform), transform);
+        GPUDBG(gpudbg::command(cmd, CHW::IMM_CTX_ID, "[вывод кадра на экран]");)
         vkCmdDraw(cmd, 3, 1, 0, 0);
         if (HW.legacyRendering)
             vkCmdEndRenderPass(cmd);
@@ -7747,6 +7742,7 @@ void vk_backend_present(GLuint presentTarget)
             blit.srcOffsets[1] = { s32(Device.dwWidth), 0, 1 };
             blit.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
             blit.dstOffsets[1] = { s32(HW.swapchainExtent.width), s32(HW.swapchainExtent.height), 1 };
+            GPUDBG(gpudbg::command(cmd, CHW::IMM_CTX_ID, "[вывод кадра копией]");)
             vkCmdBlitImage(cmd, target.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, screen,
                 VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, sameSize ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
         }
@@ -8347,6 +8343,7 @@ void vk_backend_heat_compose()
         VK_PIPELINE_STAGE_TRANSFER_BIT);
     image_layout(cmd, d.heat.copy, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
         VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+    GPUDBG(gpudbg::command(cmd, CHW::IMM_CTX_ID, "[копия экрана для марева]");)
     vkCmdCopyImage(cmd, screen, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, d.heat.copy, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         count, regions);
     image_layout(cmd, screen, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -8384,6 +8381,7 @@ void vk_backend_heat_compose()
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, d.heat.layout, 0, 1, &set, 0, nullptr);
     vkCmdPushConstants(cmd, d.heat.layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(params), params);
+    GPUDBG(gpudbg::command(cmd, CHW::IMM_CTX_ID, "[марево на экран]");)
     for (u32 i = 0; i < count; ++i)
     {
         vkCmdSetScissor(cmd, 0, 1, &d.heat.rects[i]);
@@ -8648,6 +8646,7 @@ static bool finish_draw(u32 kind, GLuint target, const float (&params)[20], cons
     vkCmdSetScissor(cmd, 0, 1, &scissor);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, f.layout, 0, 1, &set, 0, nullptr);
     vkCmdPushConstants(cmd, f.layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(params), params);
+    GPUDBG(gpudbg::command(cmd, CHW::IMM_CTX_ID, "[увеличение FSR/SGSR]");)
     vkCmdDraw(cmd, 3, 1, 0, 0);
 
     // Наш конвейер сбил привязки контекста: следующая отрисовка ставит всё заново.
@@ -8964,6 +8963,7 @@ void vk_backend_shutdown()
     b.queryActive = -1;
     b.queryPending = 0;
 
+    GPUDBG(gpudbg::shutdown();)
     vk_buffer_destroy(b.zeroVertexId);
     b.zeroVertexId = 0;
     b.zeroVertex = VK_NULL_HANDLE;
@@ -8980,27 +8980,6 @@ void vk_backend_crumbs_report()
         return;
     const u32 v = *static_cast<volatile u32*>(crumbs::memory.mapped);
     const u32 frame = v >> 8, done = v & 0xFF;
-    if (g_vk_draw_marks)
-    {
-        const u32 begun = static_cast<volatile u32*>(crumbs::memory.mapped)[1];
-        const u32 ended = static_cast<volatile u32*>(crumbs::memory.mapped)[g_vk_draw_marks > 1 ? 2 : 1];
-        Msg("! Vulkan: отрисовки -- дошла %u (кадр %u), закончена %u (кадр %u), записано %u (кадр %u)", begun & 8191, begun >> 13,
-            ended & 8191, ended >> 13, crumbs::drawIndex, crumbs::drawFrame);
-        const u32 from = ended & 8191, to = std::min((begun & 8191) + 3, crumbs::DRAWS - 1);
-        for (u32 n = from > 24 ? from - 24 : 0; n < to && n < from + 8; ++n)
-        {
-            const crumbs::draw_label& d = crumbs::draws[(ended >> 13) & 1][n];
-            if (!d.program)
-                break;
-            vk_buffer vb{}, vb2{}, ib{};
-            vk_buffer_info(d.vb, vb);
-            vk_buffer_info(d.vb2, vb2);
-            vk_buffer_info(d.ib, ib);
-            Msg("!   %s%u, проход %u: %s, %s %u с %u, база %d | вершины %u байт шаг %u, вторые %u шаг %u, индексы %u",
-                n + 1 == from ? "последняя законченная " : (n + 1 == (begun & 8191) ? "последняя начатая " : ""), n + 1, d.pass, d.program,
-                d.indexed ? "индексов" : "вершин", d.count, d.first, d.base, u32(vb.size), d.stride, u32(vb2.size), d.stride2, u32(ib.size));
-        }
-    }
     Msg("! Vulkan: видеочип закончил кадр %u до прохода %u (записано процессором: кадр %u, проходов %u)", frame, done,
         crumbs::frame, crumbs::index);
     for (u32 slot = 0; slot < 2; ++slot)

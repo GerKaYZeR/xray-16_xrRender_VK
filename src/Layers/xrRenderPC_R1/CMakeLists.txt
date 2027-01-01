@@ -242,6 +242,8 @@ target_sources(xrRender_VK_R1 PRIVATE
     ../xrRenderGL/glHWCaps.cpp
     ../xrRenderVK/vkBackend.cpp
     ../xrRenderVK/vkBackend.h
+    ../xrRenderVK/vkGpuDebug.cpp
+    ../xrRenderVK/vkGpuDebug.h
     ../xrRenderVK/vkHW.cpp
     ../xrRenderVK/vkHW.h
     ../xrRenderVK/vk_adreno.cpp
@@ -363,6 +365,9 @@ target_link_libraries(xrRender_VK_R1
 )
 
 target_compile_definitions(xrRender_VK_R1 PRIVATE VK_NO_PROTOTYPES)
+if (XRAY_GPU_DEBUG)
+    target_compile_definitions(xrRender_VK_R1 PRIVATE XR_GPU_DEBUG)
+endif()
 if (ANDROID AND CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
     target_link_libraries(xrRender_VK_R1 PRIVATE adrenotools)
     target_compile_definitions(xrRender_VK_R1 PRIVATE VK_USE_PLATFORM_ANDROID_KHR)
