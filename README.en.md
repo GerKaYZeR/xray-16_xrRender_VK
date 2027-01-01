@@ -15,7 +15,7 @@ No game files are included. You need your own licensed copy.
 
 | Platform | File | Release |
 | :--- | :--- | :--- |
-| Android 9+, arm64 | `OpenXrayMobile-1.6.02.002.29OBT-45-android-arm64.apk` | [1.6.02.002.29OBT](https://github.com/GerKaYZeR/xray-16_xrRender_VK/releases/tag/v1.6.02.002.29OBT) |
+| Android 9+, arm64 | `OpenXrayMobile-1.6.02.002.29OBT-HF1-46-android-arm64.apk` | [1.6.02.002.29OBT-HF1](https://github.com/GerKaYZeR/xray-16_xrRender_VK/releases/tag/v1.6.02.002.29OBT-HF1) |
 | Linux, x86_64 | `xray-16-xrRender_VK-1.6.02.002.25-linux-x86_64.tar.gz` | [1.6.02.002.25](https://github.com/GerKaYZeR/xray-16_xrRender_VK/releases/tag/v1.6.02.002.25) |
 
 The prebuilt Linux version does not have `renderer_vk_r1p` and `renderer_vk_r1pf` yet. To use them, build the engine from source.
@@ -53,14 +53,44 @@ Choose a renderer in Options → Video or with the console command `renderer <na
 
 OpenGL versions are also available on PC: `renderer_r1` … `renderer_r4`.
 
+## What's new in 1.6.02.002.29OBT-HF1
+
+A hotfix for 29OBT. Install it over the previous version; saves and settings are kept.
+
+**Fixed**
+
+- Shadow of Chernobyl closed at startup if `STALKER/Shadow of Chernobyl` did not hold a second copy of the game archives.
+- Mods packed as `.db` archives had no effect because the game's own files overrode them (28OBT and 29OBT).
+- The game froze briefly when stalkers appeared nearby. On a Snapdragon 865 the first stalker in Call of Pripyat took 610 ms and now takes 55; in Shadow of Chernobyl it went from 283 to 32.
+- Shadow of Chernobyl and Clear Sky: menu windows without a frame and buttons, noise around the save preview, a blank white touch controls window, a misplaced tab.
+- Grass, bushes and fallen leaves stayed black in the light of the flashlight, lamps and campfires.
+- Litter, leaves and writing on walls and floors had a light outline.
+- Fire and smoke near lamps were drawn several times and came out too bright.
+- Characters caught lamp light through closed doors.
+- The debug menu button ("Отладка") was missing for anyone with a saved button layout. New buttons are now added to it automatically; a button you removed will not come back.
+- A damaged video file closed the game; it is now skipped.
+- The crash report shows the first cause rather than what followed it.
+
+**New**
+
+- Shading of corners, joints and crevices (ambient occlusion) in the full renderer, `renderer_vk_r1pf`. It has its own slider in Options → Video → Advanced and costs about 1 ms per frame on a Snapdragon 865.
+- Parallax: bricks no longer appear doubled at an angle.
+- A home screen shortcut for each game, from the button under its card in the launcher.
+- For mod authors: the Vulkan renderers can read KTX2 textures (ASTC and ETC2).
+
+**Known issues**
+
+- Shaders are rebuilt after the update, so the game may freeze for a few seconds the first time it loads. Play for at least half a minute and the pause will not return.
+- Snapdragon 865 with Turnip: the full renderer occasionally hangs the GPU, see 29OBT below.
+
 ## What's new in 1.6.02.002.29OBT
 
 `renderer_vk_r1p` and `renderer_vk_r1pf` are forward renderers with no G-buffer: shadows, relief, highlights, puddles and reflections are computed directly while the world is drawn.
 
 - The enhanced static renderer is now two renderers. The regular one (`renderer_vk_r1p`) keeps relief, highlights and shadows. Puddles, wet surfaces, reflections, sun shafts and parallax are now only in the full one (`renderer_vk_r1pf`). To get them, select the full renderer in Options → Video.
 - **Known issue, Snapdragon 865 with Turnip:** the full renderer (`renderer_vk_r1pf`) occasionally hangs the GPU and the game closes; in our tests this took anywhere from 20 seconds to several minutes of play. With the stock Qualcomm driver there were no hangs in two 400-second runs, so on Snapdragon 865 it is the better choice for the full renderer. The fallback is the regular enhanced renderer (`renderer_vk_r1p`): it has not hung for us, but it was only tested briefly.
-- **Known issue, menus in Shadow of Chernobyl and Clear Sky:** in Clear Sky, a window opened within the first seconds after the main menu appears may be drawn without its frame, background and buttons. Taps still work; wait 3–4 seconds or restart the game. In Shadow of Chernobyl, the noise in the "Load game" window spills out of the preview screen, which is only cosmetic. Already fixed in the code; the fix will be in the next version.
-- **Known issue, grass and fallen leaves:** at night they stay black in the light of the flashlight, lamps and campfires, in all three games. Already fixed in the code; the fix will be in the next version.
+- **Known issue, menus in Shadow of Chernobyl and Clear Sky:** in Clear Sky, a window opened within the first seconds after the main menu appears may be drawn without its frame, background and buttons. Taps still work; wait 3–4 seconds or restart the game. In Shadow of Chernobyl, the noise in the "Load game" window spills out of the preview screen, which is only cosmetic. Fixed in 1.6.02.002.29OBT-HF1.
+- **Known issue, grass and fallen leaves:** at night they stay black in the light of the flashlight, lamps and campfires, in all three games. Fixed in 1.6.02.002.29OBT-HF1.
 - **Debug menu** in all three games, so we can hunt bugs together: weather, time of day, god mode, reflections of objects in puddles, and in Call of Pripyat also the emission. It opens with the "Отладка" button at the top of the screen; the menu is in Russian only for now. If you use your own button layout, find it in the bottom row of the equipment wheel or under "Add buttons".
 - Lamps cost much less: each one now redraws only what it actually lights. On a Snapdragon 865, near the Clear Sky base with every lamp on, that means 45 FPS instead of 29. "Lamps in frame" in the advanced video settings sets how many lamps are shown; the default is 8 on phones and all of them on PC.
 - Up to 10 nearest lamps cast shadows instead of 3. Indoor light no longer leaks through walls near the player.
@@ -129,10 +159,9 @@ OpenGL versions are also available on PC: `renderer_r1` … `renderer_r4`.
 - soft transitions between dirt, asphalt and grass;
 - shadows from the sun, the flashlight and the three nearest lamps;
 - wet surfaces and puddles in the rain;
-- parallax mapping at close range;
-- shading of corners, joints and crevices (ambient occlusion), full version only.
+- parallax mapping at close range.
 
-Shadows, puddles, parallax and crevice shading can be turned off in Options → Video → Advanced.
+Shadows, puddles and parallax can be turned off in Options → Video → Advanced.
 
 **Settings and controls**
 
