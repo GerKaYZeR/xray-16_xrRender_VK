@@ -81,6 +81,7 @@ class LauncherActivity : Activity() {
     private var gameTabView: View? = null
     private var updatesTabView: View? = null
     private var aboutTabView: View? = null
+    private var converterTab: ConverterTab? = null
 
     // Элементы вкладки «Обновления»
     private var updStatusDot: View? = null
@@ -96,6 +97,8 @@ class LauncherActivity : Activity() {
     // Игра с ярлыка на рабочем столе (GameShortcut): ждёт доступа к файлам и разбора прошлого вылета.
     private var pendingShortcut: Game? = null
     private var pdaDialog: Dialog? = null
+    private var updFixText: TextView? = null
+    private var updFixBtn: PdaButton? = null
 
     @Volatile
     private var installing = false
@@ -164,6 +167,7 @@ class LauncherActivity : Activity() {
         StartupAccess.grantedNow(this)
         cachedReleases = SiteLink.getCachedReleases(this)
         showChooser()
+        HotFix.check(this)
         scheduleCrashGuardCheck(0L)
     }
 
@@ -196,6 +200,7 @@ class LauncherActivity : Activity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        converterTab?.hidden()
         for (bmp in gameArtworks.values) {
             runCatching { bmp?.recycle() }
         }
@@ -386,6 +391,28 @@ class LauncherActivity : Activity() {
         dlg.show()
     }
 
+    private fun showPdaConfirm(title: String, message: String, yes: String, action: () -> Unit) {
+        val (dlg, body) = createPdaDialog(title, PdaPalette.WARN, maxWidthDp = 420f)
+        body.addView(TextView(this).apply {
+            text = message
+            textSize = 13f
+            setTextColor(PdaPalette.TEXT_BRIGHT)
+            setLineSpacing(dpf(2f), 1.05f)
+        })
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, dp(12), 0, 0)
+        }
+        row.addView(pdaActionButton(if (ru()) "ОТМЕНА" else "CANCEL", PdaIcon.NONE, PdaButton.Style.SECONDARY) { dlg.dismiss() })
+        row.addView(pdaActionButton(yes, PdaIcon.NONE, PdaButton.Style.PRIMARY) {
+            dlg.dismiss()
+            action()
+        }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
+        body.addView(row)
+        dlg.show()
+    }
+
     // ---------- Главный экран лаунчера (UI КПК) ----------
 
     private fun showChooser() {
@@ -405,11 +432,12 @@ class LauncherActivity : Activity() {
 
         // Верхняя полоса: подпись, вкладки и драйвер Turnip / PanVK
         val tbar = PdaTabBar(this).apply {
-            tabs = if (ruText) listOf("Игра", "Обновления", "О порте") else listOf("Game", "Updates", "About")
+            tabs = if (ruText) listOf("Игра", "Обновления", "Конвертер", "О порте") else listOf("Game", "Updates", "Converter", "About")
             driverLabel = "Turnip / PanVK"
             onTabSelected = { idx -> switchTab(idx, animate = true) }
             onDriverClick = { showDriverDialog() }
         }
+        tbar.prefix = "FFD@32-45"
         tabBar = tbar
         val barHeight = (resources.displayMetrics.heightPixels / resources.displayMetrics.density * 0.115f)
             .coerceIn(38f, 48f)
@@ -431,8 +459,12 @@ class LauncherActivity : Activity() {
         updatesTabView = uView
         val aView = buildAboutTab(ruText)
         aboutTabView = aView
+        converterTab?.hidden()
+        val conv = ConverterTab(this, ruText) { title, message, yes, action -> showPdaConfirm(title, message, yes, action) }
+        converterTab = conv
         contentHost.addView(gView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         contentHost.addView(uView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        contentHost.addView(conv.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         contentHost.addView(aView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
         root.setScreenContent(shell)
@@ -449,11 +481,10 @@ class LauncherActivity : Activity() {
         val target = tab.coerceIn(TAB_GAME, TAB_ABOUT)
         val prev = activeTab
         activeTab = target
-        val ruText = ru()
         tabBar?.activeTab = target
-        tabBar?.title = "FFD@32-45\\\\" + (tabBar?.tabs?.getOrNull(target) ?: "") + "   " + SiteLink.installedName(this)
+        tabBar?.title = SiteLink.installedName(this)
 
-        val views = listOf(gameTabView ?: return, updatesTabView ?: return, aboutTabView ?: return)
+        val views = listOf(gameTabView ?: return, updatesTabView ?: return, converterTab?.view ?: return, aboutTabView ?: return)
         val incoming = views[target]
         for (v in views) {
             if (v !== incoming) {
@@ -481,6 +512,7 @@ class LauncherActivity : Activity() {
                 .start()
         }
 
+        if (target == TAB_CONVERTER) converterTab?.shown() else converterTab?.hidden()
         if (target == TAB_UPDATES && !updateCheckedOnce && !updateChecking) {
             checkUpdatesFromGitHub()
         }
@@ -613,6 +645,25 @@ class LauncherActivity : Activity() {
         left.addView(prog, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(11)).apply {
             bottomMargin = dp(10)
         })
+
+        // Правки без нового APK: строка и кнопка видны, только когда правки есть
+        val fixText = TextView(this).apply {
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            setTextColor(PdaPalette.CLOCK_TEXT)
+            maxLines = 2
+        }
+        updFixText = fixText
+        left.addView(fixText)
+        val fixBtn = PdaButton(this, style = PdaButton.Style.GHOST, textSp = 10.5f, minHeightDp = 30f, padHDp = 8f).apply {
+            setOnClickListener {
+                HotFix.loaded(this@LauncherActivity)?.let { HotFix.setOff(this@LauncherActivity, it, !HotFix.isOff(this@LauncherActivity, it)) }
+                refreshFixUi()
+            }
+        }
+        updFixBtn = fixBtn
+        left.addView(fixBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(30)).apply { topMargin = dp(4) })
+        refreshFixUi()
 
         // Заполнитель, чтобы кнопки всегда были аккуратно прижаты к низу колонки
         left.addView(View(this), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -790,8 +841,27 @@ class LauncherActivity : Activity() {
         }
     }
 
+    private fun refreshFixUi() {
+        val l = HotFix.loaded(this)
+        val ruText = ru()
+        val off = l != null && HotFix.isOff(this, l)
+        updFixText?.apply {
+            visibility = if (l == null) View.GONE else View.VISIBLE
+            text = when {
+                l == null -> ""
+                off -> if (ruText) "Правки ${l.number} убраны" else "Fixes ${l.number} removed"
+                else -> if (ruText) "Правки ${l.number} от ${l.date}" else "Fixes ${l.number}, ${l.date}"
+            }
+        }
+        updFixBtn?.apply {
+            visibility = if (l == null) View.GONE else View.VISIBLE
+            label = if (off) (if (ruText) "ВЕРНУТЬ ПРАВКИ" else "RESTORE FIXES") else (if (ruText) "УБРАТЬ ПРАВКИ" else "REMOVE FIXES")
+        }
+    }
+
     private fun checkUpdatesFromGitHub() {
         if (updateChecking) return
+        HotFix.check(this, force = true) { runOnUiThread { if (!isFinishing) refreshFixUi() } }
         updateChecking = true
         updateCheckedOnce = true
         refreshUpdatesUi()
@@ -873,23 +943,6 @@ class LauncherActivity : Activity() {
         renderChangelog(ruText)
     }
 
-    private fun cleanMarkdown(raw: String): String {
-        return raw.lineSequence()
-            .map { line ->
-                var s = line.trim()
-                when {
-                    s.startsWith("### ") -> s = s.removePrefix("### ").trim()
-                    s.startsWith("## ") -> s = s.removePrefix("## ").trim()
-                    s.startsWith("# ") -> s = s.removePrefix("# ").trim()
-                    s.startsWith("- ") -> s = "• " + s.removePrefix("- ").trim()
-                    s.startsWith("* ") -> s = "• " + s.removePrefix("* ").trim()
-                }
-                s.replace("**", "").replace("`", "")
-            }
-            .filter { it.isNotEmpty() }
-            .joinToString("\n")
-    }
-
     private fun renderChangelog(ruText: Boolean) {
         val list = updChangelogList ?: return
         list.removeAllViews()
@@ -947,16 +1000,8 @@ class LauncherActivity : Activity() {
             }
             card.addView(topRow)
 
-            val notes = cleanMarkdown(rel.body)
-            if (notes.isNotEmpty()) {
-                card.addView(TextView(this).apply {
-                    text = notes
-                    textSize = 10.5f
-                    typeface = Typeface.MONOSPACE
-                    setTextColor(PdaPalette.CLOCK_TEXT)
-                    setLineSpacing(dpf(1.5f), 1.05f)
-                    setPadding(0, dp(4), 0, 0)
-                })
+            if (rel.body.isNotBlank()) {
+                card.addView(ReleaseNotes.view(this, rel.body, 10.5f).apply { setPadding(0, dp(4), 0, 0) })
             }
 
             list.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
@@ -1218,6 +1263,18 @@ class LauncherActivity : Activity() {
 
     private fun onGameChosen(game: Game) {
         if (installing || driverBusy) return
+        if (Converter.busy()) {
+            // Перевод меняет архивы и занимает все ядра: играть при нём нельзя.
+            pendingShortcut = null
+            showPdaConfirm(
+                if (ru()) "ИДЁТ ПЕРЕВОД ТЕКСТУР" else "CONVERTING TEXTURES",
+                if (ru()) "Играть можно будет, когда конвертер закончит. Его можно и остановить: готовое сохранится."
+                else "You can play once the converter is done. You can also stop it: finished files are kept.",
+                if (ru()) "КОНВЕРТЕР" else "CONVERTER",
+            ) { switchTab(TAB_CONVERTER, animate = true) }
+            return
+        }
+        Converter.recover(this, game)
         selectedGame = game
         autoSearched = false
         foundSource = null
@@ -1283,6 +1340,7 @@ class LauncherActivity : Activity() {
         refreshDriverStatus()
         Thread({
             var show = false
+            applyHotfix(game)
             try {
                 if (selectedGame == game && GameFiles(this, game.root(this), game).state() == GameFiles.State.OK) {
                     show = SiteLink.checkNow(this, 3000, game)
@@ -1298,6 +1356,20 @@ class LauncherActivity : Activity() {
                 if (show) askUpdate(next) else next()
             }
         }, "prelaunch-update").start()
+    }
+
+    /** Правки без нового APK: молча, перед стартом. Открытой игре файлы не меняем -- встанут в следующий раз. */
+    private fun applyHotfix(game: Game) {
+        try {
+            val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+            if (am.runningAppProcesses.orEmpty().any { it.processName == "$packageName:${game.id}" }) return
+            synchronized(HotFix.lock) {
+                val n = PackInstaller(this, game.root(this), game).applyHotfix()
+                if (n > 0) LauncherLog.write("${game.id}: файлов изменено правками: $n${HotFix.label(this)}")
+            }
+        } catch (e: Exception) {
+            LauncherLog.write("${game.id}: правки не встали: $e")
+        }
     }
 
     private fun askUpdate(next: () -> Unit) {
@@ -1317,19 +1389,14 @@ class LauncherActivity : Activity() {
             setPadding(0, 0, 0, dp(6))
         })
 
-        val notes = cleanMarkdown(SiteLink.updateNotes.trim())
-        if (notes.isNotEmpty()) {
+        val notes = SiteLink.updateNotes
+        if (notes.isNotBlank()) {
             val scroll = ScrollView(this).apply {
                 isScrollbarFadingEnabled = false
                 background = PdaPanelDrawable(this@LauncherActivity, borderColor = PdaPalette.BORDER_DIM)
                 setPadding(dp(8), dp(6), dp(8), dp(6))
             }
-            scroll.addView(TextView(this).apply {
-                text = notes
-                textSize = 11f
-                typeface = Typeface.MONOSPACE
-                setTextColor(PdaPalette.CLOCK_TEXT)
-            })
+            scroll.addView(ReleaseNotes.view(this, notes, 11f))
             val maxNotesH = (resources.displayMetrics.heightPixels * 0.36f).toInt()
             body.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, minOf(dp(140), maxNotesH)).apply {
                 bottomMargin = dp(10)
@@ -1762,7 +1829,7 @@ class LauncherActivity : Activity() {
     }
 
     private fun launchGame(game: Game) {
-        LauncherLog.write("запуск игры ${game.id}")
+        LauncherLog.write("запуск игры ${game.id}, ${installedVersionLabel()}${HotFix.label(this)}")
         File(game.root(this), "xrmpe_on").delete()
         DriverCrashGuard.beginSession(this, game)
         awaitingGameReturn = true
@@ -1812,7 +1879,7 @@ class LauncherActivity : Activity() {
                 }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
                     if (activeTab == TAB_GAME) onGameChosen(Game.entries[selectedGameIndex])
-                    else onUpdateActionClick()
+                    else if (activeTab == TAB_UPDATES) onUpdateActionClick()
                     return true
                 }
             }
@@ -1841,7 +1908,8 @@ class LauncherActivity : Activity() {
         private const val SCREEN_FILES = 3
         private const val TAB_GAME = 0
         private const val TAB_UPDATES = 1
-        private const val TAB_ABOUT = 2
+        private const val TAB_CONVERTER = 2
+        private const val TAB_ABOUT = 3
 
         /** Участники закрытого теста -- тот же список, что в титрах игр (android/tools/gen_credits.py). */
         private val TESTERS = listOf(
@@ -1857,7 +1925,7 @@ class LauncherActivity : Activity() {
 }
 
 /** Растровый шрифт игры: атлас белых букв с прозрачностью (assets/loading/font.png) и координаты букв (font.ini, cp1251). */
-private class BitmapFont(context: Context) {
+internal class BitmapFont(context: Context) {
     val atlas: Bitmap
     val height: Int
     private val glyphs = arrayOfNulls<IntArray>(256)
@@ -1909,7 +1977,7 @@ private class BitmapFont(context: Context) {
 }
 
 /** Текст шрифтом игры: по центру, с переносом по словам. */
-private class FontText(context: Context, private val font: BitmapFont, color: Int, private val scale: Float) :
+internal class FontText(context: Context, private val font: BitmapFont, color: Int, private val scale: Float) :
     View(context) {
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
         colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
@@ -1967,7 +2035,7 @@ private class FontText(context: Context, private val font: BitmapFont, color: In
 }
 
 /** Полоса загрузки Зова Припяти: тёмная, с чёрточками; пройденная часть -- голубые чёрточки. */
-private class LoadingBar(context: Context) : View(context) {
+internal class LoadingBar(context: Context) : View(context) {
     private val track: Bitmap = context.assets.open("loading/bar_track.png").use { BitmapFactory.decodeStream(it) }
     private val fill: Bitmap = context.assets.open("loading/bar_fill.png").use { BitmapFactory.decodeStream(it) }
     private val paint = Paint()

@@ -81,7 +81,7 @@ object CrashWatcher {
     fun buildReport(context: Context, game: Game = Game.COP): String {
         val out = StringBuilder()
         val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
-        out.append(game.reportTitle()).append(' ').append(version ?: "?").append('\n')
+        out.append(game.reportTitle()).append(' ').append(version ?: "?").append(HotFix.label(context)).append('\n')
         out.append("Android ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT).append("), ")
             .append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n')
         out.append(SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())).append("\n\n")

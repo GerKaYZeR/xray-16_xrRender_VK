@@ -81,6 +81,15 @@ else
     echo "модуля ffmpeg нет: останутся ogg, ogm и аппаратные ролики"
 fi
 
+# Переводчик текстур для вкладки «Конвертер» (src/utils/xrdb_astc). Это программа, а не библиотека: имя lib*.so нужно, чтобы
+# Android распаковал её в nativeLibraryDir -- запускать файлы можно только оттуда.
+TOOL="$REPO/build-android-tools/xrdb_astc/xrdb_astc"
+if [ ! -f "$TOOL" ] || [ -n "$(find "$REPO/src/utils/xrdb_astc" -type f -newer "$TOOL" -print -quit)" ]; then
+    ANDROID_API=28 bash "$REPO/src/utils/xrdb_astc/build_android.sh"
+fi
+cp -f "$TOOL" "$LIBS_DST/libxrconvert.so"
+echo "конвертер: libxrconvert.so, $(( $(stat -c %s "$TOOL") / 1024 )) КБ"
+
 # The whole engine is linked into libmain.so (BUILD_SHARED_LIBS=OFF, see
 # configure.sh). A shared-libs build still produces a libmain.so, but only a
 # stub, and the APK would ship without the engine. It is tens of MB stripped.

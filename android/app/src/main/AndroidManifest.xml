@@ -21,6 +21,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Общие папки игр «STALKER/Shadow of Chernobyl», «STALKER/Clear Sky»,
@@ -146,6 +147,12 @@
             android:stopWithTask="true" />
 
         <!-- Архив журналов для «Отправить логи» (LogShare.kt). -->
+        <!-- Перевод текстур (вкладка «Конвертер»): идёт и при свёрнутом лаунчере. -->
+        <service
+            android:name=".ConverterService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <provider
             android:name=".LogsProvider"
             android:authorities="${applicationId}.logs"

@@ -64,6 +64,28 @@ inline bool is_effect(const std::string& n)
     return n.find("\\pfx\\") != std::string::npos || n.find("\\fx\\") != std::string::npos;
 }
 
+// По заголовку DDS (128 байт): сколько в текстуре работы для Encoder::convert, в точках; 0 -- она останется как есть. Правила те
+// же, что в convert; частицы считаются вшестеро дороже -- их кодируют тщательнее и проверяют.
+inline std::uint64_t estimate(const std::string& name, const std::uint8_t* dds)
+{
+    const auto u32_at = [&](size_t at) { std::uint32_t v; std::memcpy(&v, dds + at, 4); return v; };
+    const std::string n = preset_name(name);
+    if (std::memcmp(dds, "DDS ", 4) != 0 || n.find("\\ed\\") != std::string::npos)
+        return 0;
+    const std::uint32_t h = u32_at(12), w = u32_at(16);
+    const bool cube = (u32_at(112) & 0x200u) != 0;
+    if (!w || !h || w > 16384 || h > 16384 || (cube && w <= 256))
+        return 0;
+    static const char codes[][5] = { "DXT1", "DXT3", "DXT5", "ATI1", "ATI2", "BC4U", "BC5U", "DX10" };
+    bool known = false;
+    for (const char* code : codes)
+        known = known || std::memcmp(dds + 84, code, 4) == 0;
+    const bool effect = is_effect(n);
+    if (!known && !(effect && (u32_at(80) & 4) == 0 && u32_at(88) == 32 && n.find("dist") == std::string::npos))
+        return 0;
+    return std::uint64_t(w) * h * (cube ? 6 : 1) * (u32_at(28) > 1 ? 4 : 3) / 3 * (effect ? 6 : 1);
+}
+
 namespace detail
 {
 inline void expand565(unsigned c, std::uint8_t* o)
@@ -167,6 +189,42 @@ auto context_alloc(C* c, X** x, long) -> decltype(astcenc_context_alloc(c, 1u, x
     return astcenc_context_alloc(c, 1u, x);
 }
 
+// Все ли точки на месте: gli верит заголовку и у обрезанного файла читает дальше конца. Незнакомый формат -- «нет».
+inline bool complete(const bytes& dds)
+{
+    const auto u32_at = [&](size_t at) { std::uint32_t v; std::memcpy(&v, &dds[at], 4); return v; };
+    const auto code = [&](const char* c) { return std::memcmp(&dds[84], c, 4) == 0; };
+    size_t at = 128, block = 0, bits = 0;
+    if (code("DX10"))
+    {
+        if (dds.size() < 148)
+            return false;
+        at = 148;
+        const std::uint32_t format = u32_at(128); // DXGI_FORMAT: BC1 и BC4 -- 8 байт на блок, BC2, BC3, BC5 -- 16
+        block = (format >= 70 && format <= 72) || (format >= 79 && format <= 81) ? 8 :
+            (format >= 73 && format <= 78) || (format >= 82 && format <= 84) ? 16 : 0;
+    }
+    else if (u32_at(80) & 4)
+        block = code("DXT1") || code("ATI1") || code("BC4U") || code("BC4S") ? 8 :
+            code("DXT2") || code("DXT3") || code("DXT4") || code("DXT5") || code("ATI2") || code("BC5U") || code("BC5S") ? 16 : 0;
+    else
+        bits = u32_at(88);
+    const std::uint64_t h = u32_at(12), w = u32_at(16);
+    if ((!block && (bits == 0 || bits > 128)) || !w || !h || w > 16384 || h > 16384)
+        return false;
+    const std::uint32_t levels = u32_at(8) & 0x20000u ? u32_at(28) : 1, sides = u32_at(112);
+    std::uint64_t need = 0;
+    for (std::uint32_t l = 0; l < levels && l < 32; ++l)
+    {
+        const std::uint64_t lw = std::max<std::uint64_t>(1, w >> l), lh = std::max<std::uint64_t>(1, h >> l);
+        need += block ? (lw + 3) / 4 * ((lh + 3) / 4) * block : lw * lh * bits / 8;
+    }
+    unsigned faces = 0;
+    for (std::uint32_t bit = 0x400; bit <= 0x8000; bit <<= 1)
+        faces += (sides & bit) != 0;
+    return dds.size() >= at + need * (sides & 0x200u ? std::max(1u, faces) : 1);
+}
+
 inline void put32(bytes& o, size_t at, std::uint32_t v) { std::memcpy(&o[at], &v, 4); }
 inline void put64(bytes& o, size_t at, std::uint64_t v) { std::memcpy(&o[at], &v, 8); }
 } // namespace detail
@@ -194,6 +252,8 @@ public:
         std::memcpy(&mips, &dds[28], 4);
         if ((flags & 0x20000u) && (mips == 0 || mips > 32)) // gli зацикливается на таком заголовке
             detail::put32(dds, 28, 1);
+        if (!detail::complete(dds))
+            return false;
 
         const gli::texture tex = gli::load(reinterpret_cast<const char*>(dds.data()), dds.size());
         if (tex.empty() || tex.layers() != 1)

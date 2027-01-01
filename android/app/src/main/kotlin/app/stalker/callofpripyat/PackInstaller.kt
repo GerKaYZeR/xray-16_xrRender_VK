@@ -22,9 +22,13 @@ import java.io.IOException
  * кладутся через adb. Папка gamedata/ принадлежит приложению (моды игрока -- в общей папке):
  * после распаковки из неё удаляется всё, чего нет в основе и оверлее, иначе файл, убранный из новой
  * сборки, остался бы от прежней и продолжал бы действовать.
+ *
+ * Поверх основы и оверлея ложатся правки без нового APK ([HotFix]): [install] ставит их сразу, [applyHotfix] меняет
+ * только затронутые файлы. Что из них стоит сейчас, записано в `.hotfix` в корне игры: номер и список путей.
  */
 class PackInstaller(private val context: Context, private val root: File, private val game: Game) {
-    class Entry(val path: String, val asset: String, val size: Long, val keep: Boolean)
+    /** [file] -- файл правки; null -- берётся из APK ([asset]). */
+    class Entry(val path: String, val asset: String, val size: Long, val keep: Boolean, val file: File? = null)
 
     class Progress(val doneBytes: Long, val totalBytes: Long, val name: String)
 
@@ -34,6 +38,8 @@ class PackInstaller(private val context: Context, private val root: File, privat
     private var baseId: String? = null
     private var overlayId: String? = null
     private var entries: List<Entry> = emptyList()
+    private val hotMarker = File(root, ".hotfix")
+    private val hotfix: HotFix.Layer? = HotFix.active(context)
 
     private val packId: String?
         get() = if (baseId != null && overlayId != null) "$baseId+$overlayId" else null
@@ -48,6 +54,10 @@ class PackInstaller(private val context: Context, private val root: File, privat
             val merged = LinkedHashMap<String, Entry>()
             for (e in base.second) merged[e.path] = e
             for (e in overlay.second) merged[e.path] = e
+            for (c in hotfix?.changes(game).orEmpty()) {
+                if (c.sha == null) merged.remove(c.path)
+                else merged[c.path] = Entry(c.path, "", c.size, false, hotfix!!.file(c))
+            }
             entries = merged.values.toList()
         }
     }
@@ -98,40 +108,81 @@ class PackInstaller(private val context: Context, private val root: File, privat
         val buffer = ByteArray(1 shl 20)
         var lastReport = 0L
         for (e in todo) {
-            val target = File(root, e.path)
-            target.parentFile?.mkdirs()
-            val part = File(target.parentFile, target.name + ".part")
-            context.assets.open(e.asset, android.content.res.AssetManager.ACCESS_STREAMING).use { input ->
-                part.outputStream().buffered(1 shl 20).use { out ->
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        out.write(buffer, 0, n)
-                        done += n
-                        val now = System.nanoTime()
-                        if (now - lastReport > 100_000_000L) {
-                            lastReport = now
-                            onProgress(Progress(done, total, e.path))
-                        }
-                    }
+            write(e, buffer) { n ->
+                done += n
+                val now = System.nanoTime()
+                if (now - lastReport > 100_000_000L) {
+                    lastReport = now
+                    onProgress(Progress(done, total, e.path))
                 }
             }
-            if (part.length() != e.size) {
-                part.delete()
-                throw IOException("size mismatch for ${e.path}: ${part.length()} != ${e.size}")
-            }
-            target.delete()
-            if (!part.renameTo(target))
-                throw IOException("cannot rename ${part.name}")
             onProgress(Progress(done, total, e.path))
         }
         removeStale()
+        writeHotMarker(hotfix?.id.orEmpty(), hotfix?.changes(game).orEmpty().map { it.path })
         // Метку пересоздаём: чужой файл (данные перенесены из другого пакета) перезаписать нельзя, а удалить -- можно.
         marker.delete()
         marker.writeText(id)
     }
 
-    /** Удаляет из gamedata/ файлы, которых нет в основе и оверлее игры. */
+    private fun write(e: Entry, buffer: ByteArray, onBytes: (Int) -> Unit) {
+        val target = File(root, e.path)
+        target.parentFile?.mkdirs()
+        val part = File(target.parentFile, target.name + ".part")
+        val source = e.file?.inputStream()
+            ?: context.assets.open(e.asset, android.content.res.AssetManager.ACCESS_STREAMING)
+        source.use { input ->
+            part.outputStream().buffered(1 shl 20).use { out ->
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    out.write(buffer, 0, n)
+                    onBytes(n)
+                }
+            }
+        }
+        if (part.length() != e.size) {
+            val got = part.length()
+            part.delete()
+            throw IOException("size mismatch for ${e.path}: $got != ${e.size}")
+        }
+        target.delete()
+        if (!part.renameTo(target))
+            throw IOException("cannot rename ${part.name}")
+    }
+
+    private fun hotState(): List<String> = runCatching { hotMarker.readLines() }.getOrDefault(emptyList())
+
+    private fun writeHotMarker(id: String, paths: Collection<String>) {
+        hotMarker.delete()
+        if (id.isNotEmpty()) hotMarker.writeText((listOf(id) + paths).joinToString("\n"))
+    }
+
+    /**
+     * Привести файлы игры к текущим правкам: поставить новые, вернуть из APK то, что правки больше не трогают. Меняются
+     * только эти файлы, поэтому быстро и без окна. Прерванное повторится: пока не закончено, в метке стоит другой номер,
+     * а список путей -- общий для старых и новых правок. Возвращает число изменённых файлов. Игра должна быть закрыта.
+     */
+    @Throws(IOException::class)
+    fun applyHotfix(): Int {
+        if (packId == null || needed()) return 0 // полная распаковка поставит правки сама
+        val now = hotState()
+        val id = hotfix?.id.orEmpty()
+        if (now.firstOrNull().orEmpty() == id) return 0
+        val paths = hotfix?.changes(game).orEmpty().map { it.path }
+        val touched = (now.drop(1) + paths).distinct()
+        writeHotMarker("меняются", touched)
+        val byPath = entries.associateBy { it.path }
+        val buffer = ByteArray(1 shl 16)
+        for (p in touched) {
+            val e = byPath[p]
+            if (e != null) write(e, buffer) {} else File(root, p).delete()
+        }
+        writeHotMarker(id, paths)
+        return touched.size
+    }
+
+    /** Удаляет из gamedata/ файлы, которых нет в основе, оверлее игры и правках. */
     private fun removeStale() {
         val keep = entries.filter { it.path.startsWith("$GAMEDATA/") }.map { it.path }.toHashSet()
         if (keep.isEmpty()) return

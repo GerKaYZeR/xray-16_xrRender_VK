@@ -1147,12 +1147,14 @@ class PdaTabBar(context: Context) : View(context) {
             invalidate()
         }
 
-    /** Подпись слева: раздел и версия. */
+    /** Версия слева: видна всегда целиком, [prefix] перед ней -- если хватает места. */
     var title: String = ""
         set(value) {
             field = value
             invalidate()
         }
+
+    var prefix: String = ""
 
     var activeTab: Int = 0
         set(value) {
@@ -1279,8 +1281,10 @@ class PdaTabBar(context: Context) : View(context) {
         val padH = context.dpf(15f)
         val dotW = context.dpf(12f)
         textPaint.textSize = context.spf((hDp * 0.36f).coerceIn(13f, 16f))
-        // Подписи оставляем хотя бы пятую часть; вкладки не входят -- ужимаются вместе с текстом.
-        val room = w * 0.8f - m
+        titlePaint.textSize = context.spf((hDp * 0.32f).coerceIn(11.5f, 14f))
+        val titlePad = context.dpf(12f)
+        // Сначала место версии, остальное вкладкам: не входят -- ужимаются вместе с текстом.
+        val room = max(w * 0.66f, w - m * 2f - gap - titlePad * 2f - titlePaint.measureText(title))
         val want = tabs.sumOf { (textPaint.measureText(it) + padH * 2f + gap).toDouble() }.toFloat() +
             textPaint.measureText(driverLabel) + dotW + padH * 2f
         val fit = min(1f, room / max(1f, want))
@@ -1332,10 +1336,13 @@ class PdaTabBar(context: Context) : View(context) {
         chamfer(path, m, m, stripRight, h - m, c * 0.8f, 0f, 0f, 0f)
         fillPaint.color = PdaPalette.STRIP
         canvas.drawPath(path, fillPaint)
-        titlePaint.textSize = context.spf((hDp * 0.32f).coerceIn(11.5f, 14f))
+        val space = max(1f, stripRight - m - titlePad * 2f)
+        val full = "$prefix   $title"
+        // С подписью -- пока текст не мельче 4/5 обычного, иначе одна версия во всю ширину.
+        val line = if (prefix.isNotEmpty() && titlePaint.measureText(full) * 0.8f <= space) full else title
+        titlePaint.textSize *= min(1f, space / max(1f, titlePaint.measureText(line)))
         val tfm = titlePaint.fontMetrics
-        val cap = TextUtils.ellipsize(title, titlePaint, max(0f, stripRight - m - context.dpf(20f)), TextUtils.TruncateAt.END)
-        canvas.drawText(cap.toString(), m + context.dpf(14f), h * 0.5f - (tfm.ascent + tfm.descent) * 0.5f, titlePaint)
+        canvas.drawText(line, m + titlePad, h * 0.5f - (tfm.ascent + tfm.descent) * 0.5f, titlePaint)
     }
 }
 

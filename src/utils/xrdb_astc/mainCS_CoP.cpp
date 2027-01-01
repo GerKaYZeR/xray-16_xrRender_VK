@@ -5,9 +5,17 @@
 #include "xrCore/Compression/rt_compressor.h"
 
 #include "dds_to_ktx2.h"
+#include "lzo/lzo1x.h"
+
+#include <fcntl.h>
+#include <signal.h>
+#include <sys/resource.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <atomic>
+#include <condition_variable>
+#include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -17,12 +25,109 @@
 #include <mutex>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <string_view>
 #include <vector>
 
 namespace fs = std::filesystem;
 
 static dds_to_ktx2::Options g_options;
+static size_t g_batch = 64u << 20; // исходников архива в памяти за раз
+
+// Работа под управлением лаунчера (--job, вкладка «Конвертер»): строки «@...» в выводе -- для него, команды приходят во
+// вход: pause, resume, threads N, go, next, quit. Закрылся вход -- лаунчера больше нет, работать не для кого.
+namespace remote
+{
+static bool on = false;
+static std::mutex lock;
+static std::condition_variable changed;
+static bool paused = false;
+static size_t threads = ~size_t(0);
+static unsigned permits = 0;
+static std::atomic<u64> work{ 0 };
+static std::atomic<u32> textures{ 0 };
+static std::unordered_set<std::string> skip; // на этих текстурах программа в прошлый раз упала
+static thread_local char current[256] = "";  // что сейчас в работе у потока -- для crash()
+
+static void say(const char* format, ...)
+{
+    static std::mutex out;
+    char line[1024];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(line, sizeof line, format, args);
+    va_end(args);
+    const std::lock_guard<std::mutex> hold(out);
+    fputs(line, stdout);
+    fputc('\n', stdout);
+    fflush(stdout);
+}
+
+static void listen()
+{
+    char line[64];
+    while (fgets(line, sizeof line, stdin))
+    {
+        const std::lock_guard<std::mutex> hold(lock);
+        if (!strncmp(line, "pause", 5))
+            paused = true;
+        else if (!strncmp(line, "resume", 6))
+            paused = false;
+        else if (!strncmp(line, "threads ", 8))
+            threads = size_t(std::max(1, atoi(line + 8)));
+        else if (!strncmp(line, "go", 2) || !strncmp(line, "next", 4))
+            ++permits;
+        else if (!strncmp(line, "quit", 4))
+            _exit(3);
+        changed.notify_all();
+    }
+    _exit(4);
+}
+
+// Пауза и лишние потоки ждут здесь, между текстурами; finished -- работы не осталось, ждать нечего.
+template <typename Finished>
+static void gate(size_t thread, Finished&& finished)
+{
+    if (!on)
+        return;
+    std::unique_lock<std::mutex> hold(lock);
+    while ((paused || thread >= threads) && !finished())
+        changed.wait_for(hold, std::chrono::milliseconds(200));
+}
+
+static void wait_permit()
+{
+    std::unique_lock<std::mutex> hold(lock);
+    changed.wait(hold, [] { return permits > 0; });
+    --permits;
+}
+
+static void report()
+{
+    u64 last = ~u64(0);
+    for (;;)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        const u64 now = work;
+        if (now != last)
+            say("@p\t%llu\t%u", static_cast<unsigned long long>(now), textures.load());
+        last = now;
+    }
+}
+
+static void crash(int)
+{
+    char line[300] = "\n@crash\t";
+    size_t n = strlen(line);
+    for (const char* c = current; *c && n < sizeof line - 2; ++c)
+        line[n++] = *c;
+    line[n++] = '\n';
+    if (write(1, line, n)) {}
+    _exit(5);
+}
+} // namespace remote
+
+static u64 texture_cost(u64 points) { return points * 4; } // точка стоит примерно столько же времени, сколько столько байт диска
 
 struct Ent
 {
@@ -100,22 +205,40 @@ static void convert_all(const std::vector<std::string>& names, std::vector<std::
     for (size_t t = 0; t < std::min(encoders.size(), dds.size()); ++t)
         pool.emplace_back([&, t]
         {
-            for (size_t i; (i = next++) < dds.size();)
-                ok[i] = encoders[t]->convert(names[i], dds[i], out[i]);
+            for (;;)
+            {
+                remote::gate(t, [&] { return next >= dds.size(); });
+                const size_t i = next++;
+                if (i >= dds.size())
+                    break;
+                const u64 points = dds[i].size() < 128 ? 0 : dds_to_ktx2::estimate(names[i], dds[i].data());
+                if (!remote::skip.count(to_lower(names[i])))
+                {
+                    snprintf(remote::current, sizeof remote::current, "%s", names[i].c_str());
+                    ok[i] = encoders[t]->convert(names[i], dds[i], out[i]);
+                    remote::current[0] = 0;
+                }
+                remote::work += texture_cost(points);
+                remote::textures += points ? 1 : 0;
+            }
         });
     for (auto& th : pool)
         th.join();
 }
 
-// Перепаковка .db / .xdb архива (логика из vkAstcRepack.h)
-static bool repack_archive(const fs::path& in_path, const fs::path& out_path, u32& converted, u32& total_dds)
+struct Toc
 {
-    converted = total_dds = 0;
-    FILE* f = fopen(in_path.c_str(), "rb");
-    if (!f) return false;
+    std::vector<Ent> ents;
+    std::vector<std::vector<u8>> keep; // прочие блоки архива, переносятся как есть
+    bool packed = false;
+    int attempt = 0; // шифр оглавления: 0 -- нет, 1 -- мировой ключ, 2 -- русский
+};
 
+static bool read_toc(FILE* f, const fs::path& in_path, Toc& out)
+{
     fseeko(f, 0, SEEK_END);
     const long long total = ftello(f);
+    std::vector<Ent>& ents = out.ents;
 
     bool has_header = false;
     for (long long hp = 0; hp + 8 <= total;)
@@ -157,11 +280,6 @@ static bool repack_archive(const fs::path& in_path, const fs::path& out_path, u3
     };
 
     long long pos = 0;
-    std::vector<Ent> ents;
-    std::vector<std::vector<u8>> keep;
-    bool toc_comp = false;
-    int toc_attempt = 0;
-
     while (pos + 8 <= total)
     {
         u32 t = 0, s = 0;
@@ -178,7 +296,7 @@ static bool repack_archive(const fs::path& in_path, const fs::path& out_path, u3
                     ents.clear();
                 break;
             }
-            toc_comp = true;
+            out.packed = true;
             static const int plain_first[3] = { 0, 1, 2 }, keys_first[3] = { 1, 2, 0 };
             const bool xdb = to_lower(in_path.extension().string()).rfind(".xdb", 0) == 0;
             for (const int attempt : has_header || xdb ? plain_first : keys_first)
@@ -195,7 +313,7 @@ static bool repack_archive(const fs::path& in_path, const fs::path& out_path, u3
                 xr_free(d);
                 if (good)
                 {
-                    toc_attempt = attempt;
+                    out.attempt = attempt;
                     break;
                 }
                 ents.clear();
@@ -210,10 +328,106 @@ static bool repack_archive(const fs::path& in_path, const fs::path& out_path, u3
             std::memcpy(chunk.data(), &t, 4);
             std::memcpy(chunk.data() + 4, &s, 4);
             std::memcpy(chunk.data() + 8, body.data(), s);
-            keep.push_back(std::move(chunk));
+            out.keep.push_back(std::move(chunk));
         }
         pos += 8 + static_cast<long long>(s);
     }
+    return !ents.empty();
+}
+
+// Что есть в архиве, без чтения его целиком: у каждой .dds хватает заголовка.
+struct Look
+{
+    u32 dds = 0, ready = 0, plain = 0, effects = 0; // всего, уже KTX2, обычных к переводу, частиц к переводу
+    u64 points = 0;
+    // Частицы, для которых не нашлось формата, остаются .dds и после перевода: ради них одних архив не переписывается.
+    bool needed() const { return plain || (effects && !ready); }
+};
+
+static void look_at(Look& look, const std::string& name, const std::vector<u8>& head)
+{
+    if (head.size() >= 12 && (!std::memcmp(head.data(), "\xABKTX 20", 7) || !std::memcmp(head.data(), "\xABKTX 11", 7)))
+        ++look.ready;
+    else if (head.size() >= 128)
+        if (const u64 points = dds_to_ktx2::estimate(name, head.data()))
+        {
+            ++(dds_to_ktx2::is_effect(dds_to_ktx2::preset_name(name)) ? look.effects : look.plain);
+            look.points += points;
+        }
+}
+
+static bool is_dds_name(const std::string& name)
+{
+    return name.size() > 4 && to_lower(name.substr(name.size() - 4)) == ".dds";
+}
+
+static Look look_archive(FILE* f, const Toc& toc)
+{
+    Look look;
+    std::vector<u8> head(4096);
+    for (const Ent& e : toc.ents)
+    {
+        if (!is_dds_name(e.name))
+            continue;
+        ++look.dds;
+        std::vector<u8> part = read_at(f, e.ptr, std::min<size_t>(e.compr, 1024));
+        if (e.real == e.compr)
+        {
+            look_at(look, e.name, part);
+            continue;
+        }
+        // Распаковка обрывается, как только кончится прочитанное начало: заголовку его хватает (в нём одни нули и числа).
+        lzo_uint done = head.size();
+        const int code = lzo1x_decompress_safe(part.data(), part.size(), head.data(), &done, nullptr);
+        if (code == LZO_E_OK || done >= 128)
+        {
+            look_at(look, e.name, std::vector<u8>(head.begin(), head.begin() + std::min<size_t>(done, 128)));
+            continue;
+        }
+        std::vector<u8> all(e.real);
+        part = read_at(f, e.ptr, e.compr);
+        if (!part.empty() && rtc_decompress(all.data(), all.size(), part.data(), part.size()) == e.real)
+            look_at(look, e.name, all);
+    }
+    return look;
+}
+
+// Новый архив читается с диска: список файлов тот же, всё внутри, переведённые текстуры -- на своих местах.
+static bool verify_archive(const fs::path& path, const std::vector<Ent>& ents, const std::vector<u32>& ptr, const std::vector<u32>& compr,
+    const std::vector<char>& is_new)
+{
+    FILE* f = fopen(path.c_str(), "rb");
+    if (!f)
+        return false;
+    Toc toc;
+    bool ok = read_toc(f, path, toc) && toc.ents.size() == ents.size();
+    for (size_t i = 0; ok && i < ents.size(); ++i)
+    {
+        const Ent& e = toc.ents[i];
+        ok = e.name == ents[i].name && e.ptr == ptr[i] && e.compr == compr[i];
+        if (ok && is_new[i])
+        {
+            const auto head = read_at(f, e.ptr, 12);
+            ok = head.size() == 12 && !std::memcmp(head.data(), "\xABKTX 20", 7);
+        }
+    }
+    fclose(f);
+    return ok;
+}
+
+// Перепаковка .db / .xdb архива (логика из vkAstcRepack.h)
+static bool repack_archive(const fs::path& in_path, const fs::path& out_path, u32& converted, u32& total_dds)
+{
+    converted = total_dds = 0;
+    FILE* f = fopen(in_path.c_str(), "rb");
+    if (!f) return false;
+
+    Toc toc;
+    read_toc(f, in_path, toc);
+    const std::vector<Ent>& ents = toc.ents;
+    const std::vector<std::vector<u8>>& keep = toc.keep;
+    const bool toc_comp = toc.packed;
+    const int toc_attempt = toc.attempt;
 
     if (ents.empty()) { fclose(f); return false; }
 
@@ -230,6 +444,7 @@ static bool repack_archive(const fs::path& in_path, const fs::path& out_path, u3
     long long cur = ftello(o);
 
     std::vector<u32> new_real(ents.size()), new_compr(ents.size()), new_ptr(ents.size()), new_crc(ents.size());
+    std::vector<char> is_ktx(ents.size(), 0);
 
     // Одинаковые файлы архив хранит один раз, записи ссылаются на одно место (в ТЧ так лежит озвучка группировок, 200 МБ).
     std::unordered_multimap<size_t, std::pair<u32, u32>> written; // хэш -> место и размер
@@ -250,7 +465,8 @@ static bool repack_archive(const fs::path& in_path, const fs::path& out_path, u3
         std::vector<size_t> at; // номер записи внутри пачки
         std::vector<char> converted_ok;
         size_t bytes = 0, last = first;
-        for (; last < ents.size() && bytes < (64u << 20); ++last)
+        remote::gate(0, [] { return false; });
+        for (; last < ents.size() && bytes < g_batch; ++last)
         {
             const Ent& e = ents[last];
             raw.push_back(read_at(f, e.ptr, e.compr));
@@ -293,6 +509,8 @@ static bool repack_archive(const fs::path& in_path, const fs::path& out_path, u3
         {
             const std::vector<u8>& data = raw[i - first];
             const bool is_new = replaced[i - first] != 0;
+            is_ktx[i] = is_new;
+            remote::work += ents[i].compr;
             new_ptr[i] = u32(cur);
             new_crc[i] = is_new ? 0 : ents[i].crc;
             new_real[i] = is_new ? u32(data.size()) : ents[i].real;
@@ -357,10 +575,16 @@ static bool repack_archive(const fs::path& in_path, const fs::path& out_path, u3
             fwrite(tdata.data(), 1, tdata.size(), o) == tdata.size();
     }
 
-    fflush(o);
-    fclose(o);
+    ok = fflush(o) == 0 && ok;
+    ok = (!remote::on || fsync(fileno(o)) == 0) && ok; // исходный архив уйдёт сразу после этого
+    ok = fclose(o) == 0 && ok;
     fclose(f);
-    if (!ok) fs::remove(out_path);
+    ok = ok && verify_archive(out_path, ents, new_ptr, new_compr, is_ktx);
+    if (!ok)
+    {
+        std::error_code ec;
+        fs::remove(out_path, ec);
+    }
     return ok;
 }
 
@@ -409,11 +633,163 @@ static LooseDdsResult convert_loose_dds(dds_to_ktx2::Encoder& encoder, const fs:
     return write_file_all(out_path, dds) ? LooseDdsResult::Skipped : LooseDdsResult::Failed;
 }
 
+// Задание лаунчера: строки «вход<TAB>выход<TAB>имя». Сначала архивы по одному, потом отдельные текстуры. Исходные файлы не
+// меняются: на их место новые ставит лаунчер, по строке @done (у архивов программа ждёт от него «next»).
+//   @scan n всего | @need номер байт частиц+текстур готовых | @total работа текстур | @file номер | @p работа текстур
+//   @done номер итог переведено всего было стало; итог: ok, none (нечего), bad (не разобрать), fail (ошибка записи)
+static int run_job(const char* path)
+{
+    using remote::say;
+    struct Item
+    {
+        fs::path in, out;
+        std::string name;
+        bool archive = false;
+        Look look;
+        u64 size = 0;
+    };
+    std::vector<Item> items;
+    if (FILE* f = fopen(path, "rb"))
+    {
+        char line[4096];
+        while (fgets(line, sizeof line, f))
+        {
+            std::string s(line);
+            while (!s.empty() && (s.back() == '\n' || s.back() == '\r'))
+                s.pop_back();
+            const size_t a = s.find('\t'), b = a == std::string::npos ? a : s.find('\t', a + 1);
+            if (b == std::string::npos)
+                continue;
+            Item item;
+            item.in = s.substr(0, a);
+            item.out = s.substr(a + 1, b - a - 1);
+            item.name = s.substr(b + 1);
+            item.archive = is_xr_archive_ext(to_lower(item.in.extension().string()));
+            items.push_back(std::move(item));
+        }
+        fclose(f);
+    }
+
+    for (const int signal_no : { SIGSEGV, SIGBUS, SIGABRT, SIGFPE, SIGILL })
+        signal(signal_no, remote::crash);
+    setpriority(PRIO_PROCESS, 0, 10);
+    std::thread(remote::listen).detach();
+
+    u64 work = 0;
+    u32 textures = 0;
+    std::vector<size_t> archives, loose;
+    for (size_t i = 0; i < items.size(); ++i)
+    {
+        Item& item = items[i];
+        remote::gate(0, [] { return false; });
+        if (item.archive || i % 200 == 0)
+            say("@scan\t%zu\t%zu", i, items.size());
+        FILE* f = fopen(item.in.c_str(), "rb");
+        if (!f)
+        {
+            say("@done\t%zu\tfail\t0\t0\t0\t0", i);
+            continue;
+        }
+        fseeko(f, 0, SEEK_END);
+        item.size = u64(ftello(f));
+        const unsigned long long size = item.size;
+        if (!item.archive)
+        {
+            look_at(item.look, item.name, read_at(f, 0, std::min<size_t>(size, 128)));
+            item.look.dds = 1;
+        }
+        else
+        {
+            Toc toc;
+            if (read_toc(f, item.in, toc))
+                item.look = look_archive(f, toc);
+            else
+            {
+                say("@done\t%zu\tbad\t0\t0\t%llu\t%llu", i, size, size);
+                fclose(f);
+                continue;
+            }
+        }
+        fclose(f);
+        if (!item.look.needed())
+        {
+            if (item.archive)
+                say("@done\t%zu\tnone\t%u\t%u\t%llu\t%llu", i, item.look.ready, item.look.dds, size, size);
+            continue;
+        }
+        const u32 count = item.look.plain + item.look.effects;
+        work += item.size + texture_cost(item.look.points);
+        textures += count;
+        (item.archive ? archives : loose).push_back(i);
+        say("@need\t%zu\t%llu\t%u\t%u", i, size, count, item.look.ready);
+    }
+    say("@total\t%llu\t%u", static_cast<unsigned long long>(work), textures);
+    remote::wait_permit();
+    std::thread(remote::report).detach();
+
+    for (const size_t i : archives)
+    {
+        say("@file\t%zu", i);
+        std::error_code ec;
+        fs::create_directories(items[i].out.parent_path(), ec);
+        u32 converted = 0, total = 0;
+        const bool ok = repack_archive(items[i].in, items[i].out, converted, total);
+        const unsigned long long before = items[i].size, after = ok ? u64(fs::file_size(items[i].out, ec)) : before;
+        if (ok && !converted)
+            fs::remove(items[i].out, ec);
+        say("@done\t%zu\t%s\t%u\t%u\t%llu\t%llu", i, !ok ? "fail" : converted ? "ok" : "none", converted, total, before,
+            converted ? after : before);
+        remote::wait_permit();
+    }
+
+    std::atomic<size_t> next{ 0 };
+    std::vector<std::thread> pool;
+    for (size_t t = 0; t < std::min<size_t>(std::max(1u, std::thread::hardware_concurrency()), loose.size()); ++t)
+        pool.emplace_back([&, t]
+        {
+            dds_to_ktx2::Encoder encoder(g_options);
+            for (;;)
+            {
+                remote::gate(t, [&] { return next >= loose.size(); });
+                const size_t k = next++;
+                if (k >= loose.size())
+                    break;
+                const size_t i = loose[k];
+                const Item& item = items[i];
+                std::vector<u8> dds, out;
+                const char* result = "fail";
+                if (remote::skip.count(to_lower(item.name)))
+                    result = "none";
+                else if (read_file_all(item.in, dds))
+                {
+                    snprintf(remote::current, sizeof remote::current, "%s", item.name.c_str());
+                    const bool good = encoder.convert(item.name, std::move(dds), out);
+                    remote::current[0] = 0;
+                    std::error_code ec;
+                    fs::create_directories(item.out.parent_path(), ec);
+                    result = !good ? "none" : write_file_all(item.out, out) ? "ok" : "fail";
+                }
+                const bool ok = result[0] == 'o';
+                say("@done\t%zu\t%s\t%d\t1\t%llu\t%llu", i, result, int(ok), static_cast<unsigned long long>(item.size),
+                    static_cast<unsigned long long>(ok ? out.size() : item.size));
+                remote::work += item.size + texture_cost(item.look.points);
+                ++remote::textures;
+            }
+        });
+    for (auto& th : pool)
+        th.join();
+    say("@p\t%llu\t%u", static_cast<unsigned long long>(work), textures);
+    say("@end");
+    fflush(stdout);
+    _exit(0);
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 3)
     {
         std::cout << "Usage: xrdb_astc <input_dir_or_db_or_dds> <output_dir> [--quality 0..100] [--no-zlib]\n"
+                     "       xrdb_astc --job <list> [--threads N] [--batch MB] [--skip <list>]  (used by the launcher)\n"
                      "  --quality  astcenc effort: 10 fast (default), 60 medium, 98 thorough\n"
                      "  --no-zlib  keep mip levels uncompressed inside KTX2\n";
         return 1;
@@ -425,6 +801,21 @@ int main(int argc, char** argv)
             g_options.pack = dds_to_ktx2::Pack::none;
         else if (a == "--quality" && i + 1 < argc)
             g_options.quality = std::min(100.f, std::max(0.f, float(std::atof(argv[++i]))));
+        else if (a == "--threads" && i + 1 < argc)
+            remote::threads = size_t(std::max(1, std::atoi(argv[++i])));
+        else if (a == "--batch" && i + 1 < argc)
+            g_batch = size_t(std::max(4, std::atoi(argv[++i]))) << 20;
+        else if (a == "--skip" && i + 1 < argc)
+        {
+            std::vector<u8> list;
+            read_file_all(argv[++i], list);
+            std::string line;
+            for (const u8 c : list)
+                if (c == '\n')
+                    remote::skip.insert(to_lower(std::move(line))), line.clear();
+                else
+                    line += char(c);
+        }
         else
         {
             std::cout << "Unknown option: " << a << "\n";
@@ -433,6 +824,12 @@ int main(int argc, char** argv)
     }
 
     Core.Initialize("xrdb_astc", nullptr, false);
+
+    if (!strcmp(argv[1], "--job"))
+    {
+        remote::on = true;
+        return run_job(argv[2]);
+    }
 
     fs::path in_p(argv[1]);
     fs::path out_dir(argv[2]);
