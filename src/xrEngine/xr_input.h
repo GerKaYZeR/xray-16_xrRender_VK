@@ -500,6 +500,8 @@ public:
     void TouchSetWheelAbilities(bool torch, bool drop, bool night, bool ammo, bool firemode,
         bool launcher);
     void TouchSetMpAbilities(u32 mask);
+    // Подпись экранной кнопки этого действия (идентификатор строки) или nullptr, если кнопки нет.
+    [[nodiscard]] pcstr TouchActionCaption(EGameActions action) const;
 
     // Есть ли отряды, ждущие приказа «Атаковать» (sim_combat.wait_for_combat):
     // кнопка приказа видна только тогда.

@@ -413,6 +413,12 @@
 	<string id="ui_st_net_fail_generic">
 		<text>Verbindung zum Server fehlgeschlagen. Prüfen Sie Ihre Internetverbindung und wählen Sie einen anderen Server.</text>
 	</string>
+	<string id="ui_st_net_fail_lost">
+		<text>Verbindung zum Server verloren: Er hat lange nicht geantwortet. Prüfen Sie das WLAN und treten Sie dem Server erneut bei.</text>
+	</string>
+	<string id="ui_st_net_fail_closed">
+		<text>Der Server hat das Spiel beendet. Wählen Sie einen anderen Server.</text>
+	</string>
 	<string id="ui_touch_btn_radio2">
 		<text>Funkgerät 2</text>
 	</string>

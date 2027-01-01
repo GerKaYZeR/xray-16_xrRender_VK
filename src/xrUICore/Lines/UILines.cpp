@@ -84,6 +84,22 @@ static void touch_strip_key_hints(xr_string& text)
             break;
 
         size_t from = m, to = m + 2; // сама метка и номер действия
+
+        // «Нажмите «B»»: кавычки без клавиши внутри -- не подсказка. Пишем, как называется кнопка на экране.
+        const auto quote = [](char c) { return c == '\xAB' || c == '\xBB' || c == '"' || c == '\''; };
+        if (m > 0 && to < text.size() && quote(text[m - 1]) && quote(text[to]))
+        {
+            const pcstr caption = pInput->TouchActionCaption(static_cast<EGameActions>(static_cast<u8>(text[m + 1])));
+            if (caption)
+            {
+                xr_string name = StringTable().translate(caption).c_str();
+                std::replace(name.begin(), name.end(), '\n', ' ');
+                text.replace(from, to - from, name);
+                continue;
+            }
+            --from;
+            ++to;
+        }
         const size_t open = text.rfind('(', m);
         const size_t close = text.find(')', m);
         if (open != xr_string::npos && close != xr_string::npos && close < m + 4)

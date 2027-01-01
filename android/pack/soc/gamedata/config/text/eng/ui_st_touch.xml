@@ -413,6 +413,12 @@
 	<string id="ui_st_net_fail_generic">
 		<text>Could not connect to the server. Check your internet connection and choose another server.</text>
 	</string>
+	<string id="ui_st_net_fail_lost">
+		<text>Connection to the server was lost: it did not respond for a long time. Check Wi-Fi and join the server again.</text>
+	</string>
+	<string id="ui_st_net_fail_closed">
+		<text>The server has closed the game. Choose another server.</text>
+	</string>
 	<string id="ui_touch_btn_radio2">
 		<text>Radio 2</text>
 	</string>

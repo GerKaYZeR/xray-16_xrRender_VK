@@ -2201,6 +2201,15 @@ void CInput::TouchLayoutWheelRow()
     }
 }
 
+pcstr CInput::TouchActionCaption(EGameActions action) const
+{
+    for (const auto* list : { &touchButtons, &touchTemplates })
+        for (const auto& b : *list)
+            if (b.action == action && !b.custom && b.caption && b.caption[0])
+                return b.caption;
+    return nullptr;
+}
+
 void CInput::TouchSetMpAbilities(u32 mask)
 {
     static const EGameActions order[] = { kCHAT, kCHAT_TEAM, kSCORES, kBUY, kSKIN, kTEAM, kSPEECH_MENU_0,

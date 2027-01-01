@@ -404,6 +404,12 @@
 	<string id="ui_st_net_fail_generic">
 		<text>Не удалось подключиться к серверу. Проверьте интернет и выберите другой сервер.</text>
 	</string>
+	<string id="ui_st_net_fail_lost">
+		<text>Связь с сервером потеряна: он долго не отвечал. Проверьте Wi-Fi и зайдите на сервер ещё раз.</text>
+	</string>
+	<string id="ui_st_net_fail_closed">
+		<text>Сервер закрыл игру. Выберите другой сервер.</text>
+	</string>
 	<string id="ui_touch_btn_radio2">
 		<text>Рация 2</text>
 	</string>

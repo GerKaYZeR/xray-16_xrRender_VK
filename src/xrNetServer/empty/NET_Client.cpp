@@ -598,7 +598,14 @@ HRESULT IPureClient::net_Handler(u32 dwMessageType, PVOID pMessage)
             OnSessionTerminate(reason.c_str());
         }
         else
+        {
             Msg("- Session terminated : 0x%08x", u32(m->hr));
+            // Без причины от сервера игрок оказывался в меню молча.
+            if (m->hr == dp8::ERR_CONNECTIONLOST)
+                OnSessionTerminate("@ui_st_net_fail_lost");
+            else if (m->hr == dp8::ERR_HOSTTERMINATEDSESSION)
+                OnSessionTerminate("@ui_st_net_fail_closed");
+        }
         break;
     }
     }

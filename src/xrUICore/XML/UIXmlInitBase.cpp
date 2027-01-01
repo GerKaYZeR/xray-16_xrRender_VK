@@ -16,13 +16,10 @@
 #include "UITextureMaster.h"
 #include "Lines/UILines.h"
 
-#if defined(XR_PLATFORM_ANDROID)
 // Разметка мода без узла, который ждёт движок (окно пароля сетевой игры в message_box.xml «Тайных троп 2», 23.10):
-// прежде -- вылет при запуске. Теперь элемент остаётся пустым, в журнале -- что не нашлось.
+// прежде -- вылет при запуске. Теперь элемент остаётся пустым, в журнале -- что не нашлось. На ПК то же: в maingame.xml
+// «Тени Чернобыля» нет узла main, и она там не запускалась.
 #define UI_XML_NODE_MISSING(fatal, path, file)     do     {         if (fatal)             Msg("! UI: в %s нет узла %s -- элемент пустой", file, path);     } while (0)
-#else
-#define UI_XML_NODE_MISSING(fatal, path, file) R_ASSERT4(!(fatal), "XML node not found", path, file)
-#endif
 
 constexpr pcstr ARIAL_FONT_NAME       = "arial";
 

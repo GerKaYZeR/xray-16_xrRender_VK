@@ -434,6 +434,12 @@
 	<string id="ui_st_net_fail_generic">
 		<text>Impossibile collegarsi al server. Controlla la connessione a Internet e scegli un altro server.</text>
 	</string>
+	<string id="ui_st_net_fail_lost">
+		<text>Connessione al server persa: non rispondeva da molto tempo. Controlla il Wi-Fi e rientra nel server.</text>
+	</string>
+	<string id="ui_st_net_fail_closed">
+		<text>Il server ha chiuso la partita. Scegli un altro server.</text>
+	</string>
 	<string id="ui_touch_btn_radio2">
 		<text>Radio 2</text>
 	</string>

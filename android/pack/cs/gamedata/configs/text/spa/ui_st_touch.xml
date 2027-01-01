@@ -416,6 +416,12 @@
 	<string id="ui_st_net_fail_generic">
 		<text>No se pudo conectar al servidor. Revisa tu conexión a internet y elige otro servidor.</text>
 	</string>
+	<string id="ui_st_net_fail_lost">
+		<text>Se perdió la conexión con el servidor: no respondía desde hacía tiempo. Comprueba el Wi-Fi y vuelve a entrar.</text>
+	</string>
+	<string id="ui_st_net_fail_closed">
+		<text>El servidor cerró la partida. Elige otro servidor.</text>
+	</string>
 	<string id="ui_touch_btn_radio2">
 		<text>Radio 2</text>
 	</string>
