@@ -294,26 +294,8 @@ function add_gameplay(wnd, handler, rec)
 		console():execute("intro_enabled " .. (handler.intro_check:GetCheck() and "1" or "0"))
 	end, handler)
 
-	-- «НПС кидают гранаты»: g_npc_grenades, применяется сразу (в ТЧ по умолчанию выключено).
-	if is_shadow_of_chernobyl ~= nil and is_shadow_of_chernobyl() and not (is_olr ~= nil and is_olr()) then
-		handler.npc_grenades_check = xml:InitCheck(gameplay_node() .. ":check_npc_grenades", wnd)
-		handler:Register(handler.npc_grenades_check, "check_npc_grenades")
-		handler.npc_grenades_check:SetCheck(console():get_integer("g_npc_grenades") == 1)
-		handler:AddCallback("check_npc_grenades", ui_events.BUTTON_CLICKED, function()
-			console():execute("g_npc_grenades " .. (handler.npc_grenades_check:GetCheck() and "1" or "0"))
-		end, handler)
-	end
-
-	-- Тень Чернобыля: версия 1.0004 для модов под неё -- без архивов патчей 1.0005/1.0006, со следующего запуска.
-	if is_shadow_of_chernobyl ~= nil and is_shadow_of_chernobyl() and not (is_olr ~= nil and is_olr()) then
-		handler.v1004_check = xml:InitCheck(gameplay_node() .. ":check_version_1004", wnd)
-		handler:Register(handler.v1004_check, "check_version_1004")
-		handler.v1004_check:SetCheck(console():get_integer("soc_version_1004") == 1)
-		handler:AddCallback("check_version_1004", ui_events.BUTTON_CLICKED, function()
-			console():execute("soc_version_1004 " .. (handler.v1004_check:GetCheck() and "1" or "0"))
-			show_message(handler, handler.v1004_check:GetCheck() and "ui_mm_version_1004_on" or "ui_mm_version_1004_off", "info")
-		end, handler)
-	end
+	-- «НПС кидают гранаты» и «Версия 1.0004» исходной сборки не показываем: команд g_npc_grenades и soc_version_1004
+	-- в нашем движке нет.
 
 	handler.mods_msg = CUIMessageBoxEx()
 	handler:Register(handler.mods_msg, "mods_msg")

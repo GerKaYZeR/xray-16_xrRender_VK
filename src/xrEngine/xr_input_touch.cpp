@@ -713,6 +713,46 @@ static void TouchLayoutPath(string_path& path)
             *c = '/';
 }
 
+#if defined(XR_PLATFORM_ANDROID)
+// Кнопки действий модов из раскладки, которая поставляется с игрой (configs\touch_layout_default.ltx). Сохранённая раскладка
+// игрока о появившихся позже не знает -- так у многих не было «Отладки». Недостающие добавляются к его раскладке;
+// pack_seen в файле -- те, что он уже видел: убранная и сохранённая кнопка не возвращается.
+struct TouchPackButton
+{
+    xr_string action;
+    float x, y, size, alpha;
+};
+static xr_string g_touch_pack_seen; // «dbg_menu,…,»
+
+static void touch_pack_buttons(xr_vector<TouchPackButton>& out)
+{
+    string_path src;
+    if (!FS.exist(src, "$game_config$", "touch_layout_default.ltx"))
+        return;
+    IReader* r = FS.r_open(src);
+    if (!r)
+        return;
+    {
+        CInifile ini(r);
+        const u32 count = std::min<u32>(
+            ini.section_exist("touch") && ini.line_exist("touch", "added") ? ini.r_u32("touch", "added") : 0, 128u);
+        for (u32 j = 0; j < count; ++j)
+        {
+            string32 sect;
+            xr_sprintf(sect, "added_%u", j);
+            if (!ini.section_exist(sect) || !ini.line_exist(sect, "template"))
+                continue;
+            pcstr action = strrchr(ini.r_string(sect, "template"), ':');
+            if (!action || !action[1])
+                continue;
+            const auto value = [&](pcstr key, float def) { return ini.line_exist(sect, key) ? ini.r_float(sect, key) : def; };
+            out.push_back({ action + 1, value("x", 0.5f), value("y", 0.5f), value("size", 1.f), value("alpha", 1.f) });
+        }
+    }
+    FS.r_close(r);
+}
+#endif
+
 void CInput::TouchLayoutLoad(pcstr from)
 {
     string_path path;
@@ -866,6 +906,32 @@ void CInput::TouchLayoutLoad(pcstr from)
         if (ini.line_exist(section, "show_ui"))
             b.show_ui = ini.r_bool(section, "show_ui");
     }
+#if defined(XR_PLATFORM_ANDROID)
+    if (!from)
+    {
+        g_touch_pack_seen = ini.section_exist("touch") && ini.line_exist("touch", "pack_seen") ? ini.r_string("touch", "pack_seen") : "";
+        xr_vector<TouchPackButton> pack;
+        touch_pack_buttons(pack);
+        for (const auto& n : pack)
+        {
+            size_t kind = 0;
+            while (kind < touchTemplates.size() &&
+                (!touchTemplates[kind].mod || 0 != xr_strcmp(IdToActionName(touchTemplates[kind].action), n.action.c_str())))
+                ++kind;
+            if (kind == touchTemplates.size() || g_touch_pack_seen.find(n.action + ",") != xr_string::npos)
+                continue;
+            bool have = false;
+            for (size_t i = touchBaseCount; i < touchButtons.size(); ++i)
+                have |= touchButtons[i].action == touchTemplates[kind].action;
+            if (have)
+                continue;
+            TouchAddButton(kind, n.x, n.y);
+            touchButtons.back().radius = TOUCH_BUTTON_RADIUS * std::clamp(n.size, TOUCH_SIZE_MIN, TOUCH_SIZE_MAX);
+            touchButtons.back().alpha = std::clamp(n.alpha, 0.f, 1.f);
+            Msg("* Касание: в раскладку добавлена новая кнопка %s", n.action.c_str());
+        }
+    }
+#endif
     TouchFitButtons(-1);
     Msg("* Касание: раскладка кнопок прочитана из %s, добавленных кнопок %u", path, u32(touchButtons.size() - touchBaseCount));
 }
@@ -979,6 +1045,19 @@ void CInput::TouchLayoutSave(pcstr to, bool remember)
     ini.w_float("touch", "stick_x", g_touch_rest_x);
     ini.w_float("touch", "stick_y", g_touch_rest_y);
     ini.w_u32("touch", "added", u32(touchButtons.size() - touchBaseCount));
+#if defined(XR_PLATFORM_ANDROID)
+    {
+        xr_vector<TouchPackButton> pack;
+        touch_pack_buttons(pack);
+        for (const auto& n : pack)
+            for (const auto& t : touchTemplates)
+                if (t.mod && 0 == xr_strcmp(IdToActionName(t.action), n.action.c_str()) &&
+                    g_touch_pack_seen.find(n.action + ",") == xr_string::npos)
+                    g_touch_pack_seen += n.action + ",";
+        if (!g_touch_pack_seen.empty())
+            ini.w_string("touch", "pack_seen", g_touch_pack_seen.c_str());
+    }
+#endif
     for (size_t i = 0; i < touchButtons.size(); ++i)
     {
         const auto& b = touchButtons[i];

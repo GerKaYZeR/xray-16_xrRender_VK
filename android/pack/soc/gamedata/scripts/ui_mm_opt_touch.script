@@ -124,9 +124,7 @@ function opt_controls_touch:InitControls(x, y, xml, handler)
 		{ "touch_tab:check_aim_autofire", "aim_autofire" },
 		{ "touch_tab:check_aim_no_recoil", "aim_no_recoil" },
 	}
-	if not soc() then
-		table.insert(aim_checks, { "touch_tab:check_aim_crows", "aim_crows" })
-	end
+	table.insert(aim_checks, { "touch_tab:check_aim_crows", "aim_crows" })
 	for _, a in ipairs(aim_checks) do
 		local check = txml:InitCheck(a[1], self.page)
 		bind_check(handler, check, a[2])
@@ -138,27 +136,19 @@ function opt_controls_touch:InitControls(x, y, xml, handler)
 	local latches = {
 		{ "touch_tab:check_msg_at_map", "touch_msg_at_map" },
 		{ "touch_tab:check_hud_up", "touch_hud_up" },
-		{ "touch_tab:check_hide_motion", "touch_hide_motion" },
 		-- Текст диалогов крупнее (по умолчанию включено; вместе с «Увеличенным размером текста» -- ещё крупнее, 24.10).
 		{ "touch_tab:check_text_dialog_big", "ui_dialog_text_big" },
 		{ "touch_tab:check_text_big", "ui_text_big" },
 		-- Курсор мыши и при касании (по умолчанию выключено; просьба бетатестера 19.10).
 		{ "touch_tab:check_show_cursor", "touch_show_cursor" },
 	}
-	-- «Скрыть панель состояния» -- только у Тени Чернобыля: в ЧН и ЗП этой панели нет (решение пользователя 14.10).
+	-- «Скрыть панель состояния» исходной сборки не показываем: команды touch_hide_motion в нашем движке нет.
 	-- Следующие флажки встают на освободившееся место.
-	if not soc() then
-		for i = #latches, 1, -1 do
-			if latches[i][2] == "touch_hide_motion" then
-				table.remove(latches, i)
-			end
-		end
-	end
 	for _, l in ipairs(latches) do
 		local check = txml:InitCheck(l[1], self.page)
 		bind_check(handler, check, l[2])
 		put(check, true)
-		if not soc() and (l[2] == "ui_text_big" or l[2] == "ui_dialog_text_big" or l[2] == "touch_show_cursor") then
+		if (l[2] == "ui_text_big" or l[2] == "ui_dialog_text_big" or l[2] == "touch_show_cursor") then
 			self.rows[#self.rows].y = self.rows[#self.rows].y - ROW_H
 		end
 		if l[2] == "touch_show_cursor" then
@@ -169,10 +159,8 @@ function opt_controls_touch:InitControls(x, y, xml, handler)
 			if soc() then
 				cap:TextControl():SetTextColor(GetARGB(255, 255, 255, 255))
 			end
-			if not soc() then
-				self.rows[#self.rows - 1].y = self.rows[#self.rows - 1].y - ROW_H
-				self.rows[#self.rows].y = self.rows[#self.rows].y - ROW_H
-			end
+			self.rows[#self.rows - 1].y = self.rows[#self.rows - 1].y - ROW_H
+			self.rows[#self.rows].y = self.rows[#self.rows].y - ROW_H
 			list:AddItem(game.translate_string("ui_mm_cursor_mode_touch"), 0)
 			list:AddItem(game.translate_string("ui_mm_cursor_mode_touchpad"), 1)
 			list:SetCurrentID(get_console():get_integer("touch_cursor_mode") == 1 and 1 or 0)
@@ -188,9 +176,7 @@ function opt_controls_touch:InitControls(x, y, xml, handler)
 	local gyro = txml:InitCheck("touch_tab:check_gyro", self.page)
 	bind_check(handler, gyro, "touch_gyro")
 	put(gyro, true)
-	if not soc() then
-		self.rows[#self.rows].y = self.rows[#self.rows].y - ROW_H
-	end
+	self.rows[#self.rows].y = self.rows[#self.rows].y - ROW_H
 	self.gyro_check = gyro
 
 	-- «Инвертировать по оси X/Y» -- только при включённом гироскопе (25.10, по умолчанию выключены).
@@ -199,9 +185,7 @@ function opt_controls_touch:InitControls(x, y, xml, handler)
 		local check = txml:InitCheck(a[1], self.page)
 		bind_check(handler, check, a[2])
 		put(check, true)
-		if not soc() then
-			self.rows[#self.rows].y = self.rows[#self.rows].y - ROW_H
-		end
+		self.rows[#self.rows].y = self.rows[#self.rows].y - ROW_H
 		table.insert(self.gyro_rows, self.rows[#self.rows])
 	end
 	-- Чувствительность гироскопа: подпись, ползунок и число -- одна строка (26.10, патч 1).
@@ -213,9 +197,7 @@ function opt_controls_touch:InitControls(x, y, xml, handler)
 	ui_touch_numbox.hook(handler, gbox, "edit_touch_gyro_sens")
 	for _, w in ipairs({ gcap, gtrack, gbox.edit }) do
 		put(w, true)
-		if not soc() then
-			self.rows[#self.rows].y = self.rows[#self.rows].y - ROW_H
-		end
+		self.rows[#self.rows].y = self.rows[#self.rows].y - ROW_H
 		table.insert(self.gyro_rows, self.rows[#self.rows])
 	end
 	self.gyro_rows_h = 3 * ROW_H
@@ -227,9 +209,7 @@ function opt_controls_touch:InitControls(x, y, xml, handler)
 		ui_mm_opt_mobile.show_info(handler, "ui_mm_cutout_restart")
 	end)
 	put(cutout, true)
-	if not soc() then
-		self.rows[#self.rows].y = self.rows[#self.rows].y - ROW_H
-	end
+	self.rows[#self.rows].y = self.rows[#self.rows].y - ROW_H
 	self.rows[#self.rows].after_gyro = true
 
 	-- Нижние кнопки -- вне прокрутки, всегда на месте.

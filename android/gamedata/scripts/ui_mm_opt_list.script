@@ -14,10 +14,6 @@ local function console()
 	return get_console()
 end
 
-local function soc()
-	return is_shadow_of_chernobyl ~= nil and is_shadow_of_chernobyl()
-end
-
 local function list_xml()
 	local xml = CScriptXmlInit()
 	xml:ParseFile("ui_mm_opt_list.xml")
@@ -134,6 +130,7 @@ local ORDER = {
 	{ "r1p_refl_power", mode_r1pf, "InitTrackBar" },
 	{ "r1p_water_shore", mode_r1pf, "InitTrackBar" },
 	{ "r1p_parallax", mode_r1pf, "InitComboBox" },
+	{ "r1p_ao", mode_r1pf, "InitTrackBar" },
 	{ "r2_detail_bump", mode_ge_25, "InitCheck" },
 	{ "r2_steep_parallax", mode_ge_25, "InitCheck" },
 	{ "r2_sun_quality", mode_ge_25, "InitComboBox" },
@@ -177,7 +174,6 @@ function build_adv(wnd, handler, rec)
 	if rec.scroll == nil or #rec.rows == 0 then
 		return false
 	end
-	local is_soc = soc()
 	local list = list_xml()
 
 	local have = {}
@@ -186,9 +182,7 @@ function build_adv(wnd, handler, rec)
 			have[row.key] = row
 		end
 	end
-	-- Тень Чернобыля: «Сглаживание» игры -- старое, для своих рендеров; вместо него своя строка MSAA.
-	-- «Тени от травы» солнца там те же, что «Тень от травы» порта.
-	local skip = is_soc and { ssample = true, grass = have.r2_sun_details ~= nil } or { msaa = true }
+	local skip = { msaa = true }
 
 	local function make(key, init)
 		local st = list:InitStatic("opt_list:templ_item", nil)
@@ -347,7 +341,7 @@ function build_gameplay(wnd, handler, rec, api)
 	ui_touch_numbox.hook(handler, autosave, "edit_autosave")
 	xml:InitStatic("opt_list:cap_gp_autosave_min", st)
 
-	scripted("grenades", "check_grenades", soc() and "g_npc_grenades" or "ai_throw_grenades")
+	scripted("grenades", "check_grenades", "ai_throw_grenades")
 	handler.intro_check = scripted("intro", "check_intro", "intro_enabled")
 	add("crouch_toggle", "InitCheck")
 
@@ -383,12 +377,6 @@ function build_gameplay(wnd, handler, rec, api)
 	handler:AddCallback("check_zm", ui_events.BUTTON_CLICKED, api.on_zm_clicked, handler)
 	handler:AddCallback("zm_msg", ui_events.MESSAGE_BOX_YES_CLICKED, api.on_zm_yes, handler)
 	handler:AddCallback("zm_msg", ui_events.MESSAGE_BOX_NO_CLICKED, api.on_zm_no, handler)
-
-	if soc() then
-		handler.v1004_check = scripted("version_1004", "check_version_1004", "soc_version_1004", function(on)
-			api.show_message(handler, on and "ui_mm_version_1004_on" or "ui_mm_version_1004_off", "info")
-		end)
-	end
 
 	handler.mods_msg = CUIMessageBoxEx()
 	handler:Register(handler.mods_msg, "mods_msg")
