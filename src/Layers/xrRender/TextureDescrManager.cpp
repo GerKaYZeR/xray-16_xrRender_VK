@@ -248,7 +248,7 @@ void CTextureDescrMngr::Load()
     LoadTHM("$level$", listTHM);
 
 #ifndef MASTER_GOLD
-    Msg("%s, texture descriptions loaded for %d ms", __FUNCTION__, timer.GetElapsed_ms());
+    Msg("%s, texture descriptions loaded for %d ms", __FUNCTION__, int(timer.GetElapsed_ms()));
 #endif
 }
 

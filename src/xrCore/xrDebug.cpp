@@ -9,6 +9,7 @@
 #include "Debug/StackTrace.h"
 #include "os_clipboard.h"
 #include "log.h"
+#include "AndroidFatalExit.h"
 #include "Threading/ScopeLock.hpp"
 
 #include <SDL.h>
@@ -358,6 +359,11 @@ void xrDebug::DoExit(const std::string& message)
         windowHandler->OnErrorDialog(true);
 
     FlushLog();
+
+#if defined(XR_PLATFORM_ANDROID)
+    ShowMessage(Core.ApplicationName, message.c_str());
+    xr_android_fatal_exit(message.c_str());
+#endif
 
     if (ShowErrorMessage)
     {

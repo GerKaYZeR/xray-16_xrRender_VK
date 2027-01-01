@@ -37,7 +37,11 @@
 #if defined(XR_PLATFORM_ANDROID)
 #include <luajit.h>
 #if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_ARCHITECTURE_ARM64)
 extern "C" int lj_mcode_pool_usable(void);
+#else
+static int lj_mcode_pool_usable() { return 0; } // пул есть только в сборке arm64 (lj_mcode.c): на 32 битах JIT выключен
+#endif
 #endif
 
 #if defined(XR_PLATFORM_ANDROID)

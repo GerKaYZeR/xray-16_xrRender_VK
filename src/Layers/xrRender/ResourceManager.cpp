@@ -498,7 +498,7 @@ void CResourceManager::DeferredUpload()
         wanted[i]->Load();
     }
     Msg("* Загрузка: текстуры %u шт. за %d мс (рабочими потоками %u, ожидание их %d мс)", u32(wanted.size()),
-        upload_timer.GetElapsed_ms(), from_workers, int(waited * 1000 / CPU::qpc_freq));
+        int(upload_timer.GetElapsed_ms()), from_workers, int(waited * 1000 / CPU::qpc_freq));
     return;
 #endif
 

@@ -219,6 +219,20 @@ static void android_crash_context(int fd)
         (void)!::write(fd, line, size_t(len < int(sizeof line) ? len : int(sizeof line) - 1));
 }
 
+// Строка, которую прошлый запуск сам процитировал из ещё более раннего («02:45:39.842 [29945 #0] !   …»): вылет или выход в
+// ней -- не его. Без проверки один вылет переходил из журнала в журнал, и о нём сообщал каждый следующий запуск.
+static bool android_quoted_line(pcstr line)
+{
+    if (line[0] != '!')
+    {
+        pcstr end = strstr(line, "] ");
+        if (!end || end - line > 40)
+            return false;
+        line = end + 2;
+    }
+    return 0 == strncmp(line, "!   ", 4);
+}
+
 ENGINE_API void android_report_previous_run()
 {
     xr_set_crash_context(android_crash_context);
@@ -238,7 +252,7 @@ ENGINE_API void android_report_previous_run()
         while (!line.empty() && (line.back() == '\r'))
             line.pop_back();
         p = nl ? nl + 1 : p + n;
-        if (line.rfind("===== XR_SESSION ", 0) == 0)
+        if (line.rfind("===== XR_SESSION ", 0) == 0 || android_quoted_line(line.c_str()))
             continue;
         if (!crash && strstr(line.c_str(), "!!! ВЫЛЕТ"))
         {

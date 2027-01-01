@@ -192,6 +192,8 @@ target_sources_grouped(
     LocatorAPI_defs.h
     log.cpp
     log.h
+    AndroidFatalExit.h
+    AndroidAlignFix.h
     NET_utils.cpp
     net_utils.h
     xr_ini.cpp

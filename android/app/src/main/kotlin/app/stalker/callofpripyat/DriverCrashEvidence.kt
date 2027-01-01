@@ -13,7 +13,7 @@ internal object DriverCrashEvidence {
     private const val SESSION_MARK = "===== XR_SESSION "
 
     /** Свой вылет обработчик сигналов пишет без «[поток #кадр]»; пересказ прошлого -- всегда с ним. */
-    private val OWN_CRASH = Regex("""^\d\d:\d\d:\d\d\.\d{3} !!! ВЫЛЕТ""")
+    val OWN_CRASH = Regex("""^\d\d:\d\d:\d\d\.\d{3} !!! ВЫЛЕТ""")
     /** vk_fatal() движка. В пересказе прошлого запуска после «!» идут три пробела и старая строка. */
     private val OWN_FATAL = Regex("""^(\d\d:\d\d:\d\d\.\d{3} )?(\[[^\]]*] )?! Vulkan: FATAL """)
 

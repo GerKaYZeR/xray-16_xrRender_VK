@@ -108,13 +108,13 @@ bool CTheoraStream::ParseHeaders()
         {
             if (ret < 0)
             {
-                fprintf(stderr, "Error parsing Theora stream headers; corrupt stream?\n");
-                exit(1);
+                Msg("! Theora: corrupt stream headers, video skipped");
+                return false;
             }
             if (theora_decode_header(&t_info, &t_comment, &o_packet))
             {
-                printf("Error parsing Theora stream headers; corrupt stream?\n");
-                exit(1);
+                Msg("! Theora: corrupt stream headers, video skipped");
+                return false;
             }
             header_count++;
             if (header_count == 3)

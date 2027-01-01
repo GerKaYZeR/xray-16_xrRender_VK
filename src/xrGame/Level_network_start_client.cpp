@@ -164,7 +164,7 @@ bool CLevel::net_start_client4()
             timer_sync.Start();
             while (!net_isCompleted_Connect())
                 Sleep(5);
-            Msg("* connection sync: %d ms", timer_sync.GetElapsed_ms());
+            Msg("* connection sync: %d ms", int(timer_sync.GetElapsed_ms()));
             while (!net_isCompleted_Sync())
             {
                 ClientReceive();

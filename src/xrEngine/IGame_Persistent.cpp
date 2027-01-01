@@ -406,17 +406,17 @@ void IGame_Persistent::Prefetch()
     Log("Loading objects...");
     ObjectPool.prefetch();
 
-    Msg("* [prefetch] objects: %d ms", timer.GetElapsed_ms());
+    Msg("* [prefetch] objects: %d ms", int(timer.GetElapsed_ms()));
     Log("Loading models...");
     GEnv.Render->models_Prefetch();
 
-    Msg("* [prefetch] objects+models: %d ms", timer.GetElapsed_ms());
+    Msg("* [prefetch] objects+models: %d ms", int(timer.GetElapsed_ms()));
     Log("Loading textures...");
     GEnv.Render->ResourcesDeferredUpload();
 
     const auto memoryAfter = Memory.mem_usage() - memoryBefore;
 
-    Msg("* [prefetch] time:   %d ms", timer.GetElapsed_ms());
+    Msg("* [prefetch] time:   %d ms", int(timer.GetElapsed_ms()));
     Msg("* [prefetch] memory: %d Kb", memoryAfter / 1024);
 }
 #endif
@@ -459,9 +459,9 @@ void IGame_Persistent::LoadEnd()
     ll_dwReference--;
     if (0 == ll_dwReference)
     {
-        Msg("* phase time: %d ms [%s]", phase_timer.GetElapsed_ms(), phase_name.c_str());
+        Msg("* phase time: %d ms [%s]", int(phase_timer.GetElapsed_ms()), phase_name.c_str());
         Msg("* phase cmem: %d K", Memory.mem_usage() / 1024);
-        Msg("* Загрузка: всего %d мс, из них рисование полосы %d мс", load_timer.GetElapsed_ms(),
+        Msg("* Загрузка: всего %d мс, из них рисование полосы %d мс", int(load_timer.GetElapsed_ms()),
             int(load_draw_ticks * 1000 / CPU::qpc_freq));
         Console->Execute("stat_memory");
         loaded = true;
@@ -532,7 +532,7 @@ void IGame_Persistent::LoadStage(bool draw /*= true*/)
     VERIFY(ll_dwReference);
     if (!load_screen_renderer.IsActive())
     {
-        Msg("* phase time: %d ms [%s]", phase_timer.GetElapsed_ms(), phase_name.c_str());
+        Msg("* phase time: %d ms [%s]", int(phase_timer.GetElapsed_ms()), phase_name.c_str());
         Msg("* phase cmem: %d K", Memory.mem_usage() / 1024);
         phase_timer.Start();
     }

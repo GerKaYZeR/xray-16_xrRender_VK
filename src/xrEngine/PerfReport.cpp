@@ -4,6 +4,7 @@
 #include "PerfReport.h"
 #include "AndroidOverride.h"
 #include "IGame_Level.h"
+#include "xrCore/AndroidAlignFix.h"
 
 #include <dirent.h>
 #include <unistd.h>
@@ -167,6 +168,12 @@ void report_system(const summary& s)
         "видеочип %s | упор: %s | очередь SDL %d",
         busy, s.logic / n, s.render / n, s.tasks / n, s.cpu / n, wait, gpuText, verdict,
         SDL_PeepEvents(nullptr, 0, SDL_PEEKEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT));
+
+#ifdef XR_ALIGN_FIX
+    char places[400];
+    if (xr_align::report(places, sizeof(places)))
+        Msg("*   невыровненных обращений исправлено: %s", places);
+#endif
 
     // Память: процесс и система.
     long long rssMb = -1, availMb = -1;

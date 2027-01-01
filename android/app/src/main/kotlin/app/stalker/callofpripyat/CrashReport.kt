@@ -97,7 +97,9 @@ object CrashWatcher {
             var session = lines.indexOfLast { it.startsWith("===== XR_SESSION") }
             if (session < 0) session = 0
             val cur = lines.subList(session, lines.size)
-            var crash = cur.indexOfLast { it.contains("ВЫЛЕТ") }
+            // Первый вылет этого запуска, а не последний: следом часто падают и другие потоки, и причина оставалась за
+            // краем отчёта. Пересказ прошлого запуска (он в начале журнала) сюда не попадает.
+            var crash = cur.indexOfFirst { DriverCrashEvidence.OWN_CRASH.containsMatchIn(it) }
             if (crash < 0) crash = cur.indexOfLast { it.contains("FATAL ERROR") }
             if (crash >= 0) {
                 val before = ArrayList<String>()

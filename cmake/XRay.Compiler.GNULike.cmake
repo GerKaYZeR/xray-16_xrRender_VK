@@ -118,6 +118,11 @@ endif()
 
 if (PROJECT_PLATFORM_ARM)
     add_compile_options(-mfpu=neon)
+    if (ANDROID)
+        # Движок читает числа прямо из файлов и пакетов, адреса там любые. Одиночное чтение ARM это терпит, парное (ldrd, ldm)
+        # падает с SIGBUS: не склеивать. Код рождается при компоновке (LTO), поэтому ключ -- компоновщику.
+        add_link_options("LINKER:-mllvm,-arm-load-store-opt=false")
+    endif()
 elseif (PROJECT_PLATFORM_ARM64)
     #add_compile_options()
 elseif (PROJECT_PLATFORM_E2K)

@@ -69,6 +69,7 @@ XRCORE_API thread_local sigjmp_buf* g_xr_safe_jmp = nullptr;
 // было всё до последней строки. В том же файле -- девять прошлых запусков.
 // При фатальном сигнале дописывается стек.
 #if !defined(_WIN32)
+#include "AndroidAlignFix.h"
 #include "safe_jmp.h"
 thread_local sigjmp_buf* g_xr_safe_jmp = nullptr;
 volatile int g_xr_safe_hits = 0;
@@ -171,7 +172,8 @@ _Unwind_Reason_Code crash_unwind(_Unwind_Context* ctx, void* arg)
             (void)!::write(st->fd, line, size_t(len));
         ++st->n;
     }
-    return _URC_NO_REASON;
+    // Дальше не идём: на 32 битах разбор ходит по кругу на кадрах Java, и обработчик не доходил до состояния игры и окна.
+    return st->n < 48 ? _URC_NO_REASON : _URC_END_OF_STACK;
 }
 
 // Место вылета по ucontext: счётчик команд и цепочка кадров от места падения
@@ -230,9 +232,79 @@ void mods_off_on_menu_crash()
 }
 
 void crash_extras(int fd); // ниже, рядом с чёрным ящиком
+void crash_say(int fd, pcstr format, ...);
+
+// Окно с отчётом о вылете: даём наблюдателю приложения секунду на запуск отдельного процесса с окном.
+void crash_report_window()
+{
+    if (!g_crash_flag_path[0])
+        return;
+    const int flag = ::open(g_crash_flag_path, O_WRONLY | O_CREAT | O_TRUNC, 0660);
+    if (flag < 0)
+        return;
+    (void)!::write(flag, "1", 1);
+    ::close(flag);
+    timespec wait{ 1, 300000000 };
+    nanosleep(&wait, nullptr);
+}
+
+// Отчёт пишет один поток -- первый упавший. Остальные, попав в обработчик следом (общая причина или уже начатое
+// завершение), ждут конца процесса: их строки перемешивались с отчётом и прятали начало (TECNO LJ7, 01.01.2027).
+// Возвращает true, если это повторный сбой в том же потоке -- уже внутри обработчика.
+std::atomic<long> g_crash_owner{ 0 };
+bool crash_take_ownership()
+{
+    const long self = long(syscall(SYS_gettid));
+    long owner = 0;
+    if (g_crash_owner.compare_exchange_strong(owner, self))
+        return false;
+    if (owner == self)
+        return true;
+    while (true)
+        pause();
+}
+
+// Запись «ВЫЛЕТ» для завершения без сигнала: причина словами, стек вызвавшего и состояние игры.
+void fatal_exit_record(pcstr reason)
+{
+    signal(SIGALRM, SIG_DFL);
+    alarm(5);
+    if (crash_take_ownership())
+        return;
+    events_flush(true);
+    if (g_events_fd >= 0)
+    {
+        timespec ts;
+        clock_gettime(CLOCK_REALTIME, &ts);
+        tm t;
+        localtime_r(&ts.tv_sec, &t);
+        char head[2048];
+        const int len = snprintf(head, sizeof head, "%02d:%02d:%02d.%03d !!! ВЫЛЕТ: игра остановлена, поток %ld\n    причина: %s\n",
+            t.tm_hour, t.tm_min, t.tm_sec, int(ts.tv_nsec / 1000000), long(syscall(SYS_gettid)), reason);
+        if (len > 0)
+            (void)!::write(g_events_fd, head, std::min(size_t(len), sizeof head - 1));
+        BacktraceState st{ g_events_fd, 0 };
+        _Unwind_Backtrace(crash_unwind, &st);
+        crash_extras(g_events_fd);
+        fsync(g_events_fd);
+    }
+    mods_off_on_menu_crash();
+    crash_report_window();
+}
+
+// Кто-то (библиотека, драйвер) позвал exit(): записать, кто именно, и завершиться до статических деструкторов.
+void exit_guard()
+{
+    fatal_exit_record("вызван exit() (кто -- в стеке ниже)");
+    _exit(1);
+}
 
 void crash_handler(int sig, siginfo_t* info, void* ucv)
 {
+#ifdef XR_ALIGN_FIX
+    if (xr_align::handle(sig, info, ucv))
+        return;
+#endif
     // Падение внутри XR_SAFE_CALL -- возврат на sigsetjmp без записи вылета (см. safe_jmp.h).
     if ((sig == SIGSEGV || sig == SIGBUS) && g_xr_safe_jmp)
     {
@@ -244,8 +316,21 @@ void crash_handler(int sig, siginfo_t* info, void* ucv)
     // Страховка: если разворот стека завис (замок загрузчика, порча кучи), через 3 с процесс всё равно завершится.
     signal(SIGALRM, SIG_DFL);
     alarm(3);
-    events_flush(true);
-    if (g_events_fd >= 0)
+    const bool nested = crash_take_ownership();
+    if (!nested)
+        events_flush(true);
+    if (nested)
+    {
+        // Развороту стека не хватило места на запасном стеке потока (или он сам наткнулся на порчу памяти): место
+        // вылета уже записано выше, дописываем только состояние игры.
+        if (g_events_fd >= 0)
+        {
+            crash_say(g_events_fd, "    (разбор стека прерван сигналом %d)\n", sig);
+            crash_extras(g_events_fd);
+            fsync(g_events_fd);
+        }
+    }
+    else if (g_events_fd >= 0)
     {
         char head[200];
         timespec ts;
@@ -263,18 +348,7 @@ void crash_handler(int sig, siginfo_t* info, void* ucv)
         fsync(g_events_fd);
     }
     mods_off_on_menu_crash();
-    // Окно с отчётом о вылете: даём наблюдателю приложения секунду на запуск отдельного процесса с окном.
-    if (g_crash_flag_path[0])
-    {
-        const int flag = ::open(g_crash_flag_path, O_WRONLY | O_CREAT | O_TRUNC, 0660);
-        if (flag >= 0)
-        {
-            (void)!::write(flag, "1", 1);
-            ::close(flag);
-            timespec wait{ 1, 300000000 };
-            nanosleep(&wait, nullptr);
-        }
-    }
+    crash_report_window();
     // Возвращаем системный обработчик (tombstone с остальными потоками) и повторяем сигнал.
     if (sig > 0 && sig < 32 && (g_old_actions[sig].sa_handler != SIG_DFL || (g_old_actions[sig].sa_flags & SA_SIGINFO)))
         sigaction(sig, &g_old_actions[sig], nullptr);
@@ -409,6 +483,7 @@ void events_open()
     sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
     for (int sig : { SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGTRAP, SIGSYS })
         sigaction(sig, &sa, &g_old_actions[sig]);
+    atexit(exit_guard);
 }
 
 void events_write(pcstr line)
@@ -459,6 +534,14 @@ XRCORE_API void xr_android_menu_crash()
 {
     events_flush(true);
     mods_off_on_menu_crash();
+}
+
+void xr_android_fatal_exit(pcstr reason)
+{
+    if (g_events_fd == -2)
+        events_open();
+    fatal_exit_record(reason);
+    _exit(1);
 }
 
 XRCORE_API void xr_events_native_backtrace()
