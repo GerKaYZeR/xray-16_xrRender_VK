@@ -112,17 +112,65 @@ void sound_name_strip(pstr name)
             *ext = 0;
 }
 
+// Есть ли в папке хоть один файл с этим именем, всё равно с каким расширением.
+static bool any_extension(pcstr folder, pcstr name)
+{
+    bool found = false;
+    FS.files_starting(folder, name, [&found](pcstr tail)
+    {
+        found = *tail == '.';
+        return !found && *tail < '.'; // имена идут по порядку: дальше точки искать нечего
+    });
+    return found;
+}
+
+xr_vector<u32> sound_file_numbers(pcstr name, u32 max_count)
+{
+    // Озвучка сталкера спрашивает по 64 номера на каждую из сотен фраз, и почти ни одного из них нет. Проверка
+    // каждого номера со всеми расширениями останавливала игру на секунды, здесь -- один проход по именам.
+    xr_vector<u32> numbers;
+    const auto collect = [&](pcstr tail)
+    {
+        u32 number = 0;
+        pcstr digit = tail;
+        for (; *digit >= '0' && *digit <= '9' && number < max_count; ++digit)
+            number = number * 10 + u32(*digit - '0');
+        const bool same = digit != tail && *digit == '.' && (*tail != '0' || digit == tail + 1); // «01» -- не номер 1
+        if (same && number < max_count)
+            numbers.push_back(number);
+        return true;
+    };
+    FS.files_starting("$level$", name, collect);
+    FS.files_starting("$game_sounds$", name, collect);
+    if (XRay::MediaModule())
+        FS.files_starting("$game_textures$", name, collect);
+    std::sort(numbers.begin(), numbers.end());
+    numbers.erase(std::unique(numbers.begin(), numbers.end()), numbers.end());
+    numbers.erase(std::remove_if(numbers.begin(), numbers.end(), [name](u32 number)
+    {
+        string_path path, file;
+        xr_sprintf(file, "%s%u", name, number);
+        return !sound_file_find(path, file);
+    }), numbers.end());
+    return numbers;
+}
+
 bool sound_file_find(string_path& path, pcstr name)
 {
     string_path file;
-    for (pcstr ext : sound_extensions)
+    const bool in_level = any_extension("$level$", name);
+    const bool in_sounds = any_extension("$game_sounds$", name);
+    if (in_level || in_sounds)
     {
-        strconcat(file, name, ext);
-        if (FS.exist(path, "$level$", file) || FS.exist(path, "$game_sounds$", file))
-            return true;
+        for (pcstr ext : sound_extensions)
+        {
+            strconcat(file, name, ext);
+            if ((in_level && FS.exist(path, "$level$", file)) || (in_sounds && FS.exist(path, "$game_sounds$", file)))
+                return true;
+        }
     }
     // Своего файла у звука нет -- дорожка ролика с тем же именем.
-    if (XRay::MediaModule())
+    if (XRay::MediaModule() && any_extension("$game_textures$", name))
     {
         for (pcstr ext : movie_extensions)
         {

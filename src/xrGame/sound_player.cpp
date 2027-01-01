@@ -248,12 +248,11 @@ static const xr_vector<shared_str>& sound_names(pcstr base, u32 max_count)
         string_path fn;
         if (sound_file_find(fn, base))
             it->second.push_back(base);
-        for (u32 i = 0; i < max_count; ++i)
+        for (const u32 i : sound_file_numbers(base, max_count))
         {
             string256 name;
             xr_sprintf(name, "%s%d", base, i);
-            if (sound_file_find(fn, name))
-                it->second.push_back(name);
+            it->second.push_back(name);
         }
     }
     return it->second;

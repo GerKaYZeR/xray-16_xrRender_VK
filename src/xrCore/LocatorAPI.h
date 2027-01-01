@@ -10,9 +10,14 @@
 #include "LocatorAPI_defs.h"
 //#include "xrCore/Threading/Lock.hpp"
 #include "xrCommon/xr_map.h"
+#include "xrCommon/xr_unordered_map.h"
 #include "xrCommon/xr_smart_pointers.h"
 #include "xrCommon/predicates.h"
 #include "Common/Noncopyable.hpp"
+
+#include <functional>
+#include <mutex>
+#include <shared_mutex>
 
 #if defined(XR_PLATFORM_POSIX)
 #include <stdint.h>
@@ -179,13 +184,112 @@ private:
     using files_set = xr_set<file, file_pred>;
     using files_it = files_set::iterator;
 
+    // Список файлов игры. Дерево держит порядок имён (обход папок), а поиск по полному имени идёт через таблицу
+    // хэшей: озвучка каждого сталкера перебирает тысячи имён, которых нет, и дерево на каждое сравнивало по 17
+    // длинных строк. На Redmi 9A первый сталкер останавливал игру на 4,7 с, на 888 -- на 0,6-0,9 с.
+    // Имя файла освобождать только ПОСЛЕ erase: по нему считается хэш.
+    class files_registry
+    {
+        files_set m_set;
+        xr_unordered_map<u64, files_it> m_index;
+        mutable std::shared_mutex m_guard;
+        bool m_collision = false; // у двух имён совпал хэш: чего нет в таблице, ищем и в дереве
+
+        static u64 hash(pcstr name)
+        {
+            size_t left = strlen(name);
+            u64 h = 0x9E3779B97F4A7C15ull ^ left;
+            while (left)
+            {
+                u64 part = 0;
+                const size_t n = left < sizeof(part) ? left : sizeof(part);
+                memcpy(&part, name, n);
+                h = (h ^ part) * 0xFF51AFD7ED558CCDull;
+                h ^= h >> 32;
+                name += n;
+                left -= n;
+            }
+            return h;
+        }
+
+        void forget(files_it it)
+        {
+            const auto known = m_index.find(hash(it->name));
+            if (known != m_index.end() && known->second == it)
+                m_index.erase(known);
+        }
+
+    public:
+        files_it begin() const { return m_set.begin(); }
+        files_it end() const { return m_set.end(); }
+        size_t size() const { return m_set.size(); }
+        files_it lower_bound(const file& desc) const { return m_set.lower_bound(desc); }
+
+        files_it find(pcstr name) const
+        {
+            std::shared_lock<std::shared_mutex> lock(m_guard);
+            const auto known = m_index.find(hash(name));
+            if (known != m_index.end() && 0 == xr_strcmp(known->second->name, name))
+                return known->second;
+            if (!m_collision)
+                return m_set.end();
+            file desc;
+            desc.name = name;
+            return m_set.find(desc);
+        }
+        files_it find(const file& desc) const { return find(desc.name); }
+
+        // Имена, которые начинаются с prefix, лежат в дереве подряд. visit получает остаток имени, false -- хватит.
+        template <typename Visit>
+        void starting(pcstr prefix, Visit&& visit) const
+        {
+            std::shared_lock<std::shared_mutex> lock(m_guard);
+            const size_t length = strlen(prefix);
+            file desc;
+            desc.name = prefix;
+            for (auto it = m_set.lower_bound(desc); it != m_set.end(); ++it)
+                if (0 != strncmp(it->name, prefix, length) || !visit(it->name + length))
+                    return;
+        }
+
+        std::pair<files_it, bool> insert(const file& desc)
+        {
+            std::unique_lock<std::shared_mutex> lock(m_guard);
+            const auto result = m_set.insert(desc);
+            if (result.second && !m_index.emplace(hash(desc.name), result.first).second)
+                m_collision = true;
+            return result;
+        }
+
+        void erase(files_it it)
+        {
+            std::unique_lock<std::shared_mutex> lock(m_guard);
+            forget(it);
+            m_set.erase(it);
+        }
+        void erase(const file& desc)
+        {
+            const files_it it = find(desc);
+            if (it != end())
+                erase(it);
+        }
+
+        void clear()
+        {
+            std::unique_lock<std::shared_mutex> lock(m_guard);
+            m_index.clear();
+            m_set.clear();
+            m_collision = false;
+        }
+    };
+
     using FFVec = xr_vector<_finddata_t>;
     FFVec rec_files;
 
     int m_iLockRescan;
     void check_pathes();
 
-    files_set m_files;
+    files_registry m_files;
     bool bNoRecurse{ true };
 
     Lock* m_auth_lock;
@@ -306,6 +410,10 @@ public:
     const file* GetFileDesc(pcstr path);
     // Имя файла из реестра, совпадающее с path без учёта регистра (nullptr -- нет).
     pcstr find_nocase(pcstr path);
+
+    // Обойти файлы папки initial, чьи имена начинаются с name (регистр -- как у update_path). visit получает остаток
+    // имени, false -- хватит. Один проход вместо проверки каждого возможного имени.
+    void files_starting(pcstr initial, pcstr name, const std::function<bool(pcstr)>& visit);
 
     FileStatus exist(pcstr N, FSType fsType = FSType::Virtual);
     FileStatus exist(pcstr path, pcstr name, FSType fsType = FSType::Virtual);

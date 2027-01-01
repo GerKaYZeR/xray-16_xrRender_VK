@@ -42,6 +42,8 @@ using Fbox = Fbox3;
 
 // Файл звука по имени без расширения: ogg, opus, mp3, flac, m4a или wav, в папке уровня или в $game_sounds$.
 XRSOUND_API bool sound_file_find(string_path& path, pcstr name);
+// Номера от 0 до max_count, для которых есть звук «имя<номер>», по возрастанию.
+XRSOUND_API xr_vector<u32> sound_file_numbers(pcstr name, u32 max_count);
 
 XRSOUND_API extern u32 psSoundModel;
 XRSOUND_API extern float psSoundVEffects;

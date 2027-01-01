@@ -560,6 +560,14 @@ void CLocatorAPI::LoadArchive(archive& A, pcstr entrypoint)
             // R_ASSERT3 (root, "path not found ", read_path.c_str());
             xr_strcpy(fs_entry_point, sizeof fs_entry_point, root->m_Path);
         }
+        else
+        {
+            // Папка программы обходится раньше, чем известен $fs_root$. На Android это и есть папка игры, и архивы ТЧ лежат
+            // прямо в ней: без корня файлы попадали в реестр как «gamedata\config\system.ltx», второй проход тот же архив уже
+            // не читает, и ТЧ закрывалась на старте (спасала только копия архивов в общей папке STALKER). Корень -- папка архива.
+            const xr_string archive_dir = EFS_Utils::ExtractFilePath(A.path.c_str());
+            xr_strcpy(fs_entry_point, sizeof fs_entry_point, archive_dir.c_str());
+        }
         xr_strcat(fs_entry_point, "gamedata" DELIMITER);
     }
     if (entrypoint)
@@ -734,8 +742,8 @@ void CLocatorAPI::unload_archive(CLocatorAPI::archive& A)
             Msg("unregistering file [%s]", I->name);
 #endif // #ifndef MASTER_GOLD
             auto str = pstr(I->name);
-            xr_free(str);
             m_files.erase(I);
+            xr_free(str);
             break;
         }
     }
@@ -778,6 +786,24 @@ bool ignore_name(const char* _name)
 // file_from_cache. Каталоги обходятся по настоящему имени. Остальные корни (сохранения и т.п.) не трогаем.
 static char g_android_lower_root[512];
 static size_t g_android_lower_root_len = 0;
+
+// Общая папка игрока ($app_data_root$, /sdcard/STALKER/<игра>) стоит в fsgame.ltx раньше архивов игры. Архивы из неё
+// подключает только android_mount_mods -- последними и при включённых модах: подключённые здесь, они работали и при
+// выключенных модах, а архивы игры перекрывали их (мод архивом .db не действовал).
+static std::string g_android_player_root;
+
+static bool android_in_player_root(const char* name)
+{
+    if (g_android_player_root.empty())
+        return false;
+    for (const char c : g_android_player_root) // разделители бывают и «/», и «\»
+    {
+        const char n = *name++;
+        if (n != c && !((n == '/' || n == '\\') && (c == '/' || c == '\\')))
+            return false;
+    }
+    return true;
+}
 
 // Нижний регистр -- только для config*/scripts (там моды кладут свои .ltx/.script с произвольным регистром). Шейдеры,
 // текстуры и остальное остаются как на диске: шейдерная библиотека R1 просит gl_r1\_G.s с заглавной буквой, и с
@@ -875,7 +901,10 @@ void CLocatorAPI::ProcessOne(pcstr path, const _finddata_t& entry)
 #if defined(XR_PLATFORM_ANDROID)
         // Архивы -- по настоящему имени (на диске регистр имеет значение).
         if (strext(real_name) && (0 == strncmp(strext(real_name), ".db", 3) || 0 == strncmp(strext(real_name), ".xdb", 4)))
-            ProcessArchive(real_name);
+        {
+            if (!android_in_player_root(real_name))
+                ProcessArchive(real_name);
+        }
         else
         {
             const file* f = Register(N, VFS_STANDARD_FILE, 0, 0, entry.size, entry.size, (u32)entry.time_write);
@@ -2362,27 +2391,64 @@ void CLocatorAPI::android_mount_mods()
     // а позднему архиву положено перекрывать ранний.
     std::sort(archives.begin(), archives.end(),
         [](const xr_string& a, const xr_string& b) { return strcasecmp(a.c_str(), b.c_str()) < 0; });
-    // Игрок часто держит в этой же папке саму игру (из неё её и ставили). Её архивы -- не мод: подключённые вторыми,
-    // они перекрыли бы файлы порта оригинальными, и игра падала бы при загрузке. Узнаём их по имени и размеру.
-    const size_t own_archives = m_archives.size();
-    const auto file_name = [](pcstr path)
+    // Игрок часто держит в этой же папке саму игру (из неё её и ставили). Её архивы -- не мод: подключённые последними,
+    // они перекрыли бы файлы порта, и игра падала бы при загрузке (WeaponKnife). Архив с именем и размером игрового
+    // пропускается всегда. Копия другой сборки (размеры не сходятся) узнаётся по раскладке: в одном корне не меньше
+    // трёх архивов с именами игровых; из неё пропускаются они же и всё из папок levels, localization, mp, resources.
+    // Прочее (xpatch_03.db, gamedata.dbe рядом с игрой) -- мод.
+    const auto file_name = [](const xr_string& path)
     {
-        pcstr name = path;
-        for (pcstr c = path; *c; ++c)
-            if (*c == '/' || *c == '\\')
-                name = c + 1;
-        return name;
+        const size_t at = path.find_last_of("/\\");
+        return at == xr_string::npos ? path : path.substr(at + 1);
     };
-    const auto is_game_archive = [&](const xr_string& path)
+    struct own_archive
+    {
+        xr_string name;
+        size_t size;
+    };
+    xr_vector<own_archive> own;
+    for (const archive& A : m_archives)
+        own.push_back({ file_name(A.path.c_str()), size_t(A.size) });
+    const auto own_name = [&](const xr_string& name)
+    {
+        return std::any_of(own.begin(), own.end(), [&](const own_archive& o) { return strcasecmp(o.name.c_str(), name.c_str()) == 0; });
+    };
+    const auto own_same = [&](const xr_string& path)
     {
         struct stat ast;
-        if (stat(path.c_str(), &ast) != 0)
-            return false;
-        for (size_t i = 0; i < own_archives; ++i)
-            if (size_t(m_archives[i].size) == size_t(ast.st_size) &&
-                strcasecmp(file_name(m_archives[i].path.c_str()), file_name(path.c_str())) == 0)
-                return true;
-        return false;
+        const xr_string name = file_name(path);
+        return stat(path.c_str(), &ast) == 0 && std::any_of(own.begin(), own.end(), [&](const own_archive& o)
+            { return o.size == size_t(ast.st_size) && strcasecmp(o.name.c_str(), name.c_str()) == 0; });
+    };
+    // Корень копии: всё до первой папки раскладки ЧН и ЗП, а без неё (ТЧ) -- папка архива. data -- папка с данными игры.
+    const auto copy_root = [&](const xr_string& path, bool& data)
+    {
+        static const char* const dirs[] = { "levels", "localization", "mp", "resources", "patches" };
+        data = false;
+        // mods кончается на «/»: с неё и начинаем, иначе папки самого верхнего уровня (levels, patches) не узнаются.
+        for (size_t at = mods.size() - 1, end; (end = path.find('/', at + 1)) != xr_string::npos; at = end)
+            for (const char* d : dirs)
+                if (path[at] == '/' && end - at - 1 == strlen(d) && strncasecmp(path.c_str() + at + 1, d, end - at - 1) == 0)
+                {
+                    data = d != dirs[4];
+                    return path.substr(0, at);
+                }
+        return path.substr(0, path.find_last_of('/'));
+    };
+    xr_map<xr_string, u32> copies;
+    for (const xr_string& a : archives)
+    {
+        bool data;
+        if (own_name(file_name(a)))
+            ++copies[copy_root(a, data)];
+    }
+    const auto is_game_archive = [&](const xr_string& path)
+    {
+        if (own_same(path))
+            return true;
+        bool data;
+        const auto it = copies.find(copy_root(path, data));
+        return it != copies.end() && it->second >= 3 && (data || own_name(file_name(path)));
     };
     for (const xr_string& a : archives)
     {
@@ -2629,7 +2695,7 @@ void CLocatorAPI::_initialize(u32 flags, pcstr target_folder, pcstr fs_name)
 #if defined(XR_PLATFORM_ANDROID)
             std::string android_data_root;
             if (0 == xr_strcmp(id, "$app_data_root$") && p_it != m_paths.end())
-                android_data_root = android_appdata_root(p_it->second->m_Path);
+                g_android_player_root = android_data_root = android_appdata_root(p_it->second->m_Path);
             FS_Path* P = android_data_root.empty() ?
                 xr_new<FS_Path>(p_it != m_paths.end() ? p_it->second->m_Path : root, lp_add, lp_def, lp_capt, fl) :
                 xr_new<FS_Path>(android_data_root.c_str(), nullptr, lp_def, lp_capt, fl);
@@ -2771,6 +2837,24 @@ const CLocatorAPI::file* CLocatorAPI::GetFileDesc(pcstr path)
 {
     auto it = file_find_it(path);
     return it != m_files.end() ? &*it : nullptr;
+}
+
+void CLocatorAPI::files_starting(pcstr initial, pcstr name, const std::function<bool(pcstr)>& visit)
+{
+    FS_Path* path;
+    if (!get_path(initial, &path))
+        return;
+    check_pathes();
+    string_path prefix;
+    strconcat(prefix, path->m_Path, name);
+    m_files.starting(prefix, visit);
+    string_path lowered;
+    xr_strcpy(lowered, name);
+    xr_strlwr(lowered);
+    if (0 == xr_strcmp(lowered, name))
+        return;
+    strconcat(prefix, path->m_Path, lowered);
+    m_files.starting(prefix, visit);
 }
 
 FileStatus CLocatorAPI::exist(pcstr fn, FSType fsType /*= FSType::Virtual*/)
@@ -3222,6 +3306,18 @@ void CLocatorAPI::file_from_archive(IReader*& R, pcstr fname, const file& desc)
     size_t ptr_offs = desc.ptr - start;
     if (desc.size_real == desc.size_compressed)
     {
+#if defined(__arm__)
+        // Файл лежит в архиве с любого байта, а дробные числа 32-битный ARM читает лишь с адреса, кратного четырём
+        // (карта путей уровня: SIGBUS). Такой файл копируется.
+        if (ptr_offs & 3)
+        {
+            u8* copy = xr_alloc<u8>(desc.size_real);
+            CopyMemory(copy, ptr + ptr_offs, desc.size_real);
+            ::munmap(ptr, sz);
+            R = xr_new<CTempReader>(copy, desc.size_real, 0);
+            return;
+        }
+#endif
         R = xr_new<CPackReader>(ptr, ptr + ptr_offs, desc.size_real, sz);
 #if defined(XR_PLATFORM_ANDROID)
         {
@@ -3537,13 +3633,7 @@ CLocatorAPI::files_it CLocatorAPI::file_find_it(pcstr fname)
 {
     check_pathes();
 
-    file desc_f;
-    string_path file_name;
-    VERIFY(xr_strlen(fname) * sizeof(char) < sizeof(file_name));
-    xr_strcpy(file_name, sizeof file_name, fname);
-    desc_f.name = file_name;
-
-    return m_files.find(desc_f);
+    return m_files.find(fname);
 }
 
 bool CLocatorAPI::dir_delete(pcstr initial, pcstr nm, bool remove_files)
@@ -3612,8 +3702,8 @@ void CLocatorAPI::file_delete(pcstr path, pcstr nm)
         // remove file
         xr_unlink(I->name);
         auto str = pstr(I->name);
-        xr_free(str);
         m_files.erase(I);
+        xr_free(str);
     }
 }
 
@@ -3647,15 +3737,15 @@ void CLocatorAPI::file_rename(pcstr src, pcstr dest, bool overwrite)
                 return;
             xr_unlink(D->name);
             auto str = pstr(D->name);
-            xr_free(str);
             m_files.erase(D);
+            xr_free(str);
         }
 
         file new_desc = *S;
         // remove existing item
         auto str = pstr(S->name);
-        xr_free(str);
         m_files.erase(S);
+        xr_free(str);
         // insert updated item
         new_desc.name = xr_fs_strlwr(xr_strdup(dest));
         m_files.insert(new_desc);
@@ -3794,8 +3884,8 @@ void CLocatorAPI::rescan_path(pcstr full_path, bool bRecurse)
             continue;
         // erase item
         auto str = pstr(cur_item->name);
-        xr_free(str);
         m_files.erase(cur_item);
+        xr_free(str);
     }
     bNoRecurse = !bRecurse;
     Recurse(full_path);
