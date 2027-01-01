@@ -18,6 +18,7 @@ option(XRAY_USE_LUAJIT   "Use LuaJIT"                 ON)
 option(XRAY_USE_ASAN     "Use AddressSanitizer"       OFF)
 option(XRAY_ENABLE_TRACY "Enable tracy profiler"      OFF)
 option(XRAY_GPU_DEBUG    "Vulkan: check every draw and name the one that hangs the GPU" OFF)
+option(XRAY_BUILD_SDK    "Build the modding SDK for PC (xrStudio, xrsdk), see src/utils/xrSdk" OFF)
 
 include(XRay.Build)
 include(XRay.Packaging)
