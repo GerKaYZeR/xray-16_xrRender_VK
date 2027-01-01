@@ -5,6 +5,7 @@
 #include "vkTextureUtils.h"
 #include "vkTexturePrep.h"
 #include "vkBcAstc.h"
+#include "Ktx2.h"
 #if defined(XR_PLATFORM_ANDROID)
 #include <sys/system_properties.h>
 #endif
@@ -32,6 +33,15 @@ static gli::texture vk_load_dds_safe(const char* data, size_t size)
             return gli::load(copy.data(), copy.size());
         }
     }
+#if defined(XR_ARCHITECTURE_ARM)
+    // gli читает заголовок как структуру, а файл в архиве лежит по любому адресу: на 32 битах парное чтение (ldrd) с
+    // невыровненного адреса -- SIGBUS.
+    if (uintptr_t(data) & 7)
+    {
+        std::vector<char> copy(data, data + size);
+        return gli::load(copy.data(), copy.size());
+    }
+#endif
     return gli::load(data, size);
 }
 
@@ -225,6 +235,76 @@ u32 vk_texture_lite_kb()
 }
 #endif
 
+// Верхние уровни, которые не грузим: ползунок качества текстур (только мир: интерфейс, шрифты и заставки всегда целиком --
+// меню и текст мылились, 20.10) и предпросмотр. Не мельче 32 по большей стороне и хотя бы один уровень.
+static u32 ktx2_skip_levels(pcstr fn, const ktx2::image& img, bool preview, bool& preview_made)
+{
+    u32 skip = 0;
+#if defined(XR_PLATFORM_ANDROID)
+    const u32 side = std::max(img.width, img.height), count = u32(img.levels.size());
+    const bool ui_texture = strstr(fn, "\\ui\\") || strstr(fn, "\\intro\\") || strstr(fn, "ui_font") || strstr(fn, "\\fonts\\");
+    if (!ui_texture)
+        skip = u32(std::max(get_texture_load_lod(fn), 0));
+    const u32 before = skip;
+    while (preview && skip + 1 < count && side >> skip > 128)
+        ++skip;
+    preview_made = skip > before;
+    while (skip > 0 && (skip >= count || side >> skip < 32))
+        --skip;
+#endif
+    return skip;
+}
+
+// Готовые текстуры KTX2 (их делает xrdb_astc; имя в архиве прежнее, .dds, вид файла узнаётся по сигнатуре): блоки уже в том
+// формате, который читает чип, остаётся распаковать zlib. nullptr -- файл испорчен или чип такого формата не читает.
+static std::shared_ptr<vk_tex_prepared> vk_texture_prepare_ktx2(pcstr fn, const void* data, size_t size, bool preview)
+{
+    ktx2::image img;
+    if (pcstr why = ktx2::open(data, size, img))
+    {
+        Msg("! KTX2 '%s': %s", fn, why);
+        return nullptr;
+    }
+    const VkFormat format = VkFormat(img.format);
+    if (!vk_format_supports(format, VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT))
+    {
+        Msg("! KTX2 '%s': видеочип не читает формат %u, нужны исходные текстуры игры", fn, img.format);
+        return nullptr;
+    }
+
+    auto P = std::make_shared<vk_tex_prepared>();
+    xr_strcpy(P->fn, fn);
+    P->img_size = size;
+    P->cube = img.faces == 6;
+    P->target = P->cube ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D;
+    P->format.format = format;
+    const u32 skip = P->cube ? 0 : ktx2_skip_levels(fn, img, preview, P->preview_made);
+    P->w = std::max(img.width >> skip, 1u);
+    P->h = std::max(img.height >> skip, 1u);
+    P->levels = u32(img.levels.size()) - skip;
+    P->layers_faces = img.faces;
+    P->data.resize(size_t(P->layers_faces) * P->levels);
+
+    xr_vector<u8> all;
+    for (u32 level = 0; level < P->levels; ++level)
+    {
+        const size_t face = img.levels[skip + level].face;
+        xr_vector<u8>& first = P->cube ? all : P->data[level];
+        first.resize(face * img.faces);
+        if (!ktx2::unpack(img, skip + level, first.data()))
+        {
+            Msg("! KTX2 '%s': уровень %u повреждён", fn, skip + level);
+            return nullptr;
+        }
+        for (u32 f = 0; P->cube && f < img.faces; ++f)
+            P->data[size_t(f) * P->levels + level].assign(all.data() + face * f, all.data() + face * (f + 1));
+    }
+    static std::atomic<u32> count{ 0 };
+    if (const u32 n = ++count; n == 1 || n % 200 == 0)
+        Msg("* Текстуры KTX2: %u шт.", n);
+    return P;
+}
+
 std::shared_ptr<vk_tex_prepared> vk_texture_prepare(LPCSTR fRName, bool preview)
 {
     R_ASSERT1_CURE(fRName && fRName[0], { return nullptr; });
@@ -267,7 +347,19 @@ std::shared_ptr<vk_tex_prepared> vk_texture_prepare(LPCSTR fRName, bool preview)
     R_ASSERT2_CURE(S, fn, { return nullptr; });
     size_t img_size = S->length();
 
-    gli::texture texture = vk_load_dds_safe((char*)S->pointer(), img_size);
+    if (ktx2::is_ktx2(S->pointer(), img_size))
+    {
+        if (auto P = vk_texture_prepare_ktx2(fn, S->pointer(), img_size, preview))
+        {
+            FS.r_close(S);
+#if defined(XR_PLATFORM_ANDROID)
+            vk_lite_store(fRName, *P);
+#endif
+            return P;
+        }
+    }
+
+    gli::texture texture = vk_load_dds_safe((char*)S->pointer(), img_size); // испорченный KTX2 здесь даёт пустую текстуру
     if (texture.empty())
     {
         // Битый .dds (мод Ганслингер, wpn_crosshair_bino.dds): раньше R_ASSERT (вылет). Теперь как для отсутствующей

@@ -375,6 +375,8 @@ target_sources(xrRender_VK PRIVATE
     ../xrRenderVK/vkSH_Texture.cpp
     ../xrRenderVK/vkState.cpp
     ../xrRenderVK/vkState.h
+    ../xrRenderVK/Ktx2.cpp
+    ../xrRenderVK/Ktx2.h
     ../xrRenderVK/vkTexture.cpp
     ../../Include/xrRender/animation_blend.h
     ../../Include/xrRender/animation_motion.h
@@ -420,8 +422,12 @@ target_include_directories(xrRender_VK
     "${CMAKE_SOURCE_DIR}/Externals/gli/external"
 )
 
+# Сжатие уровней KTX2; в NDK zlib входит в систему.
+find_package(ZLIB REQUIRED)
+
 target_link_libraries(xrRender_VK
     PRIVATE
+    ZLIB::ZLIB
     volk
     xrAPI
     xrCDB

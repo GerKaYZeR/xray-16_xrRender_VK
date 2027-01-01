@@ -1,7 +1,10 @@
 find_package(astcenc CONFIG REQUIRED)
+find_package(ZLIB REQUIRED)
 
 add_executable(xrdb_astc
     mainCS_CoP.cpp
+    dds_to_ktx2.h
+    etc2_encode.h
 )
 
 target_include_directories(xrdb_astc PRIVATE
@@ -12,4 +15,5 @@ target_include_directories(xrdb_astc PRIVATE
 target_link_libraries(xrdb_astc PRIVATE
     xrCore
     astcenc::astcenc
+    ZLIB::ZLIB
 )

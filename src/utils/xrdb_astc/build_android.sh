@@ -121,7 +121,7 @@ echo "  LD  xrdb_astc"
     "$BUILD_DIR/src/trivial_encryptor.cpp" \
     "$BUILD_DIR/src/rt_compressor.cpp" \
     "${AOBJ[@]}" "$BUILD_DIR/minilzo.o" \
-    -llog -lm -o "$OUT"
+    -llog -lm -lz -o "$OUT"
 
 if [ -x "$BIN/llvm-strip" ]; then
     "$BIN/llvm-strip" "$OUT"
