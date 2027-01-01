@@ -34,6 +34,8 @@ target_sources_grouped(
     xrCDB_Collector.cpp
     xrCDB_frustum.cpp
     xrCDB_ray.cpp
+    xrCDB_wide.cpp
+    xrCDB_wide.h
 )
 
 target_include_directories(xrCDB

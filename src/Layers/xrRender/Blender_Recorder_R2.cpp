@@ -247,11 +247,14 @@ void CBlender_Compile::r1_bind_ffp()
     if (ps_r1p)
     {
         r_Sampler_cmp("s_smap", r1p_RT_smap_depth);
-        r_Sampler_cmp("s_lsmap", r1p_RT_lsmap); // фонарь и лампы: только в проходах света
+        r_Sampler_cmp("s_lsmap", r1p_RT_lsmap); // фонарь и лампы
+        r_Sampler_clf("s_fl_lmap", "internal" DELIMITER "internal_light_att"); // пятно прожектора (r1p_lamps)
+        r_Sampler_clf("s_fl_att", "internal" DELIMITER "internal_light_attclip");
         r_Sampler_clf("s_wsky0", r2_T_sky0); // небо в лужах
         r_Sampler_clf("s_wsky1", r2_T_sky1);
         r_Sampler_clf("s_wrefl", r1p_RT_refl); // мир и прошлый кадр в лужах и воде
         r_Sampler_clf("s_wssr", r1p_RT_ssr);
+        r_Sampler("s_wshore", r1p_T_shore, false, D3DTADDRESS_WRAP, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTEXF_LINEAR);
         r_Sampler("s_waterfall", "water\\water_flowing_nmap"); // потёки (r1p_drips)
     }
 }

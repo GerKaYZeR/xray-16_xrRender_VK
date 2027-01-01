@@ -97,6 +97,13 @@ void R_dsgraph_structure::insert_dynamic(IRenderable* root, dxRender_Visual* pVi
         if (near_point.distance_to_sqr(Center) > _sqr(R) || o.light_volume.P.distance_to_sqr(Center) > _sqr(o.light_volume.R + R))
             return;
     }
+#if RENDER == R_R1
+    if (RI.r1p_lit.collecting)
+    {
+        RI.add_r1p_lit(pVisual, &xform);
+        return;
+    }
+#endif
 
     // Distortive geometry should be marked and R2 special-cases it
     // a) Allow to optimize RT order
@@ -257,6 +264,13 @@ void R_dsgraph_structure::insert_static(dxRender_Visual* pVisual)
             return;
 #endif
     }
+#if RENDER == R_R1
+    if (RI.r1p_lit.collecting)
+    {
+        RI.add_r1p_lit(pVisual, nullptr);
+        return;
+    }
+#endif
 
     // Distortive geometry should be marked and R2 special-cases it
     // a) Allow to optimize RT order
@@ -516,6 +530,10 @@ void R_dsgraph_structure::add_leafs_static(dxRender_Visual* pVisual)
                 return;
             if (tl_cull_out)
                 tl_cull_out->push_back({ pVisual, D, ssa, 1 });
+#if RENDER == R_R1
+            else if (o.phase == CRender::PHASE_POINT || o.phase == CRender::PHASE_SPOT)
+                ; // плоская модель дерева уже в списке: лампа клала её ещё раз, и она рисовалась дважды
+#endif
             else
                 mapLOD.insert_anyway(D, _LodItem({ ssa, pVisual }));
         }
@@ -835,6 +853,10 @@ void R_dsgraph_structure::add_static(dxRender_Visual* pVisual, const CFrustum& v
                 return;
             if (tl_cull_out)
                 tl_cull_out->push_back({ pVisual, D, ssa, 1 });
+#if RENDER == R_R1
+            else if (o.phase == CRender::PHASE_POINT || o.phase == CRender::PHASE_SPOT)
+                ; // плоская модель дерева уже в списке: лампа клала её ещё раз, и она рисовалась дважды
+#endif
             else
                 mapLOD.insert_anyway(D, _LodItem({ ssa, pVisual }));
         }

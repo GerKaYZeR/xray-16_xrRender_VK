@@ -1,4 +1,5 @@
 #define R1P_PARALLAX
+#define R1P_LAMP_SPOT
 #include "common.h"
 
 half4 _main(vf_spot I)
@@ -6,7 +7,9 @@ half4 _main(vf_spot I)
 #ifdef R1P
 	// Куда свет не доходит -- сразу выход, до параллакса и bump. Граница там, где света уже ноль: выборки с производными
 	// рядом с ней картинку не портят. Тень сюда не входит: её край резкий.
-	half3	reach	= tex2D(s_lmap, I.tc1).rgb * tex2D(s_att, I.tc2).rgb;
+	half4	t_lmap 		= tex2D(s_lmap,I.tc1);	// spot-projector
+	half4	t_att 		= tex2D(s_att, I.tc2);	// spot-att
+	half3	reach	= t_lmap.rgb * t_att.rgb;
 	if (max(reach.r, max(reach.g, reach.b)) * r1p_grazing(I.norm_w.xyz, L_dynamic_pos.xyz - I.pos_w.xyz) < 0.002)
 		return half4(0.0);
 #endif
@@ -23,8 +26,10 @@ half4 _main(vf_spot I)
 #else
 	half4 t_base 		= tex2D(s_base,I.tc0);
 #endif
+#ifndef R1P
 	half4 t_lmap 		= tex2D(s_lmap,I.tc1);	// spot-projector
 	half4 t_att 		= tex2D(s_att, I.tc2);	// spot-att
+#endif
 
 #ifdef R1P
 	// Пер-пиксельная нормаль из bump-карты (в world через TBN): по ней

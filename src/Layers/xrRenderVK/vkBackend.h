@@ -21,12 +21,27 @@ class vkState;
 class CTexture;
 struct SDeclaration;
 
+// Подсказки пиксельным шейдерам R1P, константа 204 (common.h, r1p_known_*).
+enum : u32
+{
+    R1P_HINT_DRY = 16,
+    R1P_HINT_NO_SUN = 32,
+    R1P_HINT_PARALLAX = 64 | 128,
+    R1P_HINT_NO_SSR = 1024,
+    R1P_HINT_NO_WORLD = 2048,
+    R1P_HINTS = R1P_HINT_DRY | R1P_HINT_NO_SUN | R1P_HINT_PARALLAX | R1P_HINT_NO_SSR | R1P_HINT_NO_WORLD,
+    // Не подсказка, а просьба отрисовки: вместе с предметом ложатся его лампы (256 -- точечные, 512 -- прожекторы).
+    R1P_LAMPS = 256 | 512,
+    R1P_MIRROR_DEPTH = 4096, // зеркало луж и воды: в альфу -- расстояние в долях дальности
+};
+
 struct vk_program_runtime
 {
     GLuint id{};
     shared_str name;
     s16 nameFlags{ -1 }; // разбор имени один раз: 1 -- листва и трава, 2 -- плоский шейдер листвы, 4 -- combine_1, 8 -- лампы, 16 -- небо, 32 -- облака, 64 -- рельеф с прозрачностью, 128 -- лампы с тенью, 256 -- дальние деревья, 512 -- прозрачность
     bool mipDither{}; // в шейдере есть константа 205
+    u32 hintMask{}; // R1P: какие подсказки константы 204 меняют этот шейдер
     s8 liteRate{ -1 }; // «Для слабых»: можно ли закрашивать реже (-1 -- ещё не решено)
     s8 vrs{ -1 }; // можно ли закрашивать блоками (-1 -- ещё не решено)
 
@@ -137,6 +152,9 @@ GLuint vk_env_blend(const shared_str& a, const shared_str& b, float w);
 void vk_env_blend_reset();
 extern int g_vk_r1_fog;
 extern int g_vk_r1_solid; // R1: сплошное -- шейдером без discard (ранняя проверка глубины)
+extern u32 g_vk_r1p_hints;
+extern int g_vk_r1p_hints_on; // R1P: шейдеры под погоду и настройки кадра, собираются в фоне
+extern u32 g_vk_r1p_lamps; // биты R1P_LAMPS на ближайшую отрисовку; она стирает их, если не смогла
 extern int g_vk_r1_lite; // R1P: мир в зеркале луж и воды -- упрощённой закраской
 extern int g_vk_smap_cull;
 extern int g_vk_proj_cull;

@@ -20,6 +20,8 @@ extern XRCORE_API void xr_apply_thread_affinity();
 
 #include <unordered_map>
 #include <unordered_set>
+#include <condition_variable>
+#include <deque>
 #include <mutex>
 #include <thread>
 
@@ -142,12 +144,19 @@ int g_vk_exp = 0;
 string64 g_vk_skip = "-";
 int g_vk_r1_fog = 1; // R1: туман прохода -- константой шейдера, без ветвления на пиксель
 int g_vk_r1_solid = 1; // R1: сплошное -- шейдером без discard
+u32 g_vk_r1p_lamps = 0;
+u32 g_vk_r1p_hints = 0; // R1P: что сейчас верно для всего кадра (CRender::update_r1p_hints) -- биты константы 204, см. common.h
+int g_vk_r1p_hints_on = 1; // 0 -- всегда общий шейдер
 int g_vk_r1_lite = 1; // R1P: мир в зеркале луж и воды -- упрощённой закраской (r1p_lite в common.h)
 // 23.12, PLAN 16.5 [≈], решение пользователя: анизотропия растительности (деревья со стволами, трава) не выше этого значения;
 // 0 -- как у остального мира (r__tf_aniso). Почти каждый пиксель листвы прозрачный и выбрасывается, а выборка 16x оплачена.
 // SD685, динамика: 2 вместо 16 -- −2,7 мс (два замера).
 int g_vk_foliage_soft = 1;
+#if defined(XR_PLATFORM_ANDROID)
+int g_vk_foliage_aniso = 2; // SD685: -2,7...-3,5 мс, на экране телефона разницы не видно
+#else
 int g_vk_foliage_aniso = 0;
+#endif
 int g_vk_aniso_smart = 1;
 int g_vk_mip_smart = 1;
 int g_vk_tex_soft = 0;
@@ -225,7 +234,7 @@ struct vk_pipeline_key
     u32 fsConst; // константа 202 пиксельного шейдера: combine_1 -- один кубмап окружения, трава в тенях -- только прозрачность
     u32 directRotate; // 22.12, PLAN 4.11: поворот в вершинном шейдере итогового прохода в экран (0 / 1 -- 90° / 2 -- 270°); бит 4 -- проход, читающий свой пиксель (direct_screen::fetch)
     u32 solid;        // R1: шейдер без discard (vk_program_runtime::fragmentSolid)
-    u32 r1Fog;        // R1: известное о проходе (константа 204): 1 -- туман есть, 2 -- нет; 4 -- съёмка мира в зеркало; 8 -- в лужах только зеркало
+    u32 r1Fog;        // R1: известное о проходе (константа 204): 1 -- туман есть, 2 -- нет; 4 -- съёмка мира в зеркало; 8 -- в лужах только зеркало; с 16 -- подсказки (R1P_HINTS)
     u32 mipOne;       // константа 205: читается один уровень текстуры, граница уровней размывается (mip_dither.h)
 };
 
@@ -777,6 +786,8 @@ struct vk_context
     u32 passSamples{ 1 }; // MSAA: сэмплов у вложений прохода
     bool passSmap{}; // проход рисует карту теней (опыт vk_smap_cull)
     bool passProjector{}; // проход рисует атлас проектора R1 (vk_proj_cull)
+    u64 passSerial{}; // растёт с каждым открытым проходом
+    bool passMirrorDepth{}; // зеркало рисуется сразу в свою цель: в альфу -- расстояние
     bool passMirror{}; // проход снимает мир для отражений R1P
     GLuint passColor[COLOR_SLOTS]{};
     GLuint passDepth{};
@@ -935,12 +946,15 @@ struct vk_context
     // раскладка меняется по ходу кадра. Буфер констант у каждого кадра в полёте свой, поэтому наборов несколько.
     struct material_entry
     {
-        static constexpr u32 SLOTS = 12, SETS = 4;
+        static constexpr u32 SLOTS = 16, SETS = 4; // 16 -- столько текстур у земли R1P
         GLuint program{};
         u32 count{};
         const vkState* state{};
         const CTexture* textures[SLOTS]{};
         GLuint surfaces[SLOTS]{};
+        GLuint target{}; // R1: цель, в которую рисовали
+        u32 targets{}, attached{}; // R1: какие из текстур -- цели рендера; какие из них -- сама цель (заглушка)
+        u64 pass{}; // R1: проход, в котором раскладка этих целей проверена
         VkBuffer buffers[SETS]{};
         VkDescriptorSet sets[SETS]{};
         u32 next{};
@@ -1976,6 +1990,7 @@ VkCommandBuffer context_begin(vk_context& c)
         c.recording = true;
         c.clearPending = false;
         c.passOpen = true;
+        ++c.passSerial;
         c.passDirect = false;
         c.passScene = false;
         c.passVrs = false;
@@ -3089,6 +3104,7 @@ bool pass_apply(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth,
         c.passScene = true;
         c.occOpen = -1;
         c.passOpen = true;
+        ++c.passSerial;
         c.lastInputs = vk_context::draw_inputs{};
         c.setCached = VK_NULL_HANDLE;
         c.boundSet = VK_NULL_HANDLE;
@@ -3154,6 +3170,7 @@ bool pass_apply(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth,
         c.passScene = false;
         c.occOpen = -1;
         c.passOpen = true;
+        ++c.passSerial;
         c.lastInputs = vk_context::draw_inputs{};
         c.setCached = VK_NULL_HANDLE;
         c.boundSet = VK_NULL_HANDLE;
@@ -3317,7 +3334,12 @@ bool pass_apply(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth,
     c.passSmap = hasDepth && depthTexture.name.c_str() && (0 == xr_strcmp(depthTexture.name.c_str(), "$user$smap_depth") ||
             0 == xr_strcmp(depthTexture.name.c_str(), "$user$smap_atlas"));
     c.passProjector = hasColor[0] && colorTexture[0].name.c_str() && 0 == xr_strcmp(colorTexture[0].name.c_str(), "$user$projector");
-    c.passMirror = hasColor[0] && colorTexture[0].name.c_str() && 0 == xr_strcmp(colorTexture[0].name.c_str(), "$user$r1p_face");
+#if RENDER == R_R1
+    c.passMirrorDepth = ps_r1p_refl_world == 1 && hasColor[0] && colorTexture[0].name.c_str() &&
+        0 == xr_strcmp(colorTexture[0].name.c_str(), "$user$r1p_refl");
+#endif
+    c.passMirror = c.passMirrorDepth ||
+        (hasColor[0] && colorTexture[0].name.c_str() && 0 == xr_strcmp(colorTexture[0].name.c_str(), "$user$r1p_face"));
     // MSAA: сэмплы у всех вложений одного прохода одинаковые (так их создаёт движок).
     c.passSamples = 1;
     for (u32 i = 0; i < COLOR_SLOTS; ++i)
@@ -3456,6 +3478,7 @@ bool pass_apply(vk_context& c, const GLuint color[COLOR_SLOTS], GLuint depth,
             int(c.passDepthFormat));
 
     c.passOpen = true;
+    ++c.passSerial;
     c.passSecondary = secondaryContents;
     c.passElideSlot = elideSlot;
     c.passDepthElided = depthElided;
@@ -4083,6 +4106,24 @@ vk_program_runtime* program_build(GLuint id)
         globals.values.assign(info.globalsSize, u8(0));
     runtime->globalsBinding = info.globalsBinding;
     runtime->inputs = info.inputs;
+#if RENDER == R_R1
+    for (const vk_program_uniform& uniform : info.uniforms)
+    {
+        const pcstr constant = uniform.name.c_str();
+        if (!constant)
+            continue;
+        if (0 == xr_strcmp(constant, "r1p_wet_now"))
+            runtime->hintMask |= R1P_HINT_DRY;
+        else if (0 == xr_strcmp(constant, "r1p_shadow"))
+            runtime->hintMask |= R1P_HINT_NO_SUN;
+        else if (0 == xr_strcmp(constant, "r1p_parallax"))
+            runtime->hintMask |= R1P_HINT_PARALLAX;
+        else if (0 == xr_strcmp(constant, "r1p_refl"))
+            runtime->hintMask |= R1P_HINT_NO_SSR | R1P_HINT_NO_WORLD;
+        else if (0 == xr_strcmp(constant, "r1p_lamp_ids"))
+            runtime->hintMask |= R1P_LAMPS;
+    }
+#endif
 
     // Номера стадий -- плотные, по порядку привязок: ровно так их раздаёт
     // таблица констант (vkr_constants.cpp), и по ним приходят текстуры.
@@ -4848,6 +4889,121 @@ void warm_save()
 }
 } // namespace
 
+#if RENDER == R_R1
+// ---- Конвейеры с подсказками (R1P_HINTS): тот же шейдер без кода, который в этом кадре не нужен (сухо -- без луж и
+// отражений). Собирает их свой поток с низким приоритетом; пока конвейер не готов, кадр рисуется общим, картинка та же. Поэтому
+// смена погоды рывка не даёт: общий уже собран.
+namespace
+{
+struct hint_builder
+{
+    struct job
+    {
+        vk_pipeline_key key;
+        xr_vector<VertexElement> elements;
+        vk_vertex_fix fix;
+        bool hasFix{};
+        const vk_program_runtime* runtime{};
+    };
+    std::mutex lock;
+    std::condition_variable wake, idle;
+    std::deque<job> queue;
+    std::unordered_set<vk_pipeline_key, vk_pipeline_hash, vk_pipeline_equal> requested;
+    std::thread worker;
+    bool busy{}, stop{};
+    std::atomic<bool> failed{};
+    u32 built{};
+
+    void run()
+    {
+#if defined(XR_PLATFORM_ANDROID)
+        pthread_setname_np(pthread_self(), "vk-hints");
+        setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), 10);
+#endif
+        std::unique_lock guard(lock);
+        for (;;)
+        {
+            wake.wait(guard, [this] { return stop || !queue.empty(); });
+            if (stop)
+                return;
+            const job j = std::move(queue.front());
+            queue.pop_front();
+            busy = true;
+            guard.unlock();
+            const VkPipeline pipeline = pipeline_build(j.key, *j.runtime, j.elements, j.hasFix ? &j.fix : nullptr, true);
+            if (pipeline)
+            {
+                vk_backend_data& b = B();
+                bool kept;
+                {
+                    std::scoped_lock tables(b.tables);
+                    kept = b.pipelines.emplace(j.key, pipeline).second;
+                }
+                if (!kept)
+                    vkDestroyPipeline(HW.device, pipeline, nullptr);
+            }
+            else if (!failed.exchange(true))
+                Msg("! R1P: конвейер с подсказками не собрался (%s), дальше -- общие шейдеры", j.runtime->name.c_str());
+            guard.lock();
+            busy = false;
+            if (pipeline && (++built == 1 || built % 50 == 0))
+                Msg("* R1P: конвейеров с подсказками %u (последний %s, %u)", built, j.runtime->name.c_str(), j.key.r1Fog);
+            if (queue.empty())
+                idle.notify_all();
+        }
+    }
+};
+
+hint_builder& hints()
+{
+    static hint_builder builder;
+    return builder;
+}
+
+// Зовётся под b.tables. Поток сборки берёт b.tables, уже отпустив свой замок.
+void hint_request(const vk_pipeline_key& key, const vk_program_runtime& runtime, const SDeclaration* decl)
+{
+    hint_builder& h = hints();
+    std::scoped_lock guard(h.lock);
+    if (!decl || h.stop || !h.requested.insert(key).second)
+        return;
+    hint_builder::job j{};
+    j.key = key;
+    j.elements = decl->dcl_code;
+    if (key.vertexFix)
+        if (const vk_vertex_fix* fix = vertex_fix_of(decl))
+        {
+            j.fix = *fix;
+            j.hasFix = true;
+        }
+    j.runtime = &runtime;
+    h.queue.push_back(std::move(j));
+    if (!h.worker.joinable())
+        h.worker = std::thread([&h] { h.run(); });
+    h.wake.notify_one();
+}
+
+// Программы и устройство трогать нельзя, пока поток собирает.
+void hint_wait(bool stop)
+{
+    hint_builder& h = hints();
+    {
+        std::unique_lock guard(h.lock);
+        h.queue.clear();
+        h.requested.clear();
+        h.stop = stop;
+        h.idle.wait(guard, [&h] { return !h.busy; });
+    }
+    if (stop && h.worker.joinable())
+    {
+        h.wake.notify_all();
+        h.worker.join();
+        h.stop = false;
+    }
+}
+} // namespace
+#endif
+
 // Можно ли читать формат с линейным фильтром. Mali-G57 32-битные float (R32F -- яркость для адаптации глаза, 1x1)
 // линейно не фильтрует; выборка с линейным сэмплером там не определена и давала ноль: экспозиция уходила в потолок,
 // картинка «пересвечена» (Infinix Hot 50, 20.10). Adreno такие форматы фильтрует.
@@ -5096,6 +5252,9 @@ void vk_backend_forget_program(GLuint id)
 {
     vk_backend_data& b = B();
     warm_wait();
+#if RENDER == R_R1
+    hint_wait(false);
+#endif
     {
         std::scoped_lock guard(warm().lock);
         warm().requested.clear();
@@ -5734,7 +5893,7 @@ static u64 material_options()
     return h;
 }
 
-static vk_context::material_entry* material_find(vk_context& c, const vk_context::draw_inputs& in, u32 frame, bool& hit)
+static vk_context::material_entry* material_find(vk_context& c, const vk_context::draw_inputs& in, const vk_draw_desc& draw, u32 frame, bool& hit)
 {
     hit = false;
     if (!g_vk_material_cache || !in.count || in.count > vk_context::material_entry::SLOTS)
@@ -5754,26 +5913,84 @@ static vk_context::material_entry* material_find(vk_context& c, const vk_context
     u64 h = (u64(in.program) << 32) ^ (u64(size_t(in.state)) >> 4);
     for (u32 i = 0; i < in.count; ++i)
         h = ((h ^ (u64(size_t(in.textures[i])) >> 4)) * 0x9E3779B97F4A7C15ull) ^ (h >> 29);
+#if RENDER == R_R1
+    h = (h ^ draw.color[0]) * 0x9E3779B97F4A7C15ull; // в зеркале тот же материал читает заглушку вместо самой цели
+#endif
     vk_context::material_entry& e = c.materials[(h ^ (h >> 32)) & (vk_context::MATERIALS - 1)];
     hit = e.program == in.program && e.state == in.state && e.count == in.count &&
         0 == std::memcmp(e.textures, in.textures, sizeof(const CTexture*) * in.count);
+#if RENDER == R_R1
+    hit = hit && e.target == draw.color[0];
+    for (u32 i = 0; hit && i < in.count; ++i)
+        hit = (in.textures[i] ? in.textures[i]->surface_get() : 0) == e.surfaces[i];
+    // Карты теней и отражений меняют раскладку между проходами, но не внутри открытого: проверка -- раз на материал и проход.
+    if (hit && e.targets && !(c.passOpen && e.pass == c.passSerial && c.passDepth == draw.depth &&
+        0 == std::memcmp(c.passColor, draw.color, sizeof(c.passColor))))
+    {
+        for (u32 i = 0; hit && i < in.count; ++i)
+        {
+            if (!(e.targets & (1u << i)))
+                continue;
+            const GLuint id = e.surfaces[i];
+            const bool attached = id == draw.depth || id == draw.color[0] || id == draw.color[1] || id == draw.color[2];
+            if (attached || (e.attached & (1u << i)))
+            {
+                hit = attached && (e.attached & (1u << i));
+                continue;
+            }
+            vk_texture_brief info;
+            hit = vk_texture_brief_info(id, info) && info.layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL &&
+                !(c.clearPending && (id == c.clearDepthTarget || id == c.clearColorTarget[0] || id == c.clearColorTarget[1] ||
+                    id == c.clearColorTarget[2]));
+        }
+    }
+#else
     for (u32 i = 0; hit && i < in.count; ++i)
         hit = in.textures[i]->surface_get() == e.surfaces[i];
+#endif
     return &e;
 }
 
 // Запомнить можно, только если все текстуры загружены из файлов, сплошные и уже в раскладке для чтения.
-static bool material_store(vk_context::material_entry& e, const vk_context::draw_inputs& in, const vk_program_runtime& runtime)
+// У R1P в каждом материале есть карта теней, поэтому там годятся и цели рендера, пока они в раскладке для чтения.
+static bool material_store(vk_context::material_entry& e, const vk_context::draw_inputs& in, const vk_program_runtime& runtime,
+    const vk_draw_desc& draw, const VkDescriptorImageInfo* images, u64 pass)
 {
     e = {};
     for (u32 i = 0; i < in.count; ++i)
     {
         const CTexture* texture = in.textures[i];
+        const auto& slot = runtime.samplers[i];
+#if RENDER == R_R1
+        if (!texture || !texture->surface_get())
+        {
+            e.textures[i] = texture; // заглушка; появится текстура -- сменится и её номер
+            continue;
+        }
+        if (const GLuint id = texture->surface_get(); id == draw.depth || id == draw.color[0] || id == draw.color[1] || id == draw.color[2])
+        {
+            e.textures[i] = texture;
+            e.surfaces[i] = id;
+            e.targets |= 1u << i;
+            e.attached |= 1u << i;
+            continue;
+        }
+#endif
         if (!texture || texture->is_video())
             return false;
         const GLuint surface = texture->surface_get();
         vk_texture_brief info;
-        const auto& slot = runtime.samplers[i];
+#if RENDER == R_R1
+        if (vk_texture_brief_info(surface, info) && info.image && info.view && (info.kind != vk_texture_sampled || slot.shadow) &&
+            info.layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL && info.view == images[i].imageView &&
+            (!slot.shadow || vk_format_has_depth(info.format)) && info.target == GL_TEXTURE_2D && slot.dim == 0)
+        {
+            e.textures[i] = texture;
+            e.surfaces[i] = surface;
+            e.targets |= 1u << i;
+            continue;
+        }
+#endif
         if (!surface || !vk_texture_brief_info(surface, info) || !info.image || !info.view || info.kind != vk_texture_sampled ||
             info.layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL || slot.shadow ||
             (info.target == GL_TEXTURE_3D ? 1 : info.target == GL_TEXTURE_CUBE_MAP ? 2 : 0) != slot.dim)
@@ -5784,6 +6001,8 @@ static bool material_store(vk_context::material_entry& e, const vk_context::draw
     e.program = in.program;
     e.state = in.state;
     e.count = in.count;
+    e.target = draw.color[0];
+    e.pass = pass;
     return true;
 }
 
@@ -5989,7 +6208,7 @@ static void draw_one(const vk_draw_desc& draw, float flatDepth)
         }
     };
     bool materialHit = false;
-    vk_context::material_entry* material = sameInputs ? nullptr : material_find(c, inputs, b.frame, materialHit);
+    vk_context::material_entry* material = sameInputs ? nullptr : material_find(c, inputs, draw, b.frame, materialHit);
     bool imagesReady = !sameInputs && !materialHit;
     if (imagesReady)
         fill_images();
@@ -6018,6 +6237,8 @@ static void draw_one(const vk_draw_desc& draw, float flatDepth)
                 draw.color[0], draw.color[1], draw.color[2], draw.depth);
         return;
     }
+    if (materialHit)
+        material->pass = c.passSerial;
 
     // Состояние, которое никто не задавал (u32(-1) после CBackend::Invalidate), читалось как «включён».
     const u32 stencilOn = draw.stencilEnable && (compare_of(draw.stencilFunc) != VK_COMPARE_OP_ALWAYS ||
@@ -6094,7 +6315,20 @@ static void draw_one(const vk_draw_desc& draw, float flatDepth)
     key.mipOne = mipOne && runtime->mipDither && !(runtime->nameFlags & 512) && !(c.state && c.state->alphaTest) ? 1 : 0;
     key.solid = g_vk_r1_solid && runtime && runtime->fragmentSolid && c.state && !c.state->alphaTest ? 1 : 0;
 #if RENDER == R_R1
-    key.r1Fog = (g_vk_r1_fog && c.state ? (c.state->fog ? 1 : 2) : 0) | (g_vk_r1_lite && c.passMirror ? 4 : 0) | (ps_r1p_refl_world == 1 ? 8 : 0);
+    key.r1Fog = (g_vk_r1_fog && c.state ? (c.state->fog ? 1 : 2) : 0) | (g_vk_r1_lite && c.passMirror ? 4 : 0) | (ps_r1p_refl_world == 1 ? 8 : 0) |
+        (ps_r1p_shore_map ? 8192 : 0); // берег -- по карте дна, прошлый кадр воде не нужен
+    // В зеркале упрощённая закраска сама обходится без воды и параллакса.
+    if (g_vk_r1p_hints_on && runtime->hintMask && !hints().failed.load(std::memory_order_relaxed))
+        key.r1Fog |= g_vk_r1p_hints & runtime->hintMask & ((key.r1Fog & 4) ? u32(R1P_HINT_NO_SUN) : u32(R1P_HINTS));
+    if (g_vk_r1p_lamps)
+    {
+        // Прозрачному и вырезанному лампы кладёт отдельный проход: там верен только ближний к камере слой.
+        if ((runtime->hintMask & R1P_LAMPS) && key.solid && !(c.state->blend.BlendEnable) && !(key.r1Fog & 4) &&
+            !hints().failed.load(std::memory_order_relaxed))
+            key.r1Fog |= g_vk_r1p_lamps;
+        else
+            g_vk_r1p_lamps = 0;
+    }
 #endif
 
     u32 cullMode = draw.cullMode;
@@ -6143,6 +6377,26 @@ static void draw_one(const vk_draw_desc& draw, float flatDepth)
         key.blendOp = key.blendOpAlpha = D3DBLENDOP_ADD;
     }
 
+#if RENDER == R_R1
+    if (c.passMirrorDepth && c.passMirror)
+    {
+        // Расстояние в альфе даёт тот, кто пишет глубину; смешиваемое поверх её не трогает.
+        const bool solid = c.state && c.state->depthStencil.DepthWriteMask != FALSE && draw.zEnable;
+        // Листва деревьев и смешивается, и пишет глубину: тест пропускает лишь почти непрозрачное. Кладётся как сплошная, иначе её
+        // расстояние пропало бы, и вместо кроны в луже было бы небо.
+        if (solid && key.blendEnable && key.srcBlend == D3DBLEND_SRCALPHA && key.destBlend == D3DBLEND_INVSRCALPHA && key.blendOp == D3DBLENDOP_ADD)
+        {
+            key.blendEnable = 0;
+            key.srcBlend = key.srcBlendAlpha = D3DBLEND_ONE;
+            key.destBlend = key.destBlendAlpha = D3DBLEND_ZERO;
+        }
+        if (key.blendEnable || !solid)
+            key.colorMask &= 7u;
+        else
+            key.r1Fog |= R1P_MIRROR_DEPTH;
+    }
+#endif
+
     // Смешивание, которое оставляет цвет цели как был (ZERO, ONE), -- это
     // запрет записи: тот же результат без чтения цели на каждый фрагмент.
     // Так рисуются маска солнца и часть теней.
@@ -6181,9 +6435,35 @@ static void draw_one(const vk_draw_desc& draw, float flatDepth)
         if (!pipeline)
         {
             std::scoped_lock guard(b.tables);
-            const auto found = b.pipelines.find(key);
+            auto found = b.pipelines.find(key);
+#if RENDER == R_R1
+            if (found == b.pipelines.end() && (key.r1Fog & R1P_LAMPS))
+            {
+                hint_request(key, *runtime, draw.decl);
+                key.r1Fog &= ~u32(R1P_LAMPS); // пока собирается -- лампы отдельным проходом
+                g_vk_r1p_lamps = 0;
+                found = b.pipelines.find(key);
+            }
+#endif
             if (found != b.pipelines.end())
                 pipeline = found->second;
+#if RENDER == R_R1
+            else if (key.r1Fog & R1P_HINTS)
+            {
+                hint_request(key, *runtime, draw.decl);
+                key.r1Fog &= ~u32(R1P_HINTS); // пока собирается -- общий шейдер
+                const auto plain = b.pipelines.find(key);
+                if (plain != b.pipelines.end())
+                    pipeline = plain->second;
+                else
+                {
+                    pipeline = pipeline_build(key, *runtime, draw.decl);
+                    b.pipelines.emplace(key, pipeline);
+                    if (pipeline)
+                        warm_on_build(b, key, *runtime, draw.decl);
+                }
+            }
+#endif
             else
             {
                 pipeline = pipeline_build(key, *runtime, draw.decl);
@@ -6571,7 +6851,7 @@ static void draw_one(const vk_draw_desc& draw, float flatDepth)
             }
         }
 
-        if (material && (materialHit || material_store(*material, inputs, *runtime)))
+        if (material && (materialHit || material_store(*material, inputs, *runtime, draw, images, c.passSerial)))
         {
             material->buffers[material->next] = globalsBuffer;
             material->sets[material->next] = set;
@@ -8218,7 +8498,9 @@ bool vk_backend_heat_possible(GLuint rt)
     vk_texture target;
     // Заводской драйвер Adreno 650 (Vulkan 1.1.128) отдаёт копию картинки экрана чёрной -- и vkCmdCopyImage, и blit:
     // вместо марева над костром был чёрный прямоугольник. Turnip (1.3 и новее) копирует верно.
-    const bool old_adreno = HW.gpuProperties.vendorID == 0x5143 && HW.gpuProperties.apiVersion < VK_API_VERSION_1_2;
+    // Adreno 610 с тем же заводским драйвером копирует верно (проверено на SD685, 24.12): там участок -- минус 4,7 мс у костра.
+    const bool old_adreno = HW.gpuProperties.vendorID == 0x5143 && HW.gpuProperties.apiVersion < VK_API_VERSION_1_2 &&
+        (HW.gpuProperties.deviceID >> 16) != 0x0601;
     return g_vk_direct_scene && !d.heat.failed && rt && rt == d.target &&
         (HW.swapchainUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) && !old_adreno &&
         (HW.swapchainTransform == VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR ? !HW.hasRenderPassTransform
@@ -8292,6 +8574,7 @@ bool vk_backend_heat_begin(GLuint color, GLuint depth, s32 x, s32 y, s32 w, s32 
     c.passHeight = target.height;
     c.occOpen = -1;
     c.passOpen = true;
+    ++c.passSerial;
     c.lastInputs = vk_context::draw_inputs{};
     c.setCached = VK_NULL_HANDLE;
     c.boundSet = VK_NULL_HANDLE;
@@ -8872,6 +9155,9 @@ void vk_backend_shutdown()
     if (!b.initialized)
         return;
     warm_wait();
+#if RENDER == R_R1
+    hint_wait(true);
+#endif
     b.initialized = false;
     presenter_instance().shutdown();
     if (HW.device)

@@ -53,6 +53,14 @@ const uint r1_known = 0u;
 // В ряби воды не видно ни рельефа, ни блика, ни мягкого края тени: зеркалу хватает цвета, света и одной выборки тени.
 #define r1p_lite ((r1_known & 4u) != 0u)
 #define r1p_mirror_only ((r1_known & 8u) != 0u)
+// 16 -- сухо, 32 -- карты теней солнца нет, 64 и 128 -- параллакс: простой, с перекрытием, оба бита -- выключен. Это подсказки:
+// без них те же ответы дают r1p_wet, r1p_shadow и r1p_parallax, но лишний код занимает регистры, и видеочип считает
+// меньше точек разом. Конвейер с подсказками собирается в фоне (vkBackend.cpp, hint_request).
+#define r1p_known_dry ((r1_known & 16u) != 0u)
+#define r1p_known_no_ssr ((r1_known & 1024u) != 0u)
+#define r1p_known_no_world ((r1_known & 2048u) != 0u)
+#define r1p_known_no_sun ((r1_known & 32u) != 0u)
+#define r1p_known_parallax ((r1_known >> 6) & 3u)
 #endif
 
 half  	calc_fogging 	(half4 w_pos)	{ return dot(w_pos,fog_plane); 	}
@@ -190,7 +198,7 @@ half	r1p_sun_pcf	(float2 uv, float z, float tile)	{
 // Доля солнца в точке; known -- запасное значение за краем карты, без солнца и пока карты нет.
 // Гасить ею можно только солнечную часть (рассеянную и блик): небо, карта света и ambient остаются.
 half	r1p_sun_mask	(half3 pos_w, half3 geom_n, half known)	{
-	if (r1p_shadow.x < 0.5)
+	if (r1p_known_no_sun || r1p_shadow.x < 0.5)
 		return known;
 	// Сдвиг вдоль нормали тем больше, чем положе свет к поверхности: убирает «рябь» самозатенения.
 	half3	Ng	= normalize(geom_n);
@@ -225,7 +233,7 @@ half	r1p_sun_shadow	(half3 pos_w, half3 geom_n)	{
 }
 // То же для зеркала: одна выборка дальней карты.
 half	r1p_sun_lite	(half3 pos_w, half3 geom_n, half known)	{
-	if (r1p_shadow.x < 0.5)
+	if (r1p_known_no_sun || r1p_shadow.x < 0.5)
 		return known;
 	half3	Ng	= normalize(geom_n);
 	half	ndl	= dot(Ng, -L_sun_dir_w);
@@ -372,7 +380,7 @@ half	r1p_above_water	(float3 pos_w)	{
 
 // x -- влажность точки, y -- доля лужи. sky -- запечённая видимость неба: под крышей и в помещении сухо.
 half2	r1p_wetness_at	(half sky, half3 geom_n, float3 pos_w)	{
-	if (r1p_wet.x < 0.004)
+	if (r1p_known_dry || r1p_wet.x < 0.004)
 		return half2(0.0);
 	half	up	= normalize(geom_n).y;
 	half	open_s	= smoothstep(0.05, 0.13, sky);	// отвесная стена видит не больше половины неба
@@ -400,6 +408,8 @@ half2	r1p_wetness_at	(half sky, half3 geom_n, float3 pos_w)	{
 
 // Динамические предметы: доля открытого неба -- у всего предмета одна.
 half2	r1p_model_wet	(half3 geom_n)	{
+	if (r1p_known_dry)
+		return half2(0.0);
 	half	up	= normalize(geom_n).y;
 	return	half2(r1p_wet_now.x * smoothstep(0.12, 0.28, L_dynamic_props.w) * (0.45 + 0.35 * saturate(up)) * smoothstep(-0.6, -0.1, up), 0.0);
 }
@@ -492,7 +502,7 @@ highp float	r1p_world_gap	(highp float3 o, highp float3 v, highp float half_y)	{
 // капли уводят луч, и место уточняется по глубине. Луч к камере зеркало не видит -- там небо.
 highp float	r1p_mirror_step	(highp float4 h0, highp float4 hr, highp float t)	{
 	highp float4	h	= h0 + hr * t;
-	const highp float2	size	= float2(1536.0, 2048.0);
+	highp float2	size	= r1p_refl_prev.zw;	// цель целиком, в точках
 	highp float2	uv	= clamp(h.xy / max(h.w, 0.05), 0.002, 0.998) * r1p_refl_prev.xy;
 	highp float	d	= textureLod(s_wrefl, (floor(uv * size) + 0.5) / size, 0.0).a * r1p_refl.w;
 	return	clamp((d - h0.w) / max(hr.w, 0.02), 0.05, 400.0);
@@ -626,10 +636,12 @@ half4	r1p_screen_refl	(float3 pos_w, float3 R)	{
 half3	r1p_reflect	(float3 pos_w, float3 R)	{
 	// Мир и подвижное -- в том же радиусе, что и лужи, с тем же краем; дальше вода отражает одно небо.
 	half3	c	= r1p_sky(R);
+	if (r1p_known_no_world && r1p_known_no_ssr)
+		return	c;
 	half	amount	= r1p_refl.y > 0.5 || r1p_refl.z > 0.5 ? 1.0 - smoothstep(0.7, 1.0, distance(pos_w, eye_position) / r1p_refl.x) : 0.0;
 	if (amount <= 0.0)
 		return	c;
-	if (r1p_refl.y > 0.5) {
+	if (!r1p_known_no_world && r1p_refl.y > 0.5) {
 		half4	wrl;
 		if (r1p_mirror_only || r1p_refl.y > 2.5)
 			wrl	= r1p_mirror_refl(pos_w, R);
@@ -638,7 +650,7 @@ half3	r1p_reflect	(float3 pos_w, float3 R)	{
 		c	= mix(c, wrl.rgb, wrl.a * amount);
 	}
 #ifdef R1P_SSR
-	if (!r1p_mirror_only && r1p_refl.z > 0.5) {
+	if (!r1p_mirror_only && !r1p_known_no_ssr && r1p_refl.z > 0.5) {
 		half4	scr	= r1p_screen_refl(pos_w, R);
 		c	= mix(c, scr.rgb, scr.a * amount);
 	}
@@ -685,6 +697,13 @@ uniform highp float4	r1p_lspos;	// положение источника при 
 half	r1p_light_shadow	(float3 pos_w, half3 geom_n, half3 light_dir)	{
 	if (r1p_lshadow.x < 0.5)
 		return 1.0;
+#if defined(R1P_LAMP_POINT)
+	const bool	point	= true;
+#elif defined(R1P_LAMP_SPOT)
+	const bool	point	= false;
+#else
+	bool	point	= r1p_lshadow.x > 1.5;
+#endif
 	half3	Ng	= normalize(geom_n);
 	float	slope	= 1.25 - saturate(dot(Ng, light_dir));
 	float	dist	= distance(pos_w, r1p_lspos.xyz);
@@ -692,7 +711,7 @@ half	r1p_light_shadow	(float3 pos_w, half3 geom_n, half3 light_dir)	{
 	float	w;
 	float2	uv;
 	float2	origin	= r1p_lsdepth.zw;
-	if (r1p_lshadow.x > 1.5) {
+	if (point) {
 		// Грань куба -- по наибольшей составляющей; оси те же, что face_dir/face_up в R1P_LightShadow.cpp.
 		float3	v	= p - r1p_lspos.xyz;
 		float3	a	= abs(v);
@@ -729,6 +748,118 @@ half	r1p_light_shadow	(float3 pos_w, half3 geom_n, half3 light_dir)	{
 	s		+= textureLod(s_lsmap, float3(clamp(uv + float2( d,  d), lo, hi), z), 0.0);
 	return	s * 0.25;
 }
+
+#if defined(R1P_LAMPS) && !defined(R1_FL)
+// ---- Лампы вместе с предметом (CRender::collect_r1p_lamps): r1p_lamp_ids.x -- номера + 1, по 4 бита, до шести на отрисовку.
+// Освещение то же, что в add_point.ps и add_spot.ps. Кода нет ни в одном конвейере, кроме собранного под предмет с лампой.
+#define r1p_known_points ((r1_known & 256u) != 0u)
+#define r1p_known_spots ((r1_known & 512u) != 0u)
+#define r1p_known_lamps ((r1_known & 768u) != 0u)
+uniform sampler2D	s_fl_lmap;
+uniform sampler2D	s_fl_att;
+uniform highp float4	r1p_lamp_ids;
+uniform highp float4	r1p_lamp[40];	// по 5: место + 1/(2 радиуса); цвет + (0 точка, 1.. номер прожектора + 1); r1p_lshadow; r1p_lsdepth; r1p_lspos
+uniform highp float4	r1p_lamp_spot[28];	// по 7: строки L_dynamic_xform (4) и m_lshadow (x, y, w)
+half3	r1p_lamps_lit	= half3(0.0);	// прибавляется после тумана, как делал отдельный проход
+
+half	r1p_lamp_shadow	(float3 pos_w, half3 Ng, half3 light_dir, highp int at, highp int spot)	{
+	highp float4	sh	= r1p_lamp[at + 2];
+	if (sh.x < 0.5)
+		return 1.0;
+	highp float4	sd	= r1p_lamp[at + 3];
+	float3	from	= r1p_lamp[at + 4].xyz;
+	float	slope	= 1.25 - saturate(dot(Ng, light_dir));
+	float3	p	= pos_w + Ng * (sh.z * distance(pos_w, from) * slope + 0.005);
+	float	w;
+	float2	uv;
+	float2	origin	= sd.zw;
+	if (r1p_known_points && (!r1p_known_spots || spot < 0)) {
+		float3	v	= p - from;
+		float3	a	= abs(v);
+		float2	st;
+		float2	face;
+		if (a.x >= a.y && a.x >= a.z) {
+			w = a.x; st = float2(v.x > 0.0 ? -v.z : v.z, v.y); face = float2(v.x > 0.0 ? 0.0 : 1.0, 0.0);
+		} else if (a.y >= a.z) {
+			w = a.y; st = float2(v.x, v.y > 0.0 ? -v.z : v.z); face = v.y > 0.0 ? float2(2.0, 0.0) : float2(0.0, 1.0);
+		} else {
+			w = a.z; st = float2(v.z > 0.0 ? v.x : -v.x, v.y); face = float2(v.z > 0.0 ? 1.0 : 2.0, 1.0);
+		}
+		float	k	= 1.0 - 4.0 * sh.y / sh.w;
+		origin	+= face * sh.w;
+		uv	= origin + (0.5 + 0.5 * k * st / max(w, 0.001)) * sh.w;
+	} else {
+		float4	h	= float4(p, 1.0);
+		w	= dot(r1p_lamp_spot[spot + 6], h);
+		uv	= float2(dot(r1p_lamp_spot[spot + 4], h), dot(r1p_lamp_spot[spot + 5], h)) / max(w, 0.001);
+		float2	in_tile	= (uv - origin) / sh.w;
+		if (w <= 0.0 || min(in_tile.x, in_tile.y) < 0.0 || max(in_tile.x, in_tile.y) > 1.0)
+			return 1.0;
+	}
+	float	z	= sd.x + sd.y / max(w * 0.996 - 0.01, 0.001);
+	if (z <= 0.0 || z >= 1.0)
+		return 1.0;
+	float	d	= sh.y * 0.75;
+	float2	lo	= origin + sh.y * 0.5;
+	float2	hi	= origin + sh.w - sh.y * 0.5;
+	half	s	= textureLod(s_lsmap, float3(clamp(uv + float2(-d, -d), lo, hi), z), 0.0);
+	s		+= textureLod(s_lsmap, float3(clamp(uv + float2( d, -d), lo, hi), z), 0.0);
+	s		+= textureLod(s_lsmap, float3(clamp(uv + float2(-d,  d), lo, hi), z), 0.0);
+	s		+= textureLod(s_lsmap, float3(clamp(uv + float2( d,  d), lo, hi), z), 0.0);
+	return	s * 0.25;
+}
+
+void	r1p_lamps	(half4 t_base, half3 N, half3 geom_n, half2 wet, float3 pos_w)	{
+	if (!r1p_known_lamps || t_base.a <= 0.0)	// прозрачное отдельный проход отбрасывал
+		return;
+	half3	base	= t_base.rgb;
+	half3	Ng	= normalize(geom_n);
+	half3	view_dir	= normalize(eye_position - pos_w);
+	half	fogged	= saturate(calc_fogging(float4(pos_w, 1.0)));
+	half	power	= mix(16.0, 64.0, wet.x);
+	half3	gloss	= mix(base, half3(0.45), wet.x * 0.8) * (r1p_spec_int(wet.x) * 0.85 * fogged * 2.0);
+	half	dark	= r1p_wet_dark(wet) * 2.0;
+	highp float	ids	= r1p_lamp_ids.x;
+	while (ids > 0.0) {	// число повторов компилятору неизвестно -- тело не размножается
+		highp float	rest	= floor(ids * 0.0625);
+		highp int	at	= int(ids - rest * 16.0) * 5 - 5;
+		ids	= rest;
+		highp float4	lp	= r1p_lamp[at];
+		highp float4	lc	= r1p_lamp[at + 1];
+		float3	to	= lp.xyz - pos_w;
+		half3	light_dir	= normalize(to);
+		half	edge	= smoothstep(0.0, 0.2, dot(Ng, light_dir));
+		if (edge <= 0.0)
+			continue;
+		half3	reach;
+		highp int	spot	= int(lc.w) * 7 - 7;
+		if (r1p_known_points && (!r1p_known_spots || spot < 0)) {
+			float3	q	= to * (lp.w * 2.0);
+			reach	= half3(saturate(1.0 - dot(q, q)));
+		} else {
+			float4	h	= float4(pos_w, 1.0);
+			float3	t	= float3(dot(r1p_lamp_spot[spot], h), dot(r1p_lamp_spot[spot + 1], h), dot(r1p_lamp_spot[spot + 3], h));
+			float	far	= dot(r1p_lamp_spot[spot + 2], h);
+			if (far > 1.004 || min(t.x, t.y) < -0.004 || max(t.x, t.y) > t.z + 0.004)
+				continue;
+			reach	= textureLod(s_fl_lmap, t.xy / max(t.z, 0.0001), 0.0).rgb * textureLod(s_fl_att, float2(far), 0.0).rgb;
+		}
+		if (max(reach.r, max(reach.g, reach.b)) * edge < 0.002)
+			continue;
+		edge	*= r1p_lamp_shadow(pos_w, Ng, light_dir, at, spot);
+		if (edge <= 0.0)
+			continue;
+		half3	c	= min(lc.rgb * (max(dot(N, light_dir), 0.0) * fogged), half3(2.0));
+		half3	lit	= base * r1p_light_tone(c * reach) * dark;
+		lit	+= lc.rgb * reach * gloss * calc_specular(N, view_dir, light_dir, power, 1.0);
+		r1p_lamps_lit	+= lit * edge;
+	}
+}
+#else
+#define r1p_known_lamps false
+const half3	r1p_lamps_lit	= half3(0.0);
+void	r1p_lamps	(half4 t_base, half3 N, half3 geom_n, half2 wet, float3 pos_w)	{ }
+#endif // R1P_LAMPS
 #endif // R1_PS
 #endif // R1P
 
@@ -863,6 +994,15 @@ uniform sampler2D 	s_lmap;
 uniform sampler2D 	s_hemi;
 uniform sampler2D 	s_att;
 uniform sampler2D 	s_detail;
+// Движок ставит «один уровень текстуры» всем сэмплерам шейдера, где есть mip_dither.h, поэтому размывать границу уровней надо
+// в каждой выборке с уровнями: без этого по полу и стенам шли резкие полосы смены чёткости.
+#ifdef MIP_DITHER_H
+#define r1p_mip(s, tc)	tex2Dm(s, tc)
+highp float	r1p_mip_scale	()	{ return xr_mip_one != 0u ? exp2(xr_mip_shift()) : 1.0; }	// то же для textureGrad
+#else
+#define r1p_mip(s, tc)	texture(s, tc)
+#define r1p_mip_scale()	1.0
+#endif
 #ifdef R1P
 uniform sampler2D 	s_bump;
 #ifdef R1P_PARALLAX
@@ -881,12 +1021,13 @@ highp float	r1p_depth	= 0.0;
 highp float	r1p_hlod;
 highp float3	r1p_sun_ts;
 half4	r1p_tex	(sampler2D s, float2 tc, float2 scale)	{
-	if (r1p_parallax.x < 1.5)
-		return texture(s, tc);
+	if (r1p_known_parallax != 0u ? r1p_known_parallax != 2u : r1p_parallax.x < 1.5)
+		return r1p_mip(s, tc);
+	scale	*= r1p_mip_scale();
 	return	textureGrad(s, tc, r1p_dx * scale, r1p_dy * scale);
 }
 #else
-#define r1p_tex(s, tc, scale)	texture(s, tc)
+#define r1p_tex(s, tc, scale)	r1p_mip(s, tc)
 #endif
 // Нормаль из карты рельефа (bump map). Упаковка STALKER:
 // R = gloss, G = normal.z, B = normal.y, A = normal.x, каналы 0.5 + 0.5*n.
@@ -911,33 +1052,36 @@ uniform sampler2D 	s_dn_r;
 uniform sampler2D 	s_dn_g;
 uniform sampler2D 	s_dn_b;
 uniform sampler2D 	s_dn_a;
-half3	r1p_terrain_normal	(half2 tc)	{
-	float2	tcd	= tc * dt_params.xy;
-	float2	dx	= dFdx(tcd);
-	float2	dy	= dFdy(tcd);
-	half4	m	= texture(s_mask, tc);
+#define R1P_LAYERS	\
+	float2	tcd	= tc * dt_params.xy;	\
+	highp float	k	= r1p_mip_scale();	\
+	float2	dx	= dFdx(tcd) * k;	\
+	float2	dy	= dFdy(tcd) * k;	\
+	half4	m	= r1p_mip(s_mask, tc);	\
 	m		/= max(dot(m, half4(1.0)), 0.001);
-	half3	n	= half3(0.0, 0.0, 0.001);
-	if (m.r > 0.0) n += (2.0 * textureGrad(s_dn_r, tcd, dx, dy).wzy - 1.0) * m.r;
-	if (m.g > 0.0) n += (2.0 * textureGrad(s_dn_g, tcd, dx, dy).wzy - 1.0) * m.g;
-	if (m.b > 0.0) n += (2.0 * textureGrad(s_dn_b, tcd, dx, dy).wzy - 1.0) * m.b;
-	if (m.a > 0.0) n += (2.0 * textureGrad(s_dn_a, tcd, dx, dy).wzy - 1.0) * m.a;
-	return	normalize(n * half3(1.15, 1.15, 0.55));
+#define R1P_LAYER(w, to, s)	to += textureGrad(s, tcd, dx, dy) * w
+half3	r1p_terrain_unpack	(half4 n, half4 m)	{ return normalize((2.0 * n.wzy - dot(m, half4(1.0)) + half3(0.0, 0.0, 0.001)) * half3(1.15, 1.15, 0.55)); }
+half3	r1p_terrain_normal	(half2 tc)	{
+	R1P_LAYERS
+	half4	n	= half4(0.0);
+	if (m.r > 0.0) R1P_LAYER(m.r, n, s_dn_r);
+	if (m.g > 0.0) R1P_LAYER(m.g, n, s_dn_g);
+	if (m.b > 0.0) R1P_LAYER(m.b, n, s_dn_b);
+	if (m.a > 0.0) R1P_LAYER(m.a, n, s_dn_a);
+	return	r1p_terrain_unpack(n, m);
 }
 
-// Цвет тех же слоёв: рисунок трещин и камней должен совпадать с рельефом.
-half3	r1p_terrain_detail	(half2 tc)	{
-	float2	tcd	= tc * dt_params.xy;
-	float2	dx	= dFdx(tcd);
-	float2	dy	= dFdy(tcd);
-	half4	m	= texture(s_mask, tc);
-	m		/= max(dot(m, half4(1.0)), 0.001);
-	half3	c	= half3(0.0);
-	if (m.r > 0.0) c += textureGrad(s_dt_r, tcd, dx, dy).rgb * m.r;
-	if (m.g > 0.0) c += textureGrad(s_dt_g, tcd, dx, dy).rgb * m.g;
-	if (m.b > 0.0) c += textureGrad(s_dt_b, tcd, dx, dy).rgb * m.b;
-	if (m.a > 0.0) c += textureGrad(s_dt_a, tcd, dx, dy).rgb * m.a;
-	return	c;
+// Вместе с цветом тех же слоёв: рисунок трещин и камней должен совпадать с рельефом.
+half3	r1p_terrain_layers	(half2 tc, out half3 color)	{
+	R1P_LAYERS
+	half4	n	= half4(0.0);
+	half4	c	= half4(0.0);
+	if (m.r > 0.0) { R1P_LAYER(m.r, n, s_dn_r); R1P_LAYER(m.r, c, s_dt_r); }
+	if (m.g > 0.0) { R1P_LAYER(m.g, n, s_dn_g); R1P_LAYER(m.g, c, s_dt_g); }
+	if (m.b > 0.0) { R1P_LAYER(m.b, n, s_dn_b); R1P_LAYER(m.b, c, s_dt_b); }
+	if (m.a > 0.0) { R1P_LAYER(m.a, n, s_dn_a); R1P_LAYER(m.a, c, s_dt_a); }
+	color	= c.rgb;
+	return	r1p_terrain_unpack(n, m);
 }
 #endif
 
@@ -967,8 +1111,7 @@ float4	r1p_parallax_view	(float3 pos_w, half3 geom_n, half4 tan_w)	{
 }
 
 // Мип-уровень сглаженной высоты: по резкой сдвиг прыгал бы на каждом зерне -- трещины рвутся, текстура мылится.
-float	r1p_height_lod	(sampler2D s, float2 dx, float2 dy)	{
-	float2	sz	= float2(textureSize(s, 0));
+float	r1p_height_lod	(float2 sz, float2 dx, float2 dy)	{
 	dx		*= sz;
 	dy		*= sz;
 	return	max(0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-8)) + 1.0, 3.0);
@@ -983,7 +1126,7 @@ float2	r1p_parallax_shift	(float2 tc, float3 pos_w, half3 geom_n, half4 tan_w)	{
 	float2	tcd	= tc * dt_params.xy;
 	float2	dx	= dFdx(tcd);
 	float2	dy	= dFdy(tcd);
-	if (r1p_parallax.x < 0.5)
+	if (r1p_known_parallax == 3u || (r1p_known_parallax == 0u && r1p_parallax.x < 0.5))
 		return float2(0.0);
 	float4	v	= r1p_parallax_view(pos_w, geom_n, tan_w);
 	if (v.w <= 0.0)
@@ -991,10 +1134,13 @@ float2	r1p_parallax_shift	(float2 tc, float3 pos_w, half3 geom_n, half4 tan_w)	{
 	half4	m	= textureLod(s_mask, tc, 0.0);
 	half	top	= max(max(m.r, m.g), max(m.b, m.a));
 	half3	c;
-	if (m.r >= top)		c = textureLod(s_dt_r, tcd, r1p_height_lod(s_dt_r, dx, dy)).rgb;
-	else if (m.g >= top)	c = textureLod(s_dt_g, tcd, r1p_height_lod(s_dt_g, dx, dy)).rgb;
-	else if (m.b >= top)	c = textureLod(s_dt_b, tcd, r1p_height_lod(s_dt_b, dx, dy)).rgb;
-	else			c = textureLod(s_dt_a, tcd, r1p_height_lod(s_dt_a, dx, dy)).rgb;
+	float2	sz	= m.r >= top ? float2(textureSize(s_dt_r, 0)) : m.g >= top ? float2(textureSize(s_dt_g, 0))
+			: m.b >= top ? float2(textureSize(s_dt_b, 0)) : float2(textureSize(s_dt_a, 0));
+	float	lod	= r1p_height_lod(sz, dx, dy);
+	if (m.r >= top)		c = textureLod(s_dt_r, tcd, lod).rgb;
+	else if (m.g >= top)	c = textureLod(s_dt_g, tcd, lod).rgb;
+	else if (m.b >= top)	c = textureLod(s_dt_b, tcd, lod).rgb;
+	else			c = textureLod(s_dt_a, tcd, lod).rgb;
 	half	h	= dot(c, half3(0.3333333)) - 0.5;
 	return	v.xy * (h * r1p_parallax.y * v.w) / dt_params.xy;
 }
@@ -1019,13 +1165,13 @@ float2	r1p_parallax_shift	(float2 tc, float3 pos_w, half3 geom_n, half4 tan_w)	{
 	float2	dy	= dFdy(tc);
 	r1p_dx		= dx;
 	r1p_dy		= dy;
-	if (r1p_parallax.x < 0.5)
+	if (r1p_known_parallax == 3u || (r1p_known_parallax == 0u && r1p_parallax.x < 0.5))
 		return float2(0.0);
 	float4	v	= r1p_parallax_view(pos_w, geom_n, tan_w);
 	if (v.w <= 0.0)
 		return float2(0.0);
-	if (r1p_parallax.x < 1.5)
-		return v.xy * ((textureLod(s_bumpX, tc, r1p_height_lod(s_bumpX, dx, dy)).a - 0.5) * r1p_parallax.y * v.w);
+	if (r1p_known_parallax != 0u ? r1p_known_parallax != 2u : r1p_parallax.x < 1.5)
+		return v.xy * ((textureLod(s_bumpX, tc, r1p_height_lod(float2(textureSize(s_bumpX, 0)), dx, dy)).a - 0.5) * r1p_parallax.y * v.w);
 	// Луч сквозь слой высот, как в R3 (sload.h): выступы перекрывают впадины. Карта высот резкая -- грани кирпичей
 	// прямые, по сглаженной они выходили овальными. Под острым углом сдвиг не растёт, а шаг луча -- около точки
 	// текстуры: длинный шаг рисовал слои, и кирпичи множились.
@@ -1116,6 +1262,10 @@ XR_MP vec4	r1_ps_final	(XR_MP vec4 c, XR_MP float fog)
 		c.rgb	= mix(fog_color.rgb, c.rgb, saturate(fog));
 	if (c.a <= r1_ffp.x)
 		discard;
+#ifdef R1P_FULL
+	if ((r1_known & 4096u) != 0u)	// зеркало луж и воды: расстояние в альфе, цвет -- как в обычной цели
+		c	= vec4(clamp(c.rgb, vec3(0.0), vec3(1.0)), min(r1p_refl.w / gl_FragCoord.w, 1.0));
+#endif
 	return c;
 }
 #endif // R1_PS

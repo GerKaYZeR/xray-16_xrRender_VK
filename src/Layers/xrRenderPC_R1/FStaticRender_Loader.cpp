@@ -172,6 +172,7 @@ void CRender::level_Unload()
     largest_sector_id = IRender_Sector::INVALID_SECTOR_ID;
     invalidate_r1p_sun_shadow();
     r1p_wetness = -1.f;
+    invalidate_r1p_shore();
     r1p_water_map = {};
     r1p_water_boxes.clear();
     r1p_water_grid = {};

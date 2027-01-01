@@ -1,6 +1,6 @@
 #include "common.h"
 
-uniform highp sampler2D	s_base0;		// лучи в меньшем разрешении, в альфе -- глубина (м)
+uniform highp sampler2D	s_base0;		// лучи в меньшем разрешении, во втором канале -- глубина (м)
 uniform highp sampler2D	s_depth0;
 uniform highp float4	r1p_copy_depth;
 uniform highp float4	r1p_copy_region;	// xy -- доля источника, занятая кадром; zw -- тексель лучей
@@ -17,10 +17,10 @@ void main()
 	highp float2	d	= r1p_copy_region.zw;
 	uv	*= r1p_shafts_color.w;
 	highp float2	edge	= float2(r1p_shafts_color.w) - 0.5 * d;
-	float2	a	= textureLod(s_base0, min(uv + float2(-0.5, -1.5) * d, edge), 0.0).xw;
-	float2	b	= textureLod(s_base0, min(uv + float2( 1.5, -0.5) * d, edge), 0.0).xw;
-	float2	c	= textureLod(s_base0, min(uv + float2( 0.5,  1.5) * d, edge), 0.0).xw;
-	float2	e	= textureLod(s_base0, min(uv + float2(-1.5,  0.5) * d, edge), 0.0).xw;
+	float2	a	= textureLod(s_base0, min(uv + float2(-0.5, -1.5) * d, edge), 0.0).xy;
+	float2	b	= textureLod(s_base0, min(uv + float2( 1.5, -0.5) * d, edge), 0.0).xy;
+	float2	c	= textureLod(s_base0, min(uv + float2( 0.5,  1.5) * d, edge), 0.0).xy;
+	float2	e	= textureLod(s_base0, min(uv + float2(-1.5,  0.5) * d, edge), 0.0).xy;
 	// Ближнее не размывается в дальнее.
 	highp float4	k	= 1.0 / (0.02 + abs(float4(a.y, b.y, c.y, e.y) - w) / w);
 	float	s	= dot(k, float4(a.x, b.x, c.x, e.x)) / dot(k, float4(1.0));

@@ -54,6 +54,8 @@ class ECORE_API dxRender_Visual : public IRenderVisual
 {
 public:
     u32 r1_spot_frame{}; // R1: кадр, в котором фонарик игрока уже учтён шейдером мира
+    u32 r1p_lamp_id{}; // R1P: сбор ламп, к которому относятся две маски (CRender::r1p_lamps)
+    u8 r1p_lamp_mask{}, r1p_lamp_done{}; // какие лампы освещают предмет и какие уже легли вместе с ним
 #ifdef _EDITOR
     ogf_desc desc;
 #endif

@@ -105,7 +105,13 @@ void R_dsgraph_structure::render_graph(u32 _priority)
                 // --#SM+#-- Обновляем шейдерные данные модели [update shader values for this model]
                 // RCache.hemi.c_update(item.pVisual);
 
+#if RENDER == R_R1
+                RImplementation.begin_r1p_lit(cmd_list, *item.pVisual);
+#endif
                 item.pVisual->Render(cmd_list, LOD, o.phase == CRender::PHASE_SMAP);
+#if RENDER == R_R1
+                RImplementation.end_r1p_lit(*item.pVisual);
+#endif
             }
             items.clear();
         }
@@ -155,7 +161,13 @@ void R_dsgraph_structure::render_graph(u32 _priority)
                 // --#SM+#-- Обновляем шейдерные данные модели [update shader values for this model]
                 // RCache.hemi.c_update(item.pVisual);
 
+#if RENDER == R_R1
+                RImplementation.begin_r1p_lit(cmd_list, *item.pVisual);
+#endif
                 item.pVisual->Render(cmd_list, LOD, o.phase == CRender::PHASE_SMAP);
+#if RENDER == R_R1
+                RImplementation.end_r1p_lit(*item.pVisual);
+#endif
             }
             items.clear();
         }

@@ -43,6 +43,11 @@ u32 r1p_screen_refl()
 void cl_r1p_refl::setup(CBackend& cmd_list, R_constant* C)
 {
     const auto& R = RImplementation;
+    if (R.r1p_mirror_pass) // альфа зеркала = w / дальность, а gl_FragCoord.w = 1 / w
+    {
+        cmd_list.set_c(C, ps_r1p_wet_dist, 0.f, 0.f, 1.f / R.r1p_mirror_dist);
+        return;
+    }
     cmd_list.set_c(C, ps_r1p_wet_dist, R.r1p_refl_pass ? 0.f : R.r1p_mirror_on ? 3.f : R.r1p_refl_ready ? 1.f + float(R.r1p_refl_front) : 0.f,
         R.r1p_ssr_ready && R.r1p_refl_dyn_count && r1p_screen_refl() && !R.r1p_refl_pass ? 4.f + 4.f * r1p_screen_refl() : 0.f,
         R.r1p_mirror_on ? R.r1p_mirror_dist : ps_r1p_refl_dist);
@@ -56,19 +61,22 @@ void cl_r1p_refl_pos::setup(CBackend& cmd_list, R_constant* C)
 void cl_r1p_refl_prev::setup(CBackend& cmd_list, R_constant* C)
 {
     const auto& R = RImplementation;
-    if (R.r1p_mirror_on) // у зеркала -- доля атласа, занятая кадром
+    if (R.r1p_mirror_on) // у зеркала -- доля цели, занятая кадром, и её размер
     {
-        cmd_list.set_c(C, R.r1p_mirror_u, R.r1p_mirror_v, 0.f, 0.f);
+        cmd_list.set_c(C, R.r1p_mirror_u, R.r1p_mirror_v, float(R.Target->rt_r1p_refl->dwWidth), float(R.Target->rt_r1p_refl->dwHeight));
         return;
     }
     const Fvector& p = R.r1p_refl_prev_pos;
     cmd_list.set_c(C, p.x, p.y, p.z, R.r1p_refl_prev_part());
 }
-// x -- на какой глубине вода у берега становится полной, м (0 -- граница резкая); нужен прошлый кадр с глубиной
+// x -- на какой глубине вода у берега становится полной, м (0 -- граница резкая); y, z -- карта дна (R1P_Shore.cpp). Без неё
+// нужен прошлый кадр с глубиной.
 void cl_r1p_water::setup(CBackend& cmd_list, R_constant* C)
 {
     const auto& R = RImplementation;
-    cmd_list.set_c(C, R.r1p_ssr_ready && !R.r1p_refl_pass ? ps_r1p_water_shore : 0.f, 0.f, 0.f, 0.f);
+    const bool map = ps_r1p_shore_map && R.r1p_shore.ready && ps_r1p_water_shore > 0.f;
+    constexpr float side = R.r1p_shore.SIZE * R.r1p_shore.CELL;
+    cmd_list.set_c(C, (map || R.r1p_ssr_ready) && !R.r1p_refl_pass ? ps_r1p_water_shore : 0.f, map ? 1.f / side : 0.f, side * 0.5f - 2.f, 0.f);
 }
 // x -- щели текстур (r1p_cavity), y -- углы и стыки (r1p_corner_ao), zw -- тексель копии прошлого кадра
 void cl_r1p_ao::setup(CBackend& cmd_list, R_constant* C)
@@ -179,7 +187,7 @@ void CRender::collect_r1p_refl_dynamic()
 }
 
 // Мир в rt_r1p_face: общая часть зеркала и карты мира; подвижное -- только в зеркале. cull -- чем отбирать видимое, project -- чем рисовать.
-void CRender::render_r1p_refl_world(const Fmatrix& view, Fmatrix project, Fmatrix cull, const Fvector& pos, float w, float h, bool moving)
+void CRender::render_r1p_refl_world(const Fmatrix& view, Fmatrix project, Fmatrix cull, const Fvector& pos, float w, float h, bool moving, const ref_rt& target, const float* water)
 {
     auto& dsgraph = get_imm_context();
     const auto saved_options = dsgraph.o;
@@ -194,6 +202,13 @@ void CRender::render_r1p_refl_world(const Fmatrix& view, Fmatrix project, Fmatri
     dsgraph.o.view_pos = pos;
     dsgraph.o.xform = cull;
     dsgraph.o.view_frustum.CreateFromMatrix(cull, FRUSTUM_P_LRTB | FRUSTUM_P_FAR);
+    if (water && *water > -flt_max) // под плоскостью всё срежет ближняя плоскость: дно и низины незачем и обсчитывать
+    {
+        Fplane below;
+        below.n.set(0.f, -1.f, 0.f);
+        below.d = *water - 0.05f;
+        dsgraph.o.view_frustum._add(below);
+    }
     dsgraph.r_pmask(true, false);
     r1p_refl_pass = true;
     dsgraph.build_subspace();
@@ -205,10 +220,10 @@ void CRender::render_r1p_refl_world(const Fmatrix& view, Fmatrix project, Fmatri
 #if defined(USE_VK)
     vk_projection_depth_to_gl(project); // см. LightProjector.cpp: глубина Vulkan-пути -- в [-1, 1]
 #endif
-    RCache.set_RT(Target->rt_r1p_face->pRT);
+    RCache.set_RT(target->pRT);
     RCache.set_ZB(Target->rt_r1p_face_zb->pRT);
     RCache.SetViewport({ 0.f, 0.f, w, h, 0.f, 1.f });
-    RCache.ClearRT(Target->rt_r1p_face, Fcolor().set(0.f, 0.f, 0.f, 0.f));
+    RCache.ClearRT(target->pRT, Fcolor().set(0.f, 0.f, 0.f, water ? 2.f : 0.f)); // 2 -- небо
     RCache.ClearZB(Target->rt_r1p_face_zb, 1.f, 0);
     RCache.set_Stencil(FALSE);
     RCache.set_xform_world(Fidentity);
@@ -319,7 +334,12 @@ void CRender::render_r1p_mirror()
     const Fvector& eye = Device.vCameraPosition;
     // Через кадр хватает: снимок хранит глубину и свою матрицу, и шаг камеры за кадр шейдер поправляет. Поворот быстрее
     // запаса поля зрения и прыжок -- снимаем сразу.
-    if (r1p_mirror_on && Device.dwFrame == r1p_mirror_frame + 1 && r1p_mirror_dir.dotproduct(Device.vCameraDirection) > 0.9998f &&
+    // Камера стоит -- картинка та же, меняется только листва на ветру: хватает каждого третьего кадра.
+    const u32 age = Device.dwFrame - r1p_mirror_frame;
+    if (r1p_mirror_on && age < 3 && !ps_r_ssr_mode && r1p_mirror_eye.distance_to_sqr(eye) < _sqr(0.002f) &&
+        r1p_mirror_dir.distance_to_sqr(Device.vCameraDirection) < _sqr(0.0005f))
+        return;
+    if (r1p_mirror_on && age == 1 && r1p_mirror_dir.dotproduct(Device.vCameraDirection) > 0.9998f &&
         r1p_mirror_eye.distance_to_sqr(eye) < _sqr(0.3f))
         return;
     r1p_mirror_frame = Device.dwFrame;
@@ -395,13 +415,13 @@ void CRender::render_r1p_mirror()
         saved_thresholds[i] = *thresholds[i];
         *thresholds[i] *= smaller;
     }
-    render_r1p_refl_world(view, clipped, combine, pos, w, h, ps_r_ssr_mode != 0);
+    // Сразу в цель отражений, без копии: цвет -- как был, расстояние в альфу пишет r1_ps_final (бит 4096), небо -- очистка.
+    r1p_mirror_pass = true;
+    const float above = cw < -0.05f ? plane : -flt_max;
+    render_r1p_refl_world(view, clipped, combine, pos, w, h, ps_r_ssr_mode != 0, Target->rt_r1p_refl, &above);
+    r1p_mirror_pass = false;
     for (u32 i = 0; i < std::size(thresholds); ++i)
         *thresholds[i] = saved_thresholds[i];
-
-    // z = depth.z + (depth.x * x + depth.y * y) + depth.w / w, где x и y -- наклон луча
-    r1p_refl_copy(Target->s_r1p_copy_face, Target->rt_r1p_refl, 0.f, 0.f, w, h, { depth.z, -depth.w, f, 2.f },
-        { w / R1P_MIRROR_W, h / R1P_MIRROR_H, depth.x / project._11, depth.y / project._22 });
 
     RCache.set_ColorWriteEnable();
     RCache.set_xform_world(Fidentity);
@@ -415,8 +435,8 @@ void CRender::render_r1p_mirror()
 
     const Fmatrix bias = { 0.5f, 0.f, 0.f, 0.f, 0.f, 0.5f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.5f, 0.5f, 0.f, 1.f };
     r1p_mirror_matrix.mul(bias, combine);
-    r1p_mirror_u = w / float(R1P_REFL_FACE * 3);
-    r1p_mirror_v = h / float(R1P_REFL_FACE * 4);
+    r1p_mirror_u = w / float(Target->rt_r1p_refl->dwWidth);
+    r1p_mirror_v = h / float(Target->rt_r1p_refl->dwHeight);
     r1p_mirror_on = true;
 }
 
@@ -424,7 +444,7 @@ void CRender::render_r1p_reflection_map()
 {
     if (r1_in_scope_view)
         return;
-    const bool shore = ps_r1p_water_shore > 0.f && Device.dwFrame - r1p_water_frame < 30;
+    const bool shore = !ps_r1p_shore_map && ps_r1p_water_shore > 0.f && Device.dwFrame - r1p_water_frame < 30;
     collect_r1p_refl_dynamic();
     r1p_ssr_on = (r1p_refl_dyn_count || shore) && Target && Target->rt_r1p_ssr && r1p_reflections_wanted();
     r1p_ao_on = r1p_full() && ps_r1p_ao > 0.f && Target && Target->rt_r1p_shafts && g_pGameLevel &&
@@ -436,6 +456,7 @@ void CRender::render_r1p_reflection_map()
         r1p_refl_faces = 0;
         return;
     }
+    Target->fit_r1p_refl();
     if (ps_r1p_refl_world == 1)
     {
         r1p_refl_ready = false;
@@ -494,7 +515,7 @@ void CRender::render_r1p_reflection_map()
     combine.mul(project, view);
     // Глубина карты -> расстояние: w = b / (a - z).
     const float n = Z_NEAR, f = ps_r1p_refl_dist;
-    render_r1p_refl_world(view, project, combine, r1p_refl_next_pos, float(FACE), float(FACE), false);
+    render_r1p_refl_world(view, project, combine, r1p_refl_next_pos, float(FACE), float(FACE), false, Target->rt_r1p_face, nullptr);
     r1p_refl_copy(Target->s_r1p_copy_face, Target->rt_r1p_refl, float((face % 3) * FACE),
         float((face / 3 + 2 * (r1p_refl_front ^ 1)) * FACE), float(FACE),
         float(FACE), { f / (f - n), f * n / (f - n), f, 1.f }, { float(FACE) / R1P_MIRROR_W, float(FACE) / R1P_MIRROR_H, 0.f, 0.f });

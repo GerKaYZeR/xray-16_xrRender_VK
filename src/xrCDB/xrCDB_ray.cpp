@@ -4,9 +4,10 @@
 
 #include "xrCore/_fbox.h"
 #include "xrCDB.h"
+#include "xrCDB_wide.h"
 
 #if defined(XR_ARCHITECTURE_X86) || defined(XR_ARCHITECTURE_X64) || defined(XR_ARCHITECTURE_E2K) || defined(XR_ARCHITECTURE_PPC64)
-#include <xmmintrin.h>
+#include <emmintrin.h>
 #elif defined(XR_ARCHITECTURE_ARM) || defined(XR_ARCHITECTURE_ARM64)
 #include "sse2neon/sse2neon.h"
 #elif defined(XR_ARCHITECTURE_RISCV)
@@ -441,6 +442,122 @@ public:
     }
 };
 
+static ICF __m128 bytes_to_ps(u32 four)
+{
+#if defined(XR_ARCHITECTURE_ARM) || defined(XR_ARCHITECTURE_ARM64)
+    return vcvtq_f32_u32(vmovl_u16(vget_low_u16(vmovl_u8(vcreate_u8(four)))));
+#else
+    const __m128i zero = _mm_setzero_si128();
+    return _mm_cvtepi32_ps(_mm_unpacklo_epi16(_mm_unpacklo_epi8(_mm_cvtsi32_si128(int(four)), zero), zero));
+#endif
+}
+
+// CPU::HasSSE на ARM всегда «нет», а NEON на 64-битных есть у всех: код ниже идёт через sse2neon.
+static ICF bool wide_usable()
+{
+#if defined(XR_ARCHITECTURE_ARM64)
+    return true;
+#else
+    return CPU::HasSSE;
+#endif
+}
+
+// Обход широкого дерева: ближайшее попадание или любое первое.
+template <bool bCull, bool bFirst>
+static void wide_ray(COLLIDER* dest, const WIDE_TREE& W, Fvector* verts, TRI* tris, const Fvector& start, const Fvector& dir, float range)
+{
+    ray_collider<true, bCull, bFirst, !bFirst> RC;
+    RC._init(dest, verts, tris, start, dir, range);
+
+    // Нулевая составляющая направления -- очень большое обратное число вместо бесконечности: 0 * inf не появляется.
+    float inv[3];
+    for (u32 a = 0; a < 3; ++a)
+        inv[a] = _abs(dir[a]) > 1e-20f ? 1.f / dir[a] : (std::signbit(dir[a]) ? -1e20f : 1e20f);
+
+    struct entry
+    {
+        u32 node;
+        float dist;
+    };
+    entry stack[256];
+    u32 top = 0;
+    stack[top++] = { 0, 0.f };
+    while (top)
+    {
+        const entry E = stack[--top];
+        if (E.dist > RC.rRange)
+            continue;
+        const WIDE_NODE& N = W.nodes[E.node];
+
+        __m128 enter = _mm_setzero_ps(), leave = _mm_set1_ps(RC.rRange);
+        for (u32 a = 0; a < 3; ++a)
+        {
+            const __m128 scale = _mm_set1_ps(N.scale[a] * inv[a]), base = _mm_set1_ps((N.origin[a] - start[a]) * inv[a]);
+            u32 lo, hi;
+            std::memcpy(&lo, N.lo[a], 4);
+            std::memcpy(&hi, N.hi[a], 4);
+            if (inv[a] < 0.f)
+                std::swap(lo, hi);
+            const __m128 t0 = _mm_add_ps(_mm_mul_ps(bytes_to_ps(lo), scale), base);
+            const __m128 t1 = _mm_add_ps(_mm_mul_ps(bytes_to_ps(hi), scale), base);
+            enter = _mm_max_ps(enter, t0);
+            leave = _mm_min_ps(leave, t1);
+        }
+        u32 hits = u32(_mm_movemask_ps(_mm_cmple_ps(enter, leave)));
+        if (!hits)
+            continue;
+        alignas(16) float dist[4];
+        _mm_store_ps(dist, enter);
+
+        // Узлы -- в стек от дальнего к ближнему, треугольники проверяются сразу.
+        entry found[4];
+        u32 count = 0;
+        for (u32 i = 0; i < 4; ++i)
+        {
+            if (!(hits & (1u << i)))
+                continue;
+            const u32 child = N.child[i];
+            if (child == WIDE_NODE::EMPTY)
+                continue;
+            if (child & WIDE_NODE::LEAF)
+            {
+                const u32 prim = child & ~WIDE_NODE::LEAF;
+                if constexpr (bFirst)
+                {
+                    RC._prim(prim);
+                    if (dest->r_count())
+                        return;
+                }
+                else
+                {
+                    float u, v, r;
+                    if (!RC._tri(tris[prim].verts, u, v, r) || r <= 0 || r > RC.rRange)
+                        continue;
+                    if (dest->r_count() && r == RC.rRange && W.order[prim] > W.order[dest->r_begin()->id])
+                        continue;
+                    RESULT& R = dest->r_count() ? *dest->r_begin() : dest->r_add();
+                    R.id = prim;
+                    R.range = r;
+                    R.u = u;
+                    R.v = v;
+                    for (u32 k = 0; k < 3; ++k)
+                        R.verts[k] = verts[tris[prim].verts[k]];
+                    R.dummy = tris[prim].dummy;
+                    RC.rRange = r;
+                }
+                continue;
+            }
+            u32 at = count++;
+            for (; at && found[at - 1].dist < dist[i]; --at)
+                found[at] = found[at - 1];
+            found[at] = { child, dist[i] };
+        }
+        R_ASSERT(top + count <= std::size(stack));
+        for (u32 i = 0; i < count; ++i)
+            stack[top++] = found[i];
+    }
+}
+
 void COLLIDER::ray_query(u32 ray_mode, const MODEL* m_def, const Fvector& r_start, const Fvector& r_dir, float r_range)
 {
     ZoneScoped;
@@ -450,6 +567,17 @@ void COLLIDER::ray_query(u32 ray_mode, const MODEL* m_def, const Fvector& r_star
     const AABBNoLeafTree* T = (const AABBNoLeafTree*)m_def->tree->GetTree();
     const AABBNoLeafNode* N = T->GetNodes();
     r_clear();
+
+    if (const WIDE_TREE* wide = wide_of(m_def); wide && wide_usable())
+    {
+        switch (ray_mode)
+        {
+        case OPT_ONLYNEAREST: return wide_ray<false, false>(this, *wide, m_def->verts, m_def->tris, r_start, r_dir, r_range);
+        case OPT_ONLYNEAREST | OPT_CULL: return wide_ray<true, false>(this, *wide, m_def->verts, m_def->tris, r_start, r_dir, r_range);
+        case OPT_ONLYFIRST | OPT_ANY: return wide_ray<false, true>(this, *wide, m_def->verts, m_def->tris, r_start, r_dir, r_range);
+        default: break; // все попадания нужны в прежнем порядке
+        }
+    }
 
     if (CPU::HasSSE)
     {

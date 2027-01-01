@@ -40,10 +40,28 @@ public:
     void grass_lamps(); // R1: лампы для вершинного шейдера травы (R1_GrassLight.cpp)
     void r1p_budget(); // R1P: сколько ламп перерисовывают мир (r1p_lamps)
     void render_spot(u32 _priority);
+    bool r1p_ready() const { return r1p_collected == Device.dwFrame; }
+    void collect_r1p(); // R1P: что освещает каждая лампа -- один обход на лампу, до отрисовки мира
     void render_ffp();
 
 private:
     void render_ffp_light(const light& L);
+
+    struct r1p_job
+    {
+        light* L;
+        Fmatrix combine, tcgen;
+        float scale;
+        Fvector volume[8]; // что достаёт свет: прямоугольник на экране -- по нему
+        bool hud;
+        u8 bit; // см. CRender::r1p_lit
+        u32 first, count; // предметы в r1p_lit.items
+    };
+    xr_vector<r1p_job> r1p_jobs;
+    u32 r1p_collected{}; // кадр, для которого списки собраны
+    bool setup_r1p(light& L, r1p_job& job) const;
+    void render_r1p(u32 _priority);
+    void trim_lite();
 };
 
 //////////////////////////////////////////////////////////////////////////

@@ -1,7 +1,7 @@
 #include "common.h"
 
 // Среднее 4x4 по точкам той же поверхности: ровно столько занимает узор поворотов в r1p_ao.
-uniform highp sampler2D	s_base0;	// x -- затенение, w -- глубина, м
+uniform highp sampler2D	s_base0;	// x -- затенение, y -- глубина, м
 
 layout(location = TEXCOORD0)	in vec4	r1_v_TEXCOORD0;
 layout(location = FOG)	in vec4	r1_v_FOG;
@@ -10,13 +10,13 @@ void main()
 {
 	highp float2	t	= 1.0 / float2(textureSize(s_base0, 0));
 	highp float2	uv	= r1_v_TEXCOORD0.xy;
-	highp float4	c	= textureLod(s_base0, uv, 0.0);
-	highp float	k	= 1.0 / (0.03 + 0.01 * c.w + 0.0015 * c.w * c.w);
+	highp float2	c	= textureLod(s_base0, uv, 0.0).xy;
+	highp float	k	= 1.0 / (0.03 + 0.01 * c.y + 0.0015 * c.y * c.y);
 	highp float2	sum	= float2(0.0);
 	for (int i = 0; i < 4; ++i) {
 		highp float2	st	= uv + (float2(i & 1, i >> 1) * 2.0 - 1.5) * t;
-		highp float4	w	= max(1.0 - abs(textureGather(s_base0, st, 3) - c.w) * k, 0.0);
+		highp float4	w	= max(1.0 - abs(textureGather(s_base0, st, 1) - c.y) * k, 0.0);
 		sum	+= float2(dot(w, textureGather(s_base0, st, 0)), dot(w, float4(1.0)));
 	}
-	SV_Target	= float4(sum.y > 0.001 ? sum.x / sum.y : c.x, 0.0, 0.0, c.w);
+	SV_Target	= float4(sum.y > 0.001 ? sum.x / sum.y : c.x, 0.0, 0.0, c.y);
 }

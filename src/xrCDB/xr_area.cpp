@@ -200,6 +200,7 @@ void CObjectSpace::Create(Fvector* verts, CDB::TRI* tris, const hdrCFORM& H,
     }
 
     Static.offload(); // до того, как кто-либо возьмёт указатели на геометрию
+    Static.build_wide();
 
     m_BoundingVolume.set(H.aabb);
 }

@@ -127,6 +127,7 @@ private:
 
 public:
     CRenderTarget();
+    ~CRenderTarget();
 
     void Begin();
     void End();
@@ -163,6 +164,10 @@ public:
     u32 get_width(CBackend& /*cmd_list*/) { return curWidth; }
     u32 get_height(CBackend& /*cmd_list*/) { return curHeight; }
     u32 get_rtwidth() const { return rtWidth; }
+    void fit_r1p_refl();
+    ref_texture t_r1p_shore;
+    GLuint r1p_shore{}; // карта дна: R8, заливается целиком
+    void upload_r1p_shore(const u8* data, u32 size);
     const ref_rt& world_color() const { return rt_Generic; }
 #if defined(USE_VK)
     // Мир мельче экрана. На ПК цель бывает и крупнее (r__supersample) -- это другой путь.

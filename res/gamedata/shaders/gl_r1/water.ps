@@ -12,7 +12,9 @@ struct   v2p
 
 
 #ifdef R1P
-uniform highp float4	r1p_water_params;	// x=глубина мягкого берега (м), 0 -- граница резкая
+uniform highp float4	r1p_water_params;	// x=глубина мягкого берега (м), 0 -- граница резкая; y=1 / сторона карты дна (0 -- карты нет); z=докуда она верна (м)
+uniform sampler2D	s_wshore;	// карта дна вокруг камеры (R1P_Shore.cpp): глубина -0.5 .. 1.5 м
+float	r1p_shore_depth	(float2 xz)	{ return textureLod(s_wshore, xz * r1p_water_params.y, 0.0).r * 2.0 - 0.5; }
 uniform sampler2D	s_nmap;	// water_normal, как у R2
 
 // Вода «Улучшенного R1»: рябь по карте нормалей, отражение по углу взгляда. Прежняя формула гасила отражение дважды
@@ -37,7 +39,22 @@ half4	r1p_water	(float2 tc, float3 pos_w, half3 light, half sky)	{
 	half3	c	= base.rgb * light * 2.0 * (base.a * (1.0 - f)) + r1p_reflect(pos_w, normalize(R)) * f;
 	c		/= max(a, 0.004);
 #ifdef R1P_FULL
-	if (r1p_water_params.x > 0.0) {
+	if (r1p_water_params.y > 0.0) {
+		// Взгляд уходит под воду наискось: глубина -- там, где он упирается в дно.
+		float2	go	= -V.xz / max(V.y, 0.05);
+		float	most	= r1p_water_params.x;
+		// Три выборки: у воды, на полной глубине и между ними -- там, где прямая между первыми двумя пересекает луч.
+		float	top	= max(r1p_shore_depth(pos_w.xz), 0.0);
+		float	low	= r1p_shore_depth(pos_w.xz + go * most) - most;
+		float	deep	= most;
+		if (low < 0.0) {
+			deep	*= top / (top - low);
+			float	mid	= r1p_shore_depth(pos_w.xz + go * deep) - deep;
+			deep	= mid > 0.0 ? deep + (most - deep) * mid / (mid - low) : deep * top / max(top - mid, 0.0001);
+		}
+		float	far_k	= smoothstep(0.8, 1.0, length(view.xz) / r1p_water_params.z);
+		a	*= max(smoothstep(0.0, most, deep), far_k);
+	} else if ((r1_known & 8192u) == 0u && r1p_water_params.x > 0.0) {
 		// Мягкий берег: глубина дна -- из прошлого кадра (вода в глубину не пишет).
 		float4	h	= mul(m_r1p_ssr, float4(pos_w, 1.0));
 		float2	uv	= h.xy / h.w;

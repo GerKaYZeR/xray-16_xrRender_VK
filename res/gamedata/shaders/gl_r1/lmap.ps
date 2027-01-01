@@ -1,4 +1,8 @@
+#define R1P_LAMPS
 #define R1P_PARALLAX
+#ifdef R1P
+#include "mip_dither.h"	// до common.h: выборки R1P берут отсюда tex2Dm
+#endif
 #include "common.h"
 #include "mip_dither.h"
 #ifdef R1_FL
@@ -115,6 +119,7 @@ half4 _main(v2p I)
 #endif
 	
 #ifdef R1P
+	r1p_lamps(t_base, N, I.norm_w.xyz, wet, I.pos_w.xyz);
 	final	= final * r1p_wet_dark(wet) + r1p_wet_reflect(N, view_dir, wet, I.pos_w.xyz)
 		+ L_sun_color * (spec * sun_mask * 0.4 * wet.x);	// блик плёнки не красится материалом
 #endif
@@ -173,6 +178,9 @@ void main()
 	I.tan_w = r1_v_TEXCOORD6;
 #endif
 	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);
+#ifdef R1P
+	SV_Target.rgb += r1p_lamps_lit;
+#endif
 #ifdef R1_FL
 	SV_Target = r1_fl_add(SV_Target);
 #endif

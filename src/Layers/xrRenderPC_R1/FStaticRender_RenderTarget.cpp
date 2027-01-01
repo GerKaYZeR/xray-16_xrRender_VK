@@ -13,6 +13,17 @@
 namespace xray::render::RENDER_NAMESPACE
 {
 
+CRenderTarget::~CRenderTarget()
+{
+#if defined(USE_VK)
+    if (r1p_shore)
+    {
+        t_r1p_shore->surface_set(GL_TEXTURE_2D, 0);
+        vk_texture_destroy(r1p_shore);
+    }
+#endif
+}
+
 CRenderTarget::CRenderTarget()
     : im_noise_time(1.f / 100.0f),
       param_noise_scale(1.f),
@@ -116,23 +127,29 @@ CRenderTarget::CRenderTarget()
     rt_temp_zb.create(rt_RT_temp_zb, 512, 512, HW.Caps.fDepth, 0, { CRT::CreateSurface });
     if (ps_r1p)
     {
-        rt_smap_depth.create(r1p_RT_smap_depth, 2048, 1024, HW.Caps.fDepth, 0, { CRT::CreateSurface });
-        rt_r1p_lsmap.create(r1p_RT_lsmap, 2304, 2304, HW.Caps.fDepth, 0, { CRT::CreateSurface }); // раскладка -- R1P_LightShadow.cpp
-        rt_r1p_smap_static.create(r1p_RT_smap_static, 2048, 1024, HW.Caps.fDepth, 0, { CRT::CreateSurface });
-        rt_r1p_lsmap_static.create(r1p_RT_lsmap_static, 2304, 2304, HW.Caps.fDepth, 0, { CRT::CreateSurface });
+#if defined(USE_VK)
+        // 16 бит: шаг глубины у солнца 6 мм при запасе тени 15 и 30 мм, у ламп в пределах их света -- тоже меньше запаса.
+        const D3DFORMAT shadowDepth = ps_r1p_shadow_16 ? D3DFMT_D16 : HW.Caps.fDepth;
+#else
+        const D3DFORMAT shadowDepth = HW.Caps.fDepth;
+#endif
+        rt_smap_depth.create(r1p_RT_smap_depth, 2048, 1024, shadowDepth, 0, { CRT::CreateSurface });
+        rt_r1p_lsmap.create(r1p_RT_lsmap, 2304, 2304, shadowDepth, 0, { CRT::CreateSurface }); // раскладка -- R1P_LightShadow.cpp
+        rt_r1p_smap_static.create(r1p_RT_smap_static, 2048, 1024, shadowDepth, 0, { CRT::CreateSurface });
+        rt_r1p_lsmap_static.create(r1p_RT_lsmap_static, 2304, 2304, shadowDepth, 0, { CRT::CreateSurface });
     }
     if (r1p_full())
     {
         // Отражения: шейдеры ссылаются на эти цели всегда, поэтому есть и при выключенных настройках.
-        rt_r1p_refl.create(r1p_RT_refl, R1P_REFL_FACE * 3, R1P_REFL_FACE * 4, D3DFMT_A16B16G16R16F);
-        rt_r1p_face.create(r1p_RT_face, R1P_MIRROR_W, R1P_MIRROR_H, HW.Caps.fTarget);
+        rt_r1p_refl.create(r1p_RT_refl, R1P_MIRROR_W, R1P_MIRROR_H, D3DFMT_A16B16G16R16F); // карте мира -- больше (fit_r1p_refl)
+        rt_r1p_face.create(r1p_RT_face, 16, 16, HW.Caps.fTarget);
         rt_r1p_face_zb.create(r1p_RT_face_zb, R1P_MIRROR_W, R1P_MIRROR_H, HW.Caps.fDepth, 0, { CRT::CreateSurface });
         rt_r1p_ssr.create(r1p_RT_ssr, std::max(rtWidth / 2, 64u), std::max(rtHeight / 2, 64u) * 2, D3DFMT_A16B16G16R16F);
         g_r1p_copy.create(FVF::F_TL, RImplementation.Vertex.Buffer(), RImplementation.QuadIB);
         s_r1p_copy_face.create("r1p_copy", r1p_RT_face "," r1p_RT_face_zb);
         const xr_string frame = xr_string(r1_RT_generic) + "," + rt_Depth->cName.c_str();
         s_r1p_copy_frame.create("r1p_copy", frame.c_str());
-        rt_r1p_shafts.create(r1p_RT_shafts, std::max(rtWidth / 2, 64u), std::max(rtHeight / 2, 64u), D3DFMT_A16B16G16R16F);
+        rt_r1p_shafts.create(r1p_RT_shafts, std::max(rtWidth / 2, 64u), std::max(rtHeight / 2, 64u), D3DFMT_G16R16F);
         s_r1p_shafts.create("r1p_shafts", rt_Depth->cName.c_str());
         s_r1p_ao.create("r1p_ao", rt_Depth->cName.c_str());
         s_r1p_ao_blur.create("r1p_ao_blur", r1p_RT_shafts);
@@ -330,6 +347,40 @@ bool CRenderTarget::NeedPostProcess() const
             _cadd = true;
     }
     return _blur || _gray || _noise || _dual || _cbase || _cadd || _cmap || _menu_pp;
+}
+
+// Зеркалу хватает 1024x576 (5 МБ), карте мира нужны 12 граней по 512 (25 МБ): размер -- по настройке.
+void CRenderTarget::fit_r1p_refl()
+{
+    const bool map = ps_r1p_refl_world == 2;
+    // Зеркало рисуется сразу в rt_r1p_refl, промежуточная цель нужна только карте.
+    const u32 fw = map ? R1P_MIRROR_W : 16, fh = map ? R1P_MIRROR_H : 16;
+    if (rt_r1p_face && rt_r1p_face->pRT && rt_r1p_face->dwWidth != fw)
+    {
+        rt_r1p_face->destroy();
+        rt_r1p_face->create(r1p_RT_face, fw, fh, HW.Caps.fTarget);
+    }
+    const u32 w = map ? R1P_REFL_FACE * 3 : R1P_MIRROR_W, h = map ? R1P_REFL_FACE * 4 : R1P_MIRROR_H;
+    if (!rt_r1p_refl || !rt_r1p_refl->pRT || (rt_r1p_refl->dwWidth == w && rt_r1p_refl->dwHeight == h))
+        return;
+    rt_r1p_refl->destroy();
+    rt_r1p_refl->create(r1p_RT_refl, w, h, D3DFMT_A16B16G16R16F);
+}
+
+void CRenderTarget::upload_r1p_shore(const u8* data, u32 size)
+{
+#if defined(USE_VK)
+    if (!r1p_shore)
+    {
+        r1p_shore = vk_texture_create(GL_TEXTURE_2D, size, size, 1, 1, VK_FORMAT_R8_UNORM);
+        if (!r1p_shore)
+            return;
+        vk_texture_set_name(r1p_shore, r1p_T_shore);
+        t_r1p_shore.create(r1p_T_shore);
+        t_r1p_shore->surface_set(GL_TEXTURE_2D, r1p_shore);
+    }
+    vk_texture_upload(r1p_shore, 0, data, size_t(size) * size);
+#endif
 }
 
 bool CRenderTarget::Perform() const

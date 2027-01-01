@@ -75,7 +75,7 @@ bool CObjectSpace::_RayTest(const Fvector& start, const Fvector& dir, float rang
             }
 
             // 2. Polygon doesn't pick - real database query
-            xrc.ray_query(CDB::OPT_ONLYFIRST, &Static, start, dir, range);
+            xrc.ray_query(CDB::OPT_ONLYFIRST | CDB::OPT_ANY, &Static, start, dir, range);
             if (0 == xrc.r_count())
             {
                 cache->set(start, dir, range, FALSE);
@@ -96,7 +96,7 @@ bool CObjectSpace::_RayTest(const Fvector& start, const Fvector& dir, float rang
         }
         else
         {
-            xrc.ray_query(CDB::OPT_ONLYFIRST, &Static, start, dir, range);
+            xrc.ray_query(CDB::OPT_ONLYFIRST | CDB::OPT_ANY, &Static, start, dir, range);
             return !!xrc.r_count();
         }
     }

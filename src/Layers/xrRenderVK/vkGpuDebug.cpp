@@ -354,9 +354,7 @@ void check_targets(const draw_info& info, record& r)
         u32(s.offset.x) + s.extent.width > info.width || u32(s.offset.y) + s.extent.height > info.height)
         problem(41, r, "отсечение %d %d %ux%u при цели %ux%u", s.offset.x, s.offset.y, s.extent.width, s.extent.height,
             info.width, info.height);
-    for (u32 i = 0; i < r.textureCount; ++i)
-        if (const GLuint id = r.textures[i]; id && (id == info.draw->color[0] || id == info.draw->color[1] || id == info.draw->color[2]))
-            problem(42, r, "читает картинку, в которую рисует (место %u)", i);
+    // Своя же цель среди текстур -- не ошибка: sampled_view ставит вместо неё заглушку.
 }
 
 // Раз в 8 кадров на первом уровне: каждая картинка -- это замок и копия описания.

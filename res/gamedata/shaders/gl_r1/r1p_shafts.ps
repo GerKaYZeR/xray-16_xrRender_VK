@@ -1,6 +1,6 @@
 #include "common.h"
 
-// Доля освещённого солнцем воздуха вдоль взгляда; в альфе -- глубина (м) для сглаживания.
+// Доля освещённого солнцем воздуха вдоль взгляда; во втором канале -- глубина (м) для сглаживания.
 uniform highp sampler2D	s_depth0;
 uniform highp float4	r1p_copy_depth;		// глубина w = y / (x - z), z -- дальняя плоскость
 uniform highp float4	r1p_copy_region;	// xy -- доля источника, занятая кадром
@@ -46,5 +46,5 @@ void main()
 	float	phase	= 0.1 + 0.3 * c * c + 1.2 * pow(c, 10.0);
 	// Квадрат доли: полутень слабее, границы между лучами заметнее.
 	float	air	= lit * dt;
-	SV_Target	= float4(air * air * sqrt(len / r1p_shafts_right.w) * phase, 0.0, 0.0, w);
+	SV_Target	= float4(air * air * sqrt(len / r1p_shafts_right.w) * phase, w, 0.0, 0.0);
 }

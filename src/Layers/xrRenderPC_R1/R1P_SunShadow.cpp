@@ -203,6 +203,7 @@ void CRender::update_r1p_wetness()
     if (!r1p_water_map.built && g_pGameLevel && !g_pGamePersistent->MainMenuActiveOrLevelNotExist())
         build_r1p_water_map();
     update_r1p_water_window();
+    update_r1p_shore();
     const float rain = g_pGamePersistent->Environment().CurrentEnv.rain_density;
     // Лужи собирает и слабый дождь: в погоде «Тени Чернобыля» его сила всего 0.05..0.2. Порог луж в шейдере -- 0.35..0.42,
     // сильный дождь (от 0.65) даёт полную влажность.
@@ -235,6 +236,37 @@ void CRender::update_r1p_wetness()
     r1p_wet_now.y = 0.57f + 0.2f * (1.f - full * full * (3.f - 2.f * full));
     r1p_wet_now.z = r1p_drips_found && ps_r1p_wet ? raining : 0.f;
     r1p_wet_now.w = 0.05f; // рябь от ветра
+    // Меньше 0,004 поверхности уровня уже сухие (r1p_wetness_at), модели -- туда же.
+    if (!ps_r1p_wet || wet < 0.004f)
+        r1p_wet_now.x = 0.f;
+}
+
+// Что верно для всего кадра -- видеочип получает шейдер без лишнего кода (r1p_known_* в common.h).
+void CRender::update_r1p_hints() const
+{
+#if defined(USE_VK)
+    u32 known = 0;
+    if (ps_r1p && !r1_in_scope_view)
+    {
+        if (r1p_shadow_params.x <= 0.f)
+            known |= R1P_HINT_NO_SUN;
+        if (r1p_full())
+        {
+            if (r1p_wet_now.x <= 0.f)
+                known |= R1P_HINT_DRY;
+            // Зеркало (r1p_refl_world 1) и сухая погода обходятся без этого кода и так.
+            if (!(known & R1P_HINT_DRY) || Device.dwFrame - r1p_water_frame < 30)
+            {
+                if (ps_r1p_refl_world == 2 && !ps_r_ssr_mode)
+                    known |= R1P_HINT_NO_SSR;
+                else if (!ps_r1p_refl_world)
+                    known |= R1P_HINT_NO_WORLD | (ps_r_ssr_mode ? 0 : R1P_HINT_NO_SSR);
+            }
+            known |= ps_r1p_parallax == 0 ? 192 : ps_r1p_parallax == 1 ? 64 : 128;
+        }
+    }
+    g_vk_r1p_hints = known;
+#endif
 }
 
 // Тень предмета, протянутая по лучам солнца, может попасть в кадр.

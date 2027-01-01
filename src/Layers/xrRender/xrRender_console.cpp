@@ -344,6 +344,7 @@ float ps_r1p_sun_dist = 40.f; // половина стороны карты те
 int ps_r1p_sun_period = 1; // карта теней перерисовывается раз в столько кадров
 int ps_r1p_sun_far_period = 3; // дальняя карта -- раз в столько кадров, ближняя -- в остальные; 1 -- обе каждый раз
 float ps_r1p_sun_near = 10.f; // половина стороны ближней, чёткой карты, м; 0 -- только дальняя
+int ps_r1p_shadow_16 = 1; // карты теней R1P в 16 бит (после vid_restart); 0 -- 24
 int ps_r1p_shadow_live = 1; // тени движущихся -- каждый кадр поверх снятой раз неподвижной части; 0 -- карты целиком по очереди
 int ps_r1p_world_lights = 1; // «Улучшенный R1»: лампы из набора R2 и свет костров (после загрузки уровня)
 int ps_r1_spot_models = 1; // R1: то же для НПС, предметов и оружия в руках
@@ -353,6 +354,7 @@ int ps_r1_grass_lamps = 4; // R1: сколько ламп освещают тр�
 int ps_r1p_torch_shadow = 1; // «Улучшенный R1»: тени от фонаря игрока
 u32 ps_r1p_lamp_shadows = 10; // «Улучшенный R1»: сколько ближайших ламп дают тени
 int ps_r1p_lamp_cut = 1; // лампа перерисовывает только треугольники, которые освещает
+int ps_r1p_lamps_merge = 1; // лампы ложатся вместе с предметом, без второго его рисования
 int ps_r1p_lamp_walls = 1; // стена вплотную к лампе отсекает всё, что за ней
 // «Улучшенный R1»: сколько самых заметных ламп освещают мир, 0 -- все
 #if defined(XR_PLATFORM_ANDROID)
@@ -375,6 +377,7 @@ float ps_r1p_shafts_power = 1.f; // «Улучшенный R1»: яркость 
 float ps_r1p_ao = 0.8f; // «Улучшенный R1»: затенение щелей, углов и стыков; 0 -- выключено
 float ps_r1p_refl_power = 0.65f; // сила отражений в лужах и воде
 float ps_r1p_water_shore = 0.2f; // вода у берега тает на такой глубине, м; 0 -- резкая граница
+int ps_r1p_shore_map = 1; // мягкий берег -- по карте дна, а не по прошлому кадру
 int ps_r_ssr_mode = 0; // отражения с экрана в лужах и воде (для мощных устройств): 0, 1 -- 8 шагов, 2 -- 12
 const xr_token qr_ssr_mode_token[] = {{"st_opt_off", 0}, {"st_opt_medium", 1}, {"st_opt_high", 2}, {nullptr, 0}};
 int ps_r1p_wet = 1; // «Улучшенный R1»: поверхности мокнут под дождём; 2 -- мокро всегда (настройка вида)
@@ -1132,6 +1135,7 @@ void xrRender_initconsole()
     CMD4(CCC_Integer, "r1p_sun_period", &ps_r1p_sun_period, 1, 4);
     CMD4(CCC_Integer, "r1p_sun_far_period", &ps_r1p_sun_far_period, 1, 30);
     CMD4(CCC_Float, "r1p_sun_near", &ps_r1p_sun_near, 0.f, 30.f);
+    CMD4(CCC_DebugInteger, "r1p_shadow_16", &ps_r1p_shadow_16, 0, 1);
     CMD4(CCC_Integer, "r1p_shadow_live", &ps_r1p_shadow_live, 0, 1);
     CMD4(CCC_Integer, "r1p_world_lights", &ps_r1p_world_lights, 0, 1);
 #if defined(USE_VK)
@@ -1144,6 +1148,7 @@ void xrRender_initconsole()
     CMD3(CCC_TokenOrNumber, "r1p_shadow_lamps", &ps_r1p_lamp_shadows, qr1p_lamp_shadows_token);
     CMD3(CCC_TokenOrNumber, "r1p_lamps", &ps_r1p_lamps, qr1p_lamps_token);
     CMD4(CCC_Integer, "r1p_lamp_cut", &ps_r1p_lamp_cut, 0, 1);
+    CMD4(CCC_DebugInteger, "r1p_lamps_merge", &ps_r1p_lamps_merge, 0, 1);
     CMD4(CCC_Integer, "r1p_lamp_walls", &ps_r1p_lamp_walls, 0, 1);
     CMD3(CCC_TokenOrNumber, "r1p_parallax", &ps_r1p_parallax, qr1p_parallax_token);
     CMD4(CCC_Integer, "r1p_wet", &ps_r1p_wet, 0, 2);
@@ -1154,6 +1159,7 @@ void xrRender_initconsole()
     CMD4(CCC_Float, "r1p_shafts_power", &ps_r1p_shafts_power, 0.f, 4.f);
     CMD4(CCC_Float, "r1p_ao", &ps_r1p_ao, 0.f, 1.f);
     CMD4(CCC_Float, "r1p_refl_power", &ps_r1p_refl_power, 0.1f, 1.f);
+    CMD4(CCC_DebugInteger, "r1p_shore_map", &ps_r1p_shore_map, 0, 1);
     CMD4(CCC_Float, "r1p_water_shore", &ps_r1p_water_shore, 0.f, 1.f);
     CMD4(CCC_IntegerOrToken, "r_ssr_mode", &ps_r_ssr_mode, 2, qr_ssr_mode_token); // в опциях -- галочка
     CMD4(CCC_Integer, "r1_shadows", &ps_r1_shadows, 0, 1);
@@ -1169,6 +1175,7 @@ void xrRender_initconsole()
     CMD4(CCC_DebugInteger, "r2_lamp_fast", &ps_r2_lamp_fast, 0, 1);
     CMD4(CCC_DebugInteger, "r1_solid", &g_vk_r1_solid, 0, 1);
     CMD4(CCC_DebugInteger, "r1p_refl_lite", &g_vk_r1_lite, 0, 1);
+    CMD4(CCC_DebugInteger, "r1p_hints", &g_vk_r1p_hints_on, 0, 1);
     CMD4(CCC_DebugInteger, "r1_fog_known", &g_vk_r1_fog, 0, 1);
     CMD4(CCC_DebugInteger, "r1_ros_debug", &ps_r1_ros_debug, 0, 1);
     CMD4(CCC_DebugInteger, "r1_proj_debug", &ps_r1_proj_debug, 0, 7);

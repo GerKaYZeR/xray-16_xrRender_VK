@@ -106,6 +106,19 @@ class cl_r1p_refl_dyn final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override;
 };
+ShaderElement* light_element(const Shader& shader, u32 id); // проход лампы; nullptr -- предмет лампы не освещают (частицы)
+class cl_r1p_lamp_ids final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override { cmd_list.hemi.c_r1p_lamps = C; }
+};
+class cl_r1p_lamp_data final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
+class cl_r1p_lamp_spots final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override;
+};
 class cl_r1p_lshadow_pos final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override;
@@ -187,6 +200,33 @@ public:
     void r1_spot_pick();
     r1_grass_light r1_grass;
     cl_r1_grass_lamps r1_grass_binder;
+
+    // R1P: что освещает каждая лампа, собирается один раз до отрисовки мира (CLightR_Manager::collect_r1p). Лампы из
+    // первых LAMPS сплошной предмет получает сразу, остальное -- отдельный проход по тем же спискам.
+    struct r1p_lit_lists
+    {
+        enum : u32 { LAMPS = 8, SPOTS = 4, PER_DRAW = 6 }; // размеры массивов и разрядов -- common.h, r1p_lamp
+        struct item
+        {
+            dxRender_Visual* visual;
+            int xform; // -1 -- геометрия уровня
+        };
+        xr_vector<item> items;
+        xr_vector<Fmatrix> xforms;
+        Fvector4 data[LAMPS * 5], spots[SPOTS * 7];
+        u32 id{}, count{}, spot_count{};
+        u32 spot_mask{}; // какие из ламп -- прожекторы
+        u8 bit{}; // собираемая лампа; 0 -- вместе с предметом её не положить
+        float range{};
+        bool collecting{}, drawing{};
+        u32 picked{}; // что взято в текущую отрисовку
+    } r1p_lit;
+    void add_r1p_lit(dxRender_Visual* visual, const Fmatrix* xform);
+    void begin_r1p_lit(CBackend& cmd_list, const dxRender_Visual& visual);
+    void end_r1p_lit(dxRender_Visual& visual);
+    cl_r1p_lamp_ids r1p_lamp_ids_binder;
+    cl_r1p_lamp_data r1p_lamp_data_binder;
+    cl_r1p_lamp_spots r1p_lamp_spots_binder;
     cl_light_PR r1_dlight_binder_PR;
     cl_light_C r1_dlight_binder_color;
     cl_light_XFORM r1_dlight_binder_xform;
@@ -287,6 +327,23 @@ public:
         u32 w{}, h{};
         bool built{};
     } r1p_water_map;
+    // Глубина воды вокруг камеры по столкновениям уровня: мягкому берегу не нужен прошлый кадр с глубиной (R1P_Shore.cpp).
+    struct r1p_shore_map
+    {
+        static constexpr int SIZE = 256; // клеток в стороне; адрес клетки мира -- по модулю
+        static constexpr float CELL = 0.5f; // м
+        struct cell
+        {
+            int x, z;
+        };
+        xr_vector<cell> owner; // чья клетка мира сейчас в точке
+        xr_vector<u8> depth;
+        xr_vector<cell> job; // считает рабочий поток
+        xr_vector<u8> result;
+        std::atomic<u32> state{}; // 0 -- свободен, 1 -- считает, 2 -- готово
+        int x{ 0x7fffffff }, z{}; // клетка камеры, для которой всё заполнено
+        bool ready{};
+    } r1p_shore;
     xr_vector<Fbox> r1p_water_boxes; // водные поверхности уровня: мелкой воды болот в карте столкновений нет
     Fvector4 r1p_water_grid{}; // xy -- угол окна, z -- 1 / клетка, w -- есть ли в окне вода
     float r1p_water_level[R1P_WATER_WINDOW * R1P_WATER_WINDOW]{};
@@ -318,7 +375,7 @@ public:
     cl_r1p_ssr_matrix r1p_ssr_matrix_binder;
     cl_r1p_refl_dyn r1p_refl_dyn_binder;
     // Зеркало: мир, снятый камерой, отражённой в плоскости воды
-    bool r1p_mirror_on{};
+    bool r1p_mirror_on{}, r1p_mirror_pass{};
     u32 r1p_mirror_frame{}; // когда и откуда снят последний кадр
     Fvector r1p_mirror_eye{}, r1p_mirror_dir{};
     bool r1p_mirror_water{};
@@ -370,13 +427,17 @@ public:
     void render_r1p_light_shadows();
     void update_r1p_sun_path();
     void update_r1p_wetness();
+    void update_r1p_hints() const;
     void build_r1p_water_map();
+    void update_r1p_shore();
+    void invalidate_r1p_shore();
     void update_r1p_water_window();
     void render_r1p_reflection_map();
     void collect_r1p_refl_dynamic();
     float find_r1p_mirror_level(bool& water, float& bottom);
     void render_r1p_mirror();
-    void render_r1p_refl_world(const Fmatrix& view, Fmatrix project, Fmatrix cull, const Fvector& pos, float w, float h, bool moving);
+    void render_r1p_refl_world(const Fmatrix& view, Fmatrix project, Fmatrix cull, const Fvector& pos, float w, float h, bool moving,
+        const ref_rt& target, const float* water);
     void copy_r1p_ssr();
     void update_r1p_sun_shafts();
     void render_r1p_sun_shafts();

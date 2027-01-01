@@ -126,6 +126,8 @@ public:
     void deserialize_tree(IReader* rstream);
     void offload(); // перенести данные из кучи в отображение файла (xr_file_backed.h)
 
+    void build_wide(); // быстрые лучи (xrCDB_wide.h): зовётся, когда модель больше не меняется
+
     size_t memory();
 
 private:
@@ -158,7 +160,8 @@ enum
     OPT_CULL = (1 << 0),
     OPT_ONLYFIRST = (1 << 1),
     OPT_ONLYNEAREST = (1 << 2),
-    OPT_FULL_TEST = (1 << 3) // for box & frustum queries - enable class III test(s)
+    OPT_FULL_TEST = (1 << 3), // for box & frustum queries - enable class III test(s)
+    OPT_ANY = (1 << 4) // вместе с OPT_ONLYFIRST: важно лишь, есть ли попадание, а не какое
 };
 
 // Collider itself

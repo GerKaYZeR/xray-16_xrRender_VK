@@ -816,7 +816,7 @@ void CLightR_Manager::grass_lamps() { RImplementation.r1_grass.collect(selected_
 
 void CLightR_Manager::render(u32 _priority)
 {
-    if (ps_r1p && _priority == 0)
+    if (ps_r1p && _priority == 0 && r1p_collected != Device.dwFrame)
         r1p_budget();
     if (RImplementation.o.ffp)
     {
@@ -833,6 +833,33 @@ void CLightR_Manager::render(u32 _priority)
 
     auto& dsgraph = RImplementation.get_imm_context();
 
+    if (r1p_collected == Device.dwFrame)
+    {
+        render_r1p(_priority);
+        return;
+    }
+    trim_lite();
+
+    if (selected_spot.size())
+    {
+        dsgraph.o.phase = CRender::PHASE_SPOT;
+        render_spot(_priority);
+
+        if (_priority == 1)
+            selected_spot.clear();
+    }
+    if (selected_point.size())
+    {
+        dsgraph.o.phase = CRender::PHASE_POINT;
+        render_point(_priority);
+
+        if (_priority == 1)
+            selected_point.clear();
+    }
+}
+
+void CLightR_Manager::trim_lite()
+{
 #if defined(XR_PLATFORM_ANDROID)
     // «Для слабых устройств» (4.10): динамический свет -- самая дорогая часть кадра R1 (каждый свет заново
     // рисует освещаемую геометрию): оставляем ближайшие три прожектора и два точечных источника.
@@ -857,23 +884,350 @@ void CLightR_Manager::render(u32 _priority)
         }
     }
 #endif
+}
 
-    if (selected_spot.size())
+// ---- R1P: лампы вместе с предметом
+// Раньше каждая лампа дважды за кадр обходила уровень и рисовала освещённое поверх ещё раз. Теперь обход один, до
+// отрисовки мира. Он помечает предметы номерами ламп, и шейдер мира складывает их свет сам (r1p_lamps в common.h): рельеф,
+// текстуры и влага точки считаются один раз на все лампы. Отдельный проход остаётся тому, что так не положить:
+// прозрачному, вырезанному, рукам с оружием, крупным кускам уровня под маленькой лампой -- и пока конвейер собирается.
+
+// Пирамида, матрица проектора и прямоугольник на экране -- как в render_point и render_spot. false -- света в кадре нет.
+bool CLightR_Manager::setup_r1p(light& L, r1p_job& job) const
+{
+    const bool point = L.flags.type == IRender_Light::POINT;
+    const float dist = Device.vCameraPosition.distance_to(L.spatial.sphere.P) - L.spatial.sphere.R;
+    const float scale = 1.f - dist / ps_r1_dlights_clip;
+    if (scale < EPS || L.range < 0.01f)
+        return false;
+
+    Fvector dir, up, right;
+    if (point)
     {
-        dsgraph.o.phase = CRender::PHASE_SPOT;
-        render_spot(_priority);
+        dir.set(0.f, -1.f, 0.f);
+        up.set(0.f, 0.f, 1.f);
+    }
+    else
+    {
+        dir.set(L.direction).normalize();
+        up.set(0.f, 1.f, 0.f);
+        if (_abs(up.dotproduct(dir)) > .99f)
+            up.set(0.f, 0.f, 1.f);
+    }
+    right.crossproduct(up, dir).normalize();
+    up.crossproduct(dir, right).normalize();
+
+#if defined(XR_PLATFORM_ANDROID)
+    auto& volume = job.volume;
+    if (point)
+        r1_light_box(L.position, L.range, volume);
+    else if (ps_r1_light_cull)
+    {
+        const float far_dist = L.range * 1.01f + EPS_S, h = far_dist * tanf(L.cone * .5f) * 1.01f;
+        for (u32 i = 0; i < 4; ++i)
+        {
+            volume[i].set(L.position);
+            volume[i + 4].mad(L.position, dir, far_dist);
+            volume[i + 4].mad(right, (i & 1) ? h : -h);
+            volume[i + 4].mad(up, (i & 2) ? h : -h);
+        }
+    }
+    else
+        r1_light_box(L.spatial.sphere.P, L.spatial.sphere.R, volume);
+    Irect unused;
+    if (ps_r1_dlight_scissor && r1_light_scissor(volume, unused) < 0)
+        return false;
+#endif
+
+    Fmatrix view, project;
+    Fvector from = L.position;
+    if (point) // куб вокруг источника
+    {
+        from.mad(L.position, dir, -L.range);
+        project.build_projection_ortho(2.f * L.range, 2.f * L.range, 0.f, 2.f * L.range);
+    }
+    else
+        project.build_projection(L.cone, 1.f, SSM_near_plane, L.range + EPS_S);
+    view.build_camera_dir(from, dir, up);
+    job.combine.mul(project, view);
+
+    const float texel = .5f / SSM_tex_size;
+    const Fmatrix adjust = { 0.5f, 0.0f, 0.0f, 0.0f, 0.0f, -0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 1.f / L.range, 0.0f,
+        0.5f + texel, 0.5f + texel, 0.f, 1.0f };
+    job.tcgen.mul(adjust, job.combine);
+
+    CFrustum near_camera;
+    near_camera.CreateFromMatrix(job.combine, FRUSTUM_P_ALL);
+    job.hud = near_camera.testSphere_dirty(Device.vCameraPosition, 2.f);
+    job.scale = clampr(scale, 0.f, 1.f) * L.r1p_fade;
+    job.L = &L;
+    return true;
+}
+
+void CLightR_Manager::collect_r1p()
+{
+    auto& lit = RImplementation.r1p_lit;
+    r1p_collected = 0;
+    r1p_jobs.clear();
+    lit.items.clear();
+    lit.xforms.clear();
+    lit.count = lit.spot_count = lit.spot_mask = 0;
+    ++lit.id;
+    if (!ps_r1p || RImplementation.o.ffp || RImplementation.r1_in_scope_view)
+        return;
+
+    ZoneScoped;
+    r1p_collected = Device.dwFrame;
+    r1p_budget();
+    trim_lite();
+
+    auto& dsgraph = RImplementation.get_imm_context();
+    const bool use_hom = dsgraph.o.use_hom;
+    RImplementation.o.vis_intersect = TRUE;
+    dsgraph.o.use_hom = true;
+    dsgraph.r_pmask(true, true);
+    lit.collecting = true;
+    for (auto* list : { &selected_spot, &selected_point })
+    {
+        for (light* L : *list)
+        {
+            r1p_job job{};
+            // Сектор может сброситься потоком ИИ посреди кадра (см. build_subspace).
+            const auto sector = L->spatial.sector_id;
+            if (sector == IRender_Sector::INVALID_SECTOR_ID || sector >= dsgraph.Sectors.size() || !setup_r1p(*L, job))
+                continue;
+            const bool point = L->flags.type == IRender_Light::POINT;
+            if (ps_r1p_lamps_merge && lit.count < lit.LAMPS && (point || lit.spot_count < lit.SPOTS))
+            {
+                job.bit = u8(1u << lit.count);
+                Fvector4* data = lit.data + lit.count * 5;
+                data[0].set(L->position.x, L->position.y, L->position.z, (point ? .5f : 1.f) / L->range);
+                data[1].set(L->color.r * job.scale, L->color.g * job.scale, L->color.b * job.scale,
+                    point ? 0.f : float(lit.spot_count + 1));
+                RImplementation.r1_dlight_light = L;
+                const auto* slot = RImplementation.r1p_current_light_slot();
+                if (slot)
+                {
+                    data[2] = slot->params;
+                    data[3] = slot->depth;
+                    data[4].set(slot->pos.x, slot->pos.y, slot->pos.z, 0.f);
+                }
+                else
+                    data[2].set(0.f, 0.f, 0.f, 0.f);
+                if (!point)
+                {
+                    const auto column = [](const Fmatrix& m, u32 c) { return Fvector4{ m.m[0][c], m.m[1][c], m.m[2][c], m.m[3][c] }; };
+                    const Fmatrix& shadow = slot ? slot->matrix : Fidentity;
+                    Fvector4* rows = lit.spots + lit.spot_count * 7;
+                    for (u32 c = 0; c < 4; ++c)
+                        rows[c] = column(job.tcgen, c);
+                    rows[4] = column(shadow, 0);
+                    rows[5] = column(shadow, 1);
+                    rows[6] = column(shadow, 3);
+                    lit.spot_mask |= job.bit;
+                    ++lit.spot_count;
+                }
+                ++lit.count;
+            }
+
+            dsgraph.o.phase = point ? CRender::PHASE_POINT : CRender::PHASE_SPOT;
+            dsgraph.o.sector_id = sector;
+            dsgraph.o.view_pos = L->position;
+            dsgraph.o.xform = job.combine;
+            dsgraph.o.view_frustum.CreateFromMatrix(job.combine, FRUSTUM_P_ALL & (~FRUSTUM_P_NEAR));
+            dsgraph.o.precise_portals = true;
+            dsgraph.o.camera_frustum = &RImplementation.ViewBase;
+            dsgraph.o.light_volume.set(L->position, L->range);
+            dsgraph.o.light_box = r1p_walls(*L);
+            RImplementation.r1p_cut.begin(*L);
+            lit.bit = job.bit;
+            lit.range = L->range;
+            job.first = u32(lit.items.size());
+            dsgraph.build_subspace();
+            job.count = u32(lit.items.size()) - job.first;
+            RImplementation.r1p_cut.end();
+            dsgraph.o.camera_frustum = nullptr;
+            dsgraph.o.light_volume.R = 0.f;
+            if (job.count || job.hud)
+                r1p_jobs.push_back(job);
+        }
+    }
+    lit.collecting = false;
+    dsgraph.o.phase = CRender::PHASE_NORMAL;
+    dsgraph.o.use_hom = use_hom;
+    RImplementation.o.vis_intersect = FALSE;
+}
+
+// Что не легло вместе с предметом. Списки те же: второго обхода нет.
+void CLightR_Manager::render_r1p(u32 _priority)
+{
+    auto& dsgraph = RImplementation.get_imm_context();
+    auto& lit = RImplementation.r1p_lit;
+    for (const r1p_job& job : r1p_jobs)
+    {
+        light* L = job.L;
+        const bool hud = job.hud && _priority == 0;
+        const auto left = [&](const auto& item)
+        {
+            const dxRender_Visual& V = *item.visual;
+            return !(job.bit && V.r1p_lamp_id == lit.id && (V.r1p_lamp_done & job.bit));
+        };
+        const auto first = lit.items.begin() + job.first, last = first + job.count;
+        if (!hud && std::none_of(first, last, left))
+            continue;
+
+        RImplementation.BasicStats.Lights.Begin();
+        r1p_lamp_cost_start();
+        dsgraph.o.phase = L->flags.type == IRender_Light::POINT ? CRender::PHASE_POINT : CRender::PHASE_SPOT;
+        RImplementation.r1_dlight_light = L;
+        RImplementation.r1_dlight_scale = job.scale;
+        RImplementation.r1_dlight_tcgen = job.tcgen;
 
         if (_priority == 1)
-            selected_spot.clear();
-    }
-    if (selected_point.size())
-    {
-        dsgraph.o.phase = CRender::PHASE_POINT;
-        render_point(_priority);
-
+            dsgraph.r_pmask(false, true);
+        RImplementation.r1p_cut.begin(*L);
+        dsgraph.marker++;
+        for (auto it = first; it != last; ++it)
+        {
+            if (!left(*it))
+                continue;
+            if (it->xform < 0)
+            {
+                dsgraph.insert_static(it->visual);
+                continue;
+            }
+            Fmatrix& xform = lit.xforms[it->xform];
+            Fvector center;
+            xform.transform_tiny(center, it->visual->vis.sphere.P);
+            dsgraph.insert_dynamic(nullptr, it->visual, xform, center);
+        }
         if (_priority == 1)
-            selected_point.clear();
+            dsgraph.r_pmask(true, true);
+
+        RCache.set_Constants((R_constant_table*)nullptr);
+        if (hud)
+            g_pGameLevel->pHUD->Render_Last(dsgraph.context_id);
+#if defined(XR_PLATFORM_ANDROID)
+        // Оружие в руках рисуется ниже своей очередью, без ножниц: миру они годятся и вблизи источника.
+        Irect scissor{};
+        const bool use_scissor = ps_r1_dlight_scissor && (ps_r1_light_cull || !job.hud) && r1_light_scissor(job.volume, scissor) > 0;
+        if (use_scissor)
+            RCache.set_Scissor(&scissor);
+#endif
+        dsgraph.render_graph(_priority);
+        RImplementation.r1p_cut.end();
+#if defined(XR_PLATFORM_ANDROID)
+        if (use_scissor)
+            RCache.set_Scissor(nullptr);
+#endif
+        if (hud)
+            dsgraph.render_hud();
+        r1p_lamp_cost(*L, _priority);
+        RImplementation.BasicStats.Lights.End();
     }
+
+    if (_priority == 1)
+    {
+        r1p_collected = 0;
+        r1p_jobs.clear();
+        selected_spot.clear();
+        selected_point.clear();
+    }
+}
+
+static void r1p_set_rows(CBackend& cmd_list, R_constant* C, const Fvector4* rows, u32 count)
+{
+    if (!count)
+        return;
+    cmd_list.set_ca(C, 0, rows[0]);
+#if defined(USE_VK)
+    cmd_list.set_ca_rows(C, 1, rows + 1, count - 1); // одним куском
+#else
+    for (u32 i = 1; i < count; ++i)
+        cmd_list.set_ca(C, i, rows[i]);
+#endif
+}
+void cl_r1p_lamp_data::setup(CBackend& cmd_list, R_constant* C)
+{
+    r1p_set_rows(cmd_list, C, RImplementation.r1p_lit.data, RImplementation.r1p_lit.count * 5);
+}
+void cl_r1p_lamp_spots::setup(CBackend& cmd_list, R_constant* C)
+{
+    r1p_set_rows(cmd_list, C, RImplementation.r1p_lit.spots, RImplementation.r1p_lit.spot_count * 7);
+}
+
+// Проход ламп, который складывает ровно то же, что r1p_lamps.
+static bool r1p_mergeable(const dxRender_Visual& V, u32 element)
+{
+#if defined(USE_VK)
+    const Shader& S = *V.shader;
+    const ShaderElement* lamp = S.E[element]._get();
+    if (!lamp || lamp->passes.size() != 1 || lamp->flags.bStrictB2F || !lamp->passes[0])
+        return false;
+    for (const u32 base : { SE_R1_NORMAL_HQ, SE_R1_NORMAL_LQ })
+    {
+        const ShaderElement* E = S.E[base]._get();
+        if (!E || E->passes.size() != 1 || E->flags.bStrictB2F)
+            return false;
+    }
+    const pcstr name = pass_program_name(*lamp->passes[0]);
+    return strstr(name, "add_point") || strstr(name, "add_spot");
+#else
+    return false;
+#endif
+}
+
+void CRender::add_r1p_lit(dxRender_Visual* visual, const Fmatrix* xform)
+{
+    auto& lit = r1p_lit;
+    const u32 element = get_imm_context().o.phase == PHASE_POINT ? SE_R1_LPOINT : SE_R1_LSPOT;
+    if (!light_element(*visual->shader, element))
+        return;
+    if (visual->r1p_lamp_id != lit.id)
+    {
+        visual->r1p_lamp_id = lit.id;
+        visual->r1p_lamp_mask = visual->r1p_lamp_done = 0;
+    }
+    // Лампа мала рядом с куском уровня: шейдер считал бы её на каждой точке куска, отдельный проход -- только там, где свет.
+    if (lit.bit && visual->vis.sphere.R < lit.range * 2.f && r1p_mergeable(*visual, element))
+        visual->r1p_lamp_mask |= lit.bit;
+    int matrix = -1;
+    if (xform)
+    {
+        matrix = int(lit.xforms.size());
+        lit.xforms.push_back(*xform);
+    }
+    lit.items.push_back({ visual, matrix });
+}
+
+void CRender::begin_r1p_lit(CBackend& cmd_list, const dxRender_Visual& visual)
+{
+#if defined(USE_VK)
+    r1p_lit.picked = 0;
+    if (!r1p_lit.drawing || visual.r1p_lamp_id != r1p_lit.id || !visual.r1p_lamp_mask || !cmd_list.hemi.c_r1p_lamps)
+        return;
+    u32 ids = 0, bits = 0, taken = 0;
+    for (u32 i = 0; i < r1p_lit.count && taken < r1p_lit.PER_DRAW; ++i)
+    {
+        if (!(visual.r1p_lamp_mask & (1u << i)))
+            continue;
+        ids = ids * 16 + i + 1;
+        bits |= r1p_lit.spot_mask & (1u << i) ? 512 : 256;
+        r1p_lit.picked |= 1u << i;
+        ++taken;
+    }
+    cmd_list.set_c(cmd_list.hemi.c_r1p_lamps, float(ids), 0.f, 0.f, 0.f);
+    g_vk_r1p_lamps = bits;
+#endif
+}
+
+void CRender::end_r1p_lit(dxRender_Visual& visual)
+{
+#if defined(USE_VK)
+    if (r1p_lit.picked && g_vk_r1p_lamps)
+        visual.r1p_lamp_done |= u8(r1p_lit.picked);
+    g_vk_r1p_lamps = 0;
+#endif
 }
 
 void CLightR_Manager::add(light* L)

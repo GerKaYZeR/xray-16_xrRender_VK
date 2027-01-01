@@ -91,6 +91,12 @@ VkFormat vk_format_from_d3d(D3DFORMAT format)
     case D3DFMT_A16B16G16R16F: return VK_FORMAT_R16G16B16A16_SFLOAT;
     case D3DFMT_A32B32G32R32F: return VK_FORMAT_R32G32B32A32_SFLOAT;
 
+    case D3DFMT_D16:
+        // Карты теней R1P: вдвое меньше памяти и чтений. Годится, где чип сглаживает край тени и у этого формата.
+        if (vk_format_supports(VK_FORMAT_D16_UNORM, VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
+                    VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT))
+            return VK_FORMAT_D16_UNORM;
+        [[fallthrough]];
     case D3DFMT_D24S8:
     case D3DFMT_D24X8:
         return vk_format_supports(VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT)

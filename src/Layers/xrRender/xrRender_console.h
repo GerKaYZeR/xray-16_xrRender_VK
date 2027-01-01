@@ -171,10 +171,12 @@ extern ECORE_API int ps_r1_light_cull;
 extern ECORE_API int ps_r1p_torch_shadow;
 extern ECORE_API u32 ps_r1p_lamp_shadows;
 extern ECORE_API u32 ps_r1p_lamps;
+extern ECORE_API int ps_r1p_lamps_merge;
 extern ECORE_API int ps_r1p_lamp_walls;
 extern ECORE_API int ps_r1_grass_lamps;
 extern ECORE_API int ps_r1p_lamp_cut;
 extern ECORE_API u32 ps_r1p_parallax;
+extern ECORE_API int ps_r1p_shadow_16;
 extern ECORE_API u32 ps_r_upscale; // растяжка кадра меньше экрана: 0 -- обычная, 1 -- SGSR 1, 2 -- FSR 1
 extern ECORE_API int ps_r_upscale_sharp; // резкость растяжки, 0-100
 // Для шейдеров (upscale_sharp): RCAS -- множитель 0-1, SGSR 1 -- сила края от 1. На 87 -- значения авторов: 2^-0.2 и 2.
@@ -191,6 +193,7 @@ extern ECORE_API float ps_r1p_shafts_power;
 extern ECORE_API float ps_r1p_ao;
 extern ECORE_API float ps_r1p_refl_power;
 extern ECORE_API float ps_r1p_water_shore;
+extern ECORE_API int ps_r1p_shore_map;
 extern ECORE_API int ps_r_ssr_mode;
 extern ECORE_API const xr_token qr_ssr_mode_token[];
 extern ECORE_API int ps_r1_vbsplit;

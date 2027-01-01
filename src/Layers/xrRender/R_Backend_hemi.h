@@ -13,6 +13,7 @@ public:
     R_constant* c_camo_data; //--#SM+#--
     R_constant* c_custom_data; //--#SM+#--
     R_constant* c_entity_data; //--#SM+#--
+    R_constant* c_r1p_lamps{}; // R1P: номера ламп предмета
 
 public:
     explicit R_hemi(CBackend& cmd_list_in);

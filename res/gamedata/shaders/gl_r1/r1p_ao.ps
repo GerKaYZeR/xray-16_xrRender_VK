@@ -26,7 +26,7 @@ void main()
 	frame_size	= ivec2(r1p_copy_region.xy * float2(textureSize(s_depth0, 0)) + 0.5);
 	highp ivec2	p	= ivec2(r1_v_TEXCOORD0.xy * float2(frame_size));
 	highp float3	P	= view_pos(p);
-	SV_Target	= float4(1.0, 0.0, 0.0, P.z);
+	SV_Target	= float4(1.0, P.z, 0.0, 0.0);	// цель лучей солнца, в ней два канала
 	if (P.z > AO_DIST || P.z < 0.8)		// ближе -- руки и оружие
 		return;
 

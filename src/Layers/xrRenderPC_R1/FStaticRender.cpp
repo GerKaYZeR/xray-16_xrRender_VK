@@ -34,7 +34,7 @@ CRender RImplementation;
 // Проход добавочного света (точечный источник или прожектор). Шейдеры без своего варианта для этого прохода -- частицы и
 // экранные эффекты -- отдают сюда обычный, и огонь с дымом рисовались заново на каждый источник рядом: пересвет, лишняя
 // закраска и шов по краю ножниц света (LightPPA.cpp). Одинаковые элементы менеджер ресурсов хранит в одном экземпляре.
-static ShaderElement* light_element(const Shader& shader, u32 id)
+ShaderElement* light_element(const Shader& shader, u32 id)
 {
     ShaderElement* E = shader.E[id]._get();
     if (ps_r1p && E && (E == shader.E[SE_R1_NORMAL_LQ]._get() || E == shader.E[SE_R1_NORMAL_HQ]._get()))
@@ -158,6 +158,9 @@ void CRender::create()
     Resources->RegisterConstantSetup("r1p_lshadow", &r1p_lshadow_binder_params);
     Resources->RegisterConstantSetup("r1p_lsdepth", &r1p_lshadow_binder_depth);
     Resources->RegisterConstantSetup("r1p_lspos", &r1p_lshadow_binder_pos);
+    Resources->RegisterConstantSetup("r1p_lamp_ids", &r1p_lamp_ids_binder);
+    Resources->RegisterConstantSetup("r1p_lamp", &r1p_lamp_data_binder);
+    Resources->RegisterConstantSetup("r1p_lamp_spot", &r1p_lamp_spots_binder);
     Resources->RegisterConstantSetup("r1p_wet", &r1p_wet_binder);
     Resources->RegisterConstantSetup("r1p_wet_now", &r1p_wet_now_binder);
     Resources->RegisterConstantSetup("r1p_sun_path", &r1p_sun_path_binder);
@@ -795,6 +798,7 @@ void CRender::Calculate()
     update_r1p_sun_path();
     update_r1p_wetness();
     render_r1p_sun_shadow();
+    update_r1p_hints();
 
     if (ProcessHOMTask)
     {
@@ -986,6 +990,7 @@ void CRender::Calculate()
         BasicStats.Projectors.Begin();
         L_Projector->calculate();
         BasicStats.Projectors.End();
+        L_Dynamic->collect_r1p();
     }
 
     // End calc
@@ -1081,7 +1086,11 @@ START_PROFILE("r1/graph0")
         r1_dlight_tcgen = r1_spot.tcgen;
     }
     dsgraph.render_hud(); // hud
+    r1p_lit.drawing = r1p_lit.count && L_Dynamic->r1p_ready();
+    if (r1p_lit.drawing)
+        RCache.set_Constants((R_constant_table*)nullptr);
     dsgraph.render_graph(0); // normal level
+    r1p_lit.drawing = false;
 STOP_PROFILE
 START_PROFILE("r1/details")
     if (Details)
@@ -1133,7 +1142,9 @@ START_PROFILE("r1/graph1")
         r1_dlight_scale = r1_spot.scale;
         r1_dlight_tcgen = r1_spot.tcgen;
     }
+    r1p_lit.drawing = r1p_lit.count && L_Dynamic->r1p_ready();
     dsgraph.render_graph(1); // normal level, secondary priority
+    r1p_lit.drawing = false;
     L_Dynamic->render(1); // additional light sources, secondary priority
 STOP_PROFILE
     dsgraph.PortalTraverser.fade_render(); // faded-portals

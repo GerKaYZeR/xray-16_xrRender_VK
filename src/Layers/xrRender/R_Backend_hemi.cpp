@@ -14,6 +14,7 @@ void R_hemi::unmap()
     c_camo_data = nullptr; //--#SM+#--
     c_custom_data = nullptr; //--#SM+#--
     c_entity_data = nullptr; //--#SM+#--
+    c_r1p_lamps = nullptr;
 }
 
 void R_hemi::set_pos_faces(float posx, float posy, float posz)

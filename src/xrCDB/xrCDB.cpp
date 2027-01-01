@@ -4,6 +4,7 @@
 #include "stdafx.h"
 
 #include "xrCDB.h"
+#include "xrCDB_wide.h"
 #include "xrCore/Threading/Lock.hpp"
 #include "xrCore/xr_file_backed.h"
 
@@ -29,6 +30,7 @@ MODEL::~MODEL()
 {
     syncronize(); // maybe model still in building
     status = S_INIT;
+    wide_drop(this);
     xr_delete(tree);
     free_tris();
     tris_count = 0;
@@ -136,6 +138,7 @@ void MODEL::build_internal(Fvector* V, u32 Vcnt, TRI* T, u32 Tcnt, build_callbac
 
     free_verts();
     free_tris();
+    wide_drop(this);
     xr_delete(tree);
 
     // verts
@@ -305,6 +308,7 @@ bool MODEL::deserialize(pcstr fileName, bool skipCrc32Check /*= false*/, deseria
 
     free_verts();
     free_tris();
+    wide_drop(this);
     xr_delete(tree);
 
     verts = xr_alloc<Fvector>(verts_count);
@@ -330,6 +334,7 @@ void MODEL::deserialize_tree(IReader* rstream)
 {
     R_ASSERT(rstream);
 
+    wide_drop(this);
     xr_delete(tree);
 
     tree = xr_new<OPCODE_Model>();

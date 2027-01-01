@@ -1,4 +1,5 @@
 #define R1P_PARALLAX
+#define R1P_LAMP_POINT
 #include "common.h"
 
 half4 _main(vf_point I)
@@ -22,11 +23,11 @@ half4 _main(vf_point I)
 #else
 	half4 t_base		= tex2D(s_base,I.tc0);
 #endif
-	half4 t_att1 		= tex2D(s_lmap,I.tc1);	// point-att
-	half4 t_att2 		= tex2D(s_att, I.tc2);	// point-att
 #ifdef R1P
 	half4 t_att 		= half4(half3(r1p_point_att(I.pos_w.xyz)), 0.0);
 #else
+	half4 t_att1 		= tex2D(s_lmap,I.tc1);	// point-att
+	half4 t_att2 		= tex2D(s_att, I.tc2);	// point-att
 	half4 t_att 		= half4(t_att1.rgb*t_att2.rgb, 0.0);
 #endif
 

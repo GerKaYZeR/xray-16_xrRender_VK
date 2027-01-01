@@ -1,4 +1,8 @@
+#define R1P_LAMPS
 #define R1P_PARALLAX
+#ifdef R1P
+#include "mip_dither.h"	// до common.h: выборки R1P берут отсюда tex2Dm
+#endif
 #include "common.h"
 #include "mip_dither.h"
 #ifdef R1_FL
@@ -63,7 +67,7 @@ half4 _main(v2p I)
 	half	fine	= 1.0;
 	if (I.sky < 0.5 && abs(I.tan_w.w) >= 0.001) {
 		fine	= 1.0 - smoothstep(9.0, 14.0, distance(I.pos_w.xyz, eye_position));
-		if (fine <= 0.0) {
+		if (fine <= 0.0 && !r1p_known_lamps) {
 			if (t_base.a <= r1_ffp.x)
 				return half4(0.0);
 			light	= max(light - I.sun * (1.0 - r1p_sun_lite(I.pos_w.xyz, I.norm_w.xyz, 1.0)), 0.0);
@@ -86,7 +90,8 @@ half4 _main(v2p I)
 	half2	wet	= r1p_wetness_at(I.sky - 1.0, I.norm_w.xyz, I.pos_w.xyz);
 	N	= r1p_wet_normal(N, I.norm_w.xyz, wet, I.pos_w.xyz);
 	relief	= mix(relief, 1.0, wet.y);
-	half	sh	= r1p_parallax_shadow(I.tc0, r1p_sun_shadow(I.pos_w.xyz, I.norm_w.xyz));	// тень солнца и выступов
+	half	sh	= r1p_parallax_shadow(I.tc0, r1p_known_lamps && fine <= 0.0
+		? r1p_sun_lite(I.pos_w.xyz, I.norm_w.xyz, 1.0) : r1p_sun_shadow(I.pos_w.xyz, I.norm_w.xyz));	// тень солнца и выступов
 	light		= max(light - I.sun * (1.0 - sh), 0.0);	// c0 -- весь свет вершины, солнце в нём отдельно в sun
 	light	       *= mix(1.0, relief, fine);
 	if (I.sky > 0.5 || abs(I.tan_w.w) < 0.001) {	// не дерево: в листве глубина соседних точек случайна
@@ -115,6 +120,7 @@ half4 _main(v2p I)
 #endif
 
 #ifdef R1P
+	r1p_lamps(t_base, N, I.norm_w.xyz, wet, I.pos_w.xyz);
 	final	= final * r1p_wet_dark(wet) + r1p_wet_reflect(N, view_dir, wet, I.pos_w.xyz)
 		+ L_sun_color * (spec * lit * sh * 0.4 * wet.x);	// блик плёнки не красится материалом
 #endif
@@ -170,6 +176,9 @@ void main()
 	I.tan_w = r1_v_TEXCOORD6;
 #endif
 	SV_Target = r1_ps_final(_main(I), r1_v_FOG.x);
+#ifdef R1P
+	SV_Target.rgb += r1p_lamps_lit;
+#endif
 #ifdef R1_FL
 	SV_Target = r1_fl_add(SV_Target);
 #endif
