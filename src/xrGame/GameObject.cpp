@@ -378,7 +378,7 @@ void CGameObject::OnEvent(NET_Packet& P, u16 type)
         */
         SHit HDS;
         HDS.PACKET_TYPE = type;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         // Отладка формата попадания оригинального ЧН 1.5.10: сырые байты.
         {
             extern int g_net_compat_dump;

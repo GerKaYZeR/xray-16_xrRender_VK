@@ -1,5 +1,5 @@
 #include "StdAfx.h"
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 extern int g_sv_security;
 #endif
 #include "xrServer.h"
@@ -17,7 +17,7 @@ void xrServer::Process_event_activate(
     Msg("---Artefact activate (parent = %d) (item = %d)", id_parent, id_entity);
 #endif // #ifndef MASTER_GOLD
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (!e_parent || !e_entity)
         return;
     {

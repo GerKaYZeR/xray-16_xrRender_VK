@@ -242,7 +242,7 @@ u32 CLevel::Objects_net_Save(NET_Packet* _Packet, u32 start, u32 max_object_size
         //		Msg			("save:iterating:%d:%s, size[%d]",P->ID(),*P->cName(), Packet.w_tell() );
         if (P && !P->getDestroy() && P->net_SaveRelevant())
         {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             const u32 object_begin = Packet.w_tell();
             const u32 overruns_before = g_net_packet_overruns;
 #endif
@@ -260,7 +260,7 @@ u32 CLevel::Objects_net_Save(NET_Packet* _Packet, u32 start, u32 max_object_size
             }
 #endif
             Packet.w_chunk_close16(position);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             if (P->ID() == 0) // персонаж: по этой строке видно, не обрезаны ли его данные
                 Msg("* Сохранение: данные персонажа %u байт, с %u байта пакета", Packet.w_tell() - object_begin, object_begin);
             // Данные объекта не влезли в остаток пакета: лишнее NET_Packet::w молча отбрасывает, и сохранение
@@ -309,7 +309,7 @@ void CLevel::ClientSave()
 // extern	XRPHYSICS_API	float		phTimefactor;
 extern BOOL g_SV_Disable_Auth_Check;
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 void net_cs_remap_event(u8* data, u32 size, bool incoming); // Level_network_messages.cpp
 #endif
 
@@ -318,7 +318,7 @@ void CLevel::Send(NET_Packet& P, u32 dwFlags, u32 dwTimeout)
 {
     if (IsDemoPlayStarted() || IsDemoPlayFinished())
         return;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (g_xrmpe_server_addon[0] && !OnServer() && P.B.count >= 2)
     {
         string256 hex{};
@@ -434,7 +434,7 @@ pureFrame* g_pNetProcessor = &NET_processor;
 
 const int ConnectionTimeOut = 60000; // 1 min
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 // Хеш файлов (FS.auth_get) у порта свой: шейдеры GL под Vulkan, скрипты
 // порта, моды. Сервер OpenXRay на ПК сверяет его со своим и отказывает
 // («Data verification failed»), пока на нём не включён
@@ -503,7 +503,7 @@ bool CLevel::Connect2Server(const char* options)
         FS.auth_generate(tmp_ignore, tmp_check);
     }
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     m_auth_try = 0;
 retry_auth:
     m_auth_rejected = false;
@@ -533,7 +533,7 @@ retry_auth:
             P.w_u8(0);
             P.w_stringZ("Data verification failed. Cheater?");
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             m_auth_try = u32(-2); // сервер молчит -- дело не в хеше, перебирать нечего
             MainMenu()->SetNetFailReason("ui_st_net_fail_timeout");
 #endif
@@ -549,7 +549,7 @@ retry_auth:
     }
     Msg("%c client : connection %s - <%s>", m_bConnectResult ? '*' : '!', m_bConnectResult ? "accepted" : "rejected",
         m_sConnectResult.c_str());
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (!m_bConnectResult && m_auth_rejected && !Server)
     {
         u64 candidates[16];
@@ -606,7 +606,7 @@ void CLevel::OnBuildVersionChallenge()
 #ifdef USE_DEBUG_AUTH
     u64 auth = MP_DEBUG_AUTH;
     Msg("* Sending auth value ...");
-#elif defined(XR_PLATFORM_ANDROID)
+#elif defined(XR_NET_UDP)
     u64 candidates[16];
     const u32 count = net_auth_candidates(candidates, 16);
     const u64 auth = candidates[std::min(m_auth_try, count - 1)];
@@ -615,7 +615,7 @@ void CLevel::OnBuildVersionChallenge()
     u64 auth = FS.auth_get();
 #endif //#ifdef DEBUG
     P.w_u64(auth);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Клиент xrMPE после хеша шлёт: u32 число аддонов (1), u8 0, имя аддона, u8 0 (по дампу настоящего клиента).
     if (g_xrmpe_server_addon[0])
     {
@@ -639,7 +639,7 @@ void CLevel::OnConnectResult(NET_Packet* P)
     ClientID tmp_client_id;
     P->r_clientID(tmp_client_id);
     SetClientID(tmp_client_id);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (!result)
         Msg("* Сеть: отказ сервера, код %u, попытка сверки %u: %s", u32(res1), m_auth_try, ResultStr);
 #endif
@@ -648,7 +648,7 @@ void CLevel::OnConnectResult(NET_Packet* P)
         m_bConnectResult = false;
         switch (res1)
         {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         // Оригинальный ЧН присылает отказ по сверке с другим кодом причины.
         default:
             if (res1 == ecr_data_verification_failed || !strstr(ResultStr, "Data verification failed"))
@@ -657,7 +657,7 @@ void CLevel::OnConnectResult(NET_Packet* P)
 #endif
         case ecr_data_verification_failed: // Standart error
         {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             // Отказ по хешу файлов: Connect2Server попробует следующий вариант,
             // окно ошибки -- только после последнего.
             u64 candidates[16];
@@ -669,7 +669,7 @@ void CLevel::OnConnectResult(NET_Packet* P)
 #endif
             if (strstr(ResultStr, "Data verification failed. Cheater?"))
             {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
                 if (!MainMenu()->m_net_fail_reason.size())
                     MainMenu()->SetNetFailReason("ui_st_net_fail_files");
 #endif

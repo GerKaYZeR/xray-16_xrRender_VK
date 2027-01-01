@@ -18,7 +18,7 @@ class shared_str;
 
 const u32 NET_PacketSizeLimit = 16 * 1024;
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 // Чтений за концом NET_Packet: при разборе чужого формата (оригинальный сервер
 // ЧН) клиент видит, что разобрал сообщение не так, и отключается с причиной.
 extern XRCORE_API u32 g_net_packet_overruns;
@@ -89,7 +89,7 @@ public:
 
     void construct(const void* data, unsigned size)
     {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         // Размер присылает другая сторона: больше буфера -- не копировать
         // (иначе запись за буфером и чужой код на устройстве).
         if (size > sizeof(B.data))
@@ -274,7 +274,7 @@ public:
     void r_dir(Fvector& A);
 
     void r_sdir(Fvector& A);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Строка -- только в массив известного размера (r_stringZ_s): указатель без
     // размера давал переполнение буфера строкой из сети.
     template <size_t N>

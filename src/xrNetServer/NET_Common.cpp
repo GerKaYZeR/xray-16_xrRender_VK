@@ -4,6 +4,10 @@
 #include "NET_Messages.h"
 #include "xrCore/Threading/Lock.hpp"
 
+#if defined(XR_NET_UDP) && !defined(XR_PLATFORM_ANDROID)
+XRNETSERVER_API bool g_xrmpe_mode = false;
+#endif
+
 /*
 #ifdef DEBUG
 void PrintParsedPacket(pcstr message, u16 message_type, const void* packet_data, u32 packet_size)
@@ -73,7 +77,7 @@ MultipacketSender::~MultipacketSender()
 void MultipacketSender::SendPacket(const void* packet_data, u32 packet_sz, u32 flags, u32 timeout)
 {
     _buf_cs->Enter();
-#if defined(XR_PLATFORM_WINDOWS) || defined(XR_PLATFORM_ANDROID)
+#if defined(XR_PLATFORM_WINDOWS) || defined(XR_NET_UDP)
     //PrintParsedPacket("-- LL Sending:", 1, packet_data, packet_sz);
 
     Buffer* buf = &_buf;
@@ -188,7 +192,7 @@ void MultipacketReciever::RecievePacket(const void* packet_data, u32 packet_sz, 
     MultipacketHeader* header = (MultipacketHeader*)packet_data;
     if (packet_sz <= sizeof(MultipacketHeader))
         return;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Оригинальный сервер ЧН 1.5.10 шлёт пакеты больше 32 КБ -- буфер на стеке
     // переполнялся (порча стека). Размер после распаковки -- u16 заголовка.
     thread_local xr_vector<u8> buffer;
@@ -207,7 +211,7 @@ void MultipacketReciever::RecievePacket(const void* packet_data, u32 packet_sz, 
 
     const u32 unpacked = Compressor.Decompress(
         data, data_capacity, (u8*)packet_data + sizeof(MultipacketHeader), packet_sz - sizeof(MultipacketHeader));
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (header->unpacked_size > unpacked)
     {
         Msg("! Сеть: пакет обрезан (%u из %u байт), пропущен", unpacked, u32(header->unpacked_size));
@@ -249,7 +253,7 @@ void MultipacketReciever::RecievePacket(const void* packet_data, u32 packet_sz, 
 
         if (is_multi_packet)
             dat += sizeof(u16);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (dat + size > data + header->unpacked_size)
         {
             Msg("! Сеть: вложенный пакет за концом склейки, пропущен");

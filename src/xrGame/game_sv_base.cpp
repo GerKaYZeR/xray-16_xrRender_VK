@@ -286,7 +286,7 @@ void game_sv_GameState::net_Export_State(NET_Packet& P, ClientID to)
     P.w_u8(u8(g_sv_base_iVotingEnabled & 0xff));
     P.w_u8(u8(net_sv_control_hit));
     P.w_u8(u8(g_bCollectStatisticData));
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (g_xrmpe_mode)
         P.w_u8(0); // xrMPE: лишний байт состояния (game_cl_GameState+0xab у клиента мода)
 #endif
@@ -330,7 +330,7 @@ void game_sv_GameState::net_Export_Update(NET_Packet& P, ClientID id_to, ClientI
     net_Export_GameTime(P);
 };
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 // xrMPE: сдвиг времени окружения для удалённых клиентов, часы (проверка гипотезы о смещении времени у ПК).
 int g_xrmpe_env_shift_hours = 0;
 #endif
@@ -342,7 +342,7 @@ void game_sv_GameState::net_Export_GameTime(NET_Packet& P)
     P.w_u64(GetGameTime());
     P.w_float(GetGameTimeFactor());
     // Syncronize EnvironmentGameTime
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     {
         u64 env_time = GetEnvironmentGameTime();
         if (g_xrmpe_mode && g_xrmpe_env_shift_hours && m_gametime_export_to.value())
@@ -802,7 +802,7 @@ bool game_sv_GameState::CheckNewPlayer(xrClientData* CL)
     char const* error_msg = NULL;
     ClientID tmp_client_id(CL->ID);
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // xrMPE: аккаунтов GameSpy нет -- ПК-клиент мода сообщает «онлайн-профиль», это не ошибка.
     if (g_xrmpe_mode)
     {

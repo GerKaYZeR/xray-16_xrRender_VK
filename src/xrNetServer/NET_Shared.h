@@ -25,7 +25,12 @@
 XRNETSERVER_API extern ClientID BroadcastCID;
 
 XRNETSERVER_API extern Flags32 psNET_Flags;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP) && !defined(XR_PLATFORM_ANDROID)
+// Кооператив xrMPE собран только под Android (LocatorAPI.h); на ПК режима нет, и флаг всегда опущен.
+extern XRNETSERVER_API bool g_xrmpe_mode;
+#endif
+
+#if defined(XR_NET_UDP)
 // Сервер -- оригинальный ЧН 1.5.10 (exe GSC), а не OpenXRay: он шлёт настройку
 // на 12 байт. Часть игровых сообщений у него в прежнем формате.
 XRNETSERVER_API extern bool g_net_original_cs;
@@ -76,7 +81,7 @@ public:
 
 #if defined(XR_PLATFORM_WINDOWS)
     void Update(DPN_CONNECTION_INFO& CI);
-#elif defined(XR_PLATFORM_ANDROID)
+#elif defined(XR_NET_UDP)
     void Update(u32 rtt_ms, u32 retried, u32 dropped, u32 msgs_received, u32 msgs_sent);
 #endif
 

@@ -9,7 +9,7 @@
 
 struct ip_address;
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 namespace dp8
 {
 class client;
@@ -58,7 +58,7 @@ protected:
         ~HOST_NODE() noexcept;
 
         shared_str dpSessionName;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         u32 dp_ip{}; // откуда ответил сервер
         u16 dp_port{};
         u8 dp_instance[16]{};
@@ -71,7 +71,7 @@ protected:
     Lock* net_csEnumeration;
     xr_vector<HOST_NODE> net_Hosts;
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     dp8::client_iface* NET{};
     IPureClient_dp8* net_bridge{};
     bool dp8_connect(pcstr server_name, pcstr password, pcstr user_name, pcstr user_pass, int sv_port, int cl_port,

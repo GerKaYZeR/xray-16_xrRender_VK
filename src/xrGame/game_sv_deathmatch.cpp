@@ -724,7 +724,7 @@ void game_sv_Deathmatch::OnPlayerReady(ClientID id)
     {
         xrClientData* xrCData = (xrClientData*)m_server->ID_to_client(id);
         game_PlayerState* ps = get_id(id);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         Msg("~ сеть: сервер, готов игрок %u: пропуск=%d мёртв=%d наблюдатель=%d", u32(id.value()), int(ps->IsSkip()),
             int(ps->testFlag(GAME_PLAYER_FLAG_VERY_VERY_DEAD)), int(ps->testFlag(GAME_PLAYER_FLAG_SPECTATOR)));
 #endif
@@ -946,7 +946,7 @@ void game_sv_Deathmatch::CheckItem(game_PlayerState* ps, PIItem pItem, xr_vector
 void game_sv_Deathmatch::OnPlayerBuyFinished(ClientID id_who, NET_Packet& P)
 {
     game_PlayerState* ps = get_id(id_who);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (!ps)
         return;
 #endif
@@ -955,7 +955,7 @@ void game_sv_Deathmatch::OnPlayerBuyFinished(ClientID id_who, NET_Packet& P)
     VERIFY2(e_Actor || ps->testFlag(GAME_PLAYER_FLAG_VERY_VERY_DEAD),
         make_string("server entity of actor not found (GameID = 0x%08x)", ps->GameID).c_str());
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     const s32 carried_value = CarriedItemsValue(e_Actor);
 #endif
     DestroyAllPlayerItems(id_who);
@@ -963,7 +963,7 @@ void game_sv_Deathmatch::OnPlayerBuyFinished(ClientID id_who, NET_Packet& P)
 
     s32 moneyDif;
     P.r_s32(moneyDif);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     moneyDif = LimitBuyMoney(ps, moneyDif, carried_value);
 #endif
 
@@ -978,7 +978,7 @@ void game_sv_Deathmatch::OnPlayerBuyFinished(ClientID id_who, NET_Packet& P)
         u8 tempItemId;
         P.r_u8(tempGroupId);
         P.r_u8(tempItemId);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         // Список покупок присылает клиент: несуществующий предмет -- мимо
         // (иначе R_ASSERT в GetItemName роняет хост), и не больше 64 штук.
         if (!P.r_elapsed() && i + 1 != itemsCount)

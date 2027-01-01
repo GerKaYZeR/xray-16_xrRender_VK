@@ -799,7 +799,7 @@ void game_sv_mp::ChargeAmmo(CSE_ALifeItemWeapon* weapon, LPCSTR ammo_string,
     }
 }
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 s32 game_sv_mp::CarriedItemsValue(CSE_Abstract* actor)
 {
     s64 value = 0;

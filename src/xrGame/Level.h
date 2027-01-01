@@ -217,7 +217,7 @@ private:
     bool m_bConnectResultReceived;
     bool m_bConnectResult;
     xr_string m_sConnectResult;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     u32 m_auth_try{}; // какой по счёту хеш файлов отправлен серверу (net_pc_auth)
     bool m_auth_rejected{};
 #endif

@@ -124,7 +124,7 @@ void game_cl_Deathmatch::net_import_state(NET_Packet& P)
     for (u16 t_it = 0; t_it < t_count; ++t_it)
     {
         game_TeamState ts;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (g_net_original_cs)
         {
             // Оригинальный ЧН пишет команду без выравнивания: s32 + u16.
@@ -136,7 +136,7 @@ void game_cl_Deathmatch::net_import_state(NET_Packet& P)
         P.r(&ts, sizeof(game_TeamState));
         teams.push_back(ts);
     };
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Командный режим без двух команд -- состояние разобрано не так (чужой
     // формат сервера); код режима обращается к teams[0] и teams[1].
     if (Type() != eGameIDDeathmatch && Type() != eGameIDCooperative && Type() != eGameIDDefence && teams.size() < 2)
@@ -185,7 +185,7 @@ IBuyWnd* game_cl_Deathmatch::InitBuyMenu(const shared_str& BasePriceSection, s16
         Team = local_player->team;
     };
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     const s16 team_idx = ModifyTeam(Team);
     cl_TeamStruct* pTeamSect = &TeamList[(team_idx < 0 || team_idx >= s16(TeamList.size())) ? 0 : team_idx];
 #else
@@ -204,7 +204,7 @@ CUISkinSelectorWnd* game_cl_Deathmatch::InitSkinMenu(s16 Team)
         Team = local_player->team;
     };
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     const s16 team_idx = ModifyTeam(Team);
     cl_TeamStruct* pTeamSect = &TeamList[(team_idx < 0 || team_idx >= s16(TeamList.size())) ? 0 : team_idx];
 #else

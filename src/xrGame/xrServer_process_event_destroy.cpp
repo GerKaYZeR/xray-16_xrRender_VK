@@ -44,7 +44,7 @@ void xrServer::Process_event_destroy(NET_Packet& P, ClientID sender, u32 time, u
     R_ASSERT(e_dest);
     xrClientData* c_dest = e_dest->owner; // клиент, чей юнит
     xrClientData* c_from = ID_to_client(sender); // клиент, кто прислал
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Собственный клиент сервера может уничтожать серверные объекты (A-Life, владельца нет). Чужой запрос -- мимо,
     // не падение.
     const bool from_local = c_from && c_from->flags.bLocal;
@@ -82,7 +82,7 @@ void xrServer::Process_event_destroy(NET_Packet& P, ClientID sender, u32 time, u
         {
             const u16 child_id = *e_dest->children.begin();
             Process_event_destroy(P, sender, time, child_id, pEventPack);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             // Ребёнок не ушёл из списка (пропущен) -- убираем, иначе цикл бесконечен и стек переполняется.
             if (!e_dest->children.empty() && *e_dest->children.begin() == child_id)
                 e_dest->children.erase(e_dest->children.begin());

@@ -98,7 +98,7 @@ server_updates_compressor::server_updates_compressor()
 {
     const u32 need_to_reserve = (start_compress_buffer_size / sizeof(m_acc_buff.B.data)) + 1;
     m_ready_for_send.reserve(need_to_reserve);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Память (3.12): 300 пакетов по 16 КБ заранее, в одиночной игре не нужных вовсе; остальные добавит
     // goto_next_dest.
     for (u32 i = 0; i < 1; ++i)

@@ -27,8 +27,8 @@ target_sources(xrNetServer PRIVATE
     empty/NET_Server.h
 )
 
-# Android: DirectPlay 8 по сети без Windows -- совместим с ПК-сервером и ПК-клиентом.
-if (ANDROID)
+# DirectPlay 8 по сети без Windows -- совместим с ПК-сервером и ПК-клиентом. Телефоны и ПК с Linux.
+if (UNIX)
     target_sources(xrNetServer PRIVATE
         dplay8/dp8.cpp
         dplay8/dp8.h

@@ -3,7 +3,7 @@
 
 #define DPNSEND_IMMEDIATELLY 0x0100
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 // Значения DPNSEND_* из dplay8.h: сетевой слой Android (dplay8/dp8.h) их понимает.
 #define DPNSEND_NOCOMPLETE 0x0002
 #define DPNSEND_GUARANTEED 0x0008
@@ -14,7 +14,7 @@
 IC u32 net_flags(
     bool bReliable = false, bool bSequental = true, bool bHighPriority = false, bool bSendImmediatelly = false)
 {
-#if defined(XR_PLATFORM_WINDOWS) || defined(XR_PLATFORM_ANDROID)
+#if defined(XR_PLATFORM_WINDOWS) || defined(XR_NET_UDP)
     return (bReliable ? DPNSEND_GUARANTEED : DPNSEND_NOCOMPLETE) | (bSequental ? 0 : DPNSEND_NONSEQUENTIAL) |
         (bHighPriority ? DPNSEND_PRIORITY_HIGH : 0) | (bSendImmediatelly ? DPNSEND_IMMEDIATELLY : 0);
 #else // XXX: multiplayer on other platforms...
@@ -23,7 +23,7 @@ IC u32 net_flags(
 }
 
 // xrMPE (g_xrmpe_mode) использует свои сигнатуры системных сообщений (проверено по xrNetServer.dll мода).
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 XRCORE_API extern bool g_xrmpe_mode;
 inline u32 net_sys_sign1() { return g_xrmpe_mode ? 0x15092018u : 0x12071980u; }
 inline u32 net_sys_sign2() { return g_xrmpe_mode ? 0x18012020u : 0x26111975u; }

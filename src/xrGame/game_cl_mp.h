@@ -188,7 +188,7 @@ public:
 
     //// VOTING
     virtual bool IsVotingActive() { return m_bVotingActive; };
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Нижний ряд колеса «Снаряжение» (CInput::TouchMpButton): что сейчас доступно.
     u32 TouchMpAbilities();
     virtual BOOL CanCallBuyMenu() { return FALSE; }

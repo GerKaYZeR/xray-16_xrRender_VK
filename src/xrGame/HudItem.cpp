@@ -39,7 +39,7 @@ IFactoryObject* CHudItem::_construct()
 
 CHudItem::~CHudItem()
 {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // См. CHudItemObject::net_Destroy: худ не должен пережить свой предмет
     if (g_player_hud)
     {
@@ -125,7 +125,7 @@ void CHudItem::SwitchState(u32 S)
     }
 }
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 #include "xrNetServer/NET_Shared.h"
 #include "inventory_item.h"
 // Смена оружия на сервере оригинала (3.10): состояния предметов ведёт сервер событиями, а наш
@@ -165,7 +165,7 @@ void CHudItem::OnEvent(NET_Packet& P, u16 type)
 
 void CHudItem::OnStateSwitch(u32 S, u32 oldState)
 {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     {
         extern int g_net_compat_dump;
         if (g_net_compat_dump && !IsGameTypeSingle())

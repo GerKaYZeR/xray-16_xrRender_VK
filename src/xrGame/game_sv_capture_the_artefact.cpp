@@ -851,7 +851,7 @@ void game_sv_CaptureTheArtefact::OnPlayerSelectTeam(NET_Packet& P, ClientID send
     s8 prev_team = l_pC->ps->team;
     s8 selectedTeam;
     P.r_s8(selectedTeam);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Только существующая команда или -1 (любая).
     if (selectedTeam != -1 && teams.find(static_cast<ETeam>(selectedTeam)) == teams.end())
         return;

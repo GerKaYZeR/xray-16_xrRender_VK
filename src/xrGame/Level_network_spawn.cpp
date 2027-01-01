@@ -18,7 +18,7 @@ void CLevel::cl_Process_Spawn(NET_Packet& P)
     P.r_stringZ(s_name);
 
     // Create DC (xrSE)
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     {
         extern XRNETSERVER_API char g_xrmpe_server_addon[128];
         // Сервер ПК-мода: мир (A-life) пока не разбираем, формат его данных не сверен -- берём только mp_* (игроки, их вещи).
@@ -33,7 +33,7 @@ void CLevel::cl_Process_Spawn(NET_Packet& P)
     }
 #endif
     CSE_Abstract* E = F_entity_Create(s_name.c_str());
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (!E)
     {
         Msg("! Сеть: объект секции %.64s не создан -- пропущен", s_name.c_str());
@@ -142,7 +142,7 @@ void CLevel::g_sv_Spawn(CSE_Abstract* E)
 // Msg				("--spawn--CREATE: %f ms",1000.f*T.GetAsync());
 
 //	T.Start		();
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (!O)
     {
         Msg("! Failed to create object %s", E->s_name.c_str());
@@ -156,7 +156,7 @@ void CLevel::g_sv_Spawn(CSE_Abstract* E)
             client_spawn_manager().clear(O->ID());
         Objects.Destroy(O);
         Msg("! Failed to spawn entity '%s'", E->s_name.c_str());
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         return; // объект уничтожен: OnSpawn ниже получил бы освобождённый указатель
 #endif
     }

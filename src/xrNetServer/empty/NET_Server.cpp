@@ -11,14 +11,14 @@
 #include <unordered_map>
 #include <chrono>
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 #include "xrmpe_desc.h"
 #if defined(XR_GNS)
 #include "../dplay8/gns.h"
 #endif
 #include "../dplay8/dp8_xray.h"
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 XRNETSERVER_API int g_net_sv_dump = 0;
 static void sv_dump(pcstr what, u32 id, const void* data, u32 size)
 {
@@ -201,7 +201,7 @@ IClient::IClient(CTimer* timer)
 IClient::~IClient() {}
 
 struct ClientStatisticImpl {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     u32 rtt, retried, dropped;
 #endif
     u32 mps_receive, mps_receive_base;
@@ -234,7 +234,7 @@ IClientStatistic::~IClientStatistic()
     xr_delete(m_pimpl);
 }
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 void IClientStatistic::Update(u32 rtt_ms, u32 retried, u32 dropped, u32 msgs_received, u32 msgs_sent)
 {
     const u32 time_global = TimeGlobal(m_pimpl->device_timer);
@@ -305,21 +305,21 @@ IClient* IPureServer::ID_to_client(ClientID ID, bool ScanAll)
     return nullptr;
 }
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 namespace
 {
 // Ограничение потока от клиента: пакеты и байты в секунду (ведро с пополнением). Честный игрок шлёт
 // десятки пакетов в секунду; поток за пределом -- заливка, из-за неё сервер встаёт для всех.
 struct rate_bucket
 {
-    double packets = 600.0, bytes = 1.5e6;
+    double packets = 2000.0, bytes = 1.5e6;
     u64 last_ms = 0;
     u32 dropped = 0;
     u32 window_start_s = 0;
 };
 std::mutex g_rate_lock;
 std::unordered_map<u32, rate_bucket> g_rate;
-constexpr double RATE_PACKETS_PER_S = 300.0, RATE_PACKETS_BURST = 600.0;
+constexpr double RATE_PACKETS_PER_S = 300.0, RATE_PACKETS_BURST = 2000.0; // с запасом на разом догнавшие пакеты после обрыва связи
 constexpr double RATE_BYTES_PER_S = 600e3, RATE_BYTES_BURST = 1.5e6;
 constexpr u32 RATE_DROPS_TO_KICK = 3000;
 
@@ -364,7 +364,7 @@ void rate_forget(u32 id)
 
 void IPureServer::_Recieve(const void* data, u32 data_size, u32 param)
 {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (!SV_Client || SV_Client->ID.value() != param)
     {
         bool kick = false;
@@ -520,7 +520,7 @@ IPureServer::EConnect IPureServer::Connect(pcstr options, GameDescriptionData& g
 
         // Set server-player info
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         // DirectPlay 8 по сети (dplay8/dp8.h): та же сессия, что у ПК-сервера.
         dp8::app_desc desc;
         desc.flags = dp8::SESSION_CLIENT_SERVER | dp8::SESSION_NODPNSVR;
@@ -612,14 +612,14 @@ void IPureServer::Disconnect()
         BannedList_Save();
         IpList_Unload();
     }
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     dp8_close();
 #endif
 }
 
 HRESULT IPureServer::net_Handler(u32 dwMessageType, PVOID pMessage)
 {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     auto* m = static_cast<dp8_sv_message*>(pMessage);
     switch (dwMessageType)
     {
@@ -707,7 +707,7 @@ HRESULT IPureServer::net_Handler(u32 dwMessageType, PVOID pMessage)
     return S_OK;
 }
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 void IPureServer::dp8_close()
 {
     if (NET)
@@ -742,7 +742,7 @@ void IPureServer::SendTo_Buf(ClientID id, void* data, u32 size, u32 dwFlags, u32
 
 void IPureServer::SendTo_LL(ClientID ID /*DPNID ID*/, void* data, u32 size, u32 dwFlags, u32 dwTimeout)
 {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     sv_dump("->", ID.value(), data, size);
 #endif
     //	if (psNET_Flags.test(NETFLAG_LOG_SV_PACKETS)) pSvNetLog->LogData(TimeGlobal(device_timer), data, size);
@@ -754,7 +754,7 @@ void IPureServer::SendTo_LL(ClientID ID /*DPNID ID*/, void* data, u32 size, u32 
     }
 
     // send it
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (NET)
     {
         const dp8::hresult hr = NET->send_to(ID.value(), data, size, dwFlags);
@@ -860,7 +860,7 @@ bool IPureServer::HasBandwidth(IClient* C)
     HRESULT hr;
     if (psNET_ServerUpdate != 0 && (dwTime - C->dwTime_LastUpdate) > dwInterval) {
         // check queue for "empty" state
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         hr = S_OK;
         u32 dwPending = NET ? NET->send_queue(C->ID.value()) : 0;
 #else
@@ -885,7 +885,7 @@ bool IPureServer::HasBandwidth(IClient* C)
 void IPureServer::UpdateClientStatistic(IClient* C)
 {
     // Query network statistic for this client
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     dp8::link_stats s;
     if (!psNET_direct_connect && NET && NET->stats(C->ID.value(), s))
         C->stats.Update(s.rtt_ms, s.retried, s.dropped, s.msgs_received, s.msgs_sent);
@@ -918,7 +918,7 @@ bool IPureServer::DisconnectClient(IClient* C, pcstr Reason)
     if (!C)
         return false;
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (NET)
         NET->destroy_client(C->ID.value(), Reason, xr_strlen(Reason) + 1);
 #endif
@@ -966,7 +966,7 @@ bool IPureServer::DisconnectAddress(const ip_address& Address, pcstr reason)
 
 bool IPureServer::GetClientAddress(ClientID ID, ip_address& Address, u32* pPort)
 {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     dp8::address a;
     if (!NET || !NET->client_address(ID.value(), a))
         return false;

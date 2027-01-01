@@ -30,6 +30,7 @@ namespace dp8
 {
 #if defined(DP8_STANDALONE)
 int test_loss = 0; // проверка: процент теряемых входящих датаграмм
+std::atomic<bool> test_outage{ false }; // проверка: связи нет совсем
 int test_fuzz = 0; // проверка: процент входящих датаграмм, которые портятся случайно (dp8_fuzz)
 #endif
 
@@ -232,7 +233,8 @@ constexpr u32 PLAYER_CLIENT = 0x0002; // dwFlags CONNECT_INFO: клиент
 
 constexpr size_t MAX_PAYLOAD = 1360; // меньше MTU с заголовком и масками
 constexpr u32 WINDOW = 32; // кадров в полёте
-constexpr u32 MAX_RETRIES = 10;
+constexpr u32 LOST_AFTER = 25000; // столько кадр повторяется без ответа, потом связь считается потерянной
+constexpr u32 MAX_RTO = 1000;     // реже не повторять: иначе после возврата связи игра стоит ещё до 5 секунд
 constexpr u32 CONNECT_TIMEOUT = 10000;
 constexpr u32 KEEPALIVE_IDLE = 10000;
 constexpr u32 HOLE_TIMEOUT = 600;
@@ -372,6 +374,7 @@ struct connection
     u64 last_recv{};
     u8 peer_nseq{};      // следующий номер отправителя по его последнему кадру
     u64 hole_since{};    // с какого момента впереди next_recv есть недошедшие кадры
+    bool peer_unreliable{}; // собеседник шлёт и ненадёжные кадры (настоящий DirectPlay): их он не повторяет
 
     u32 srtt{ 100 };
     bool rtt_valid{};
@@ -654,7 +657,7 @@ public:
             if (n < 2)
                 return;
         }
-        if (test_loss && int(rng()() % 100) < test_loss)
+        if (test_outage || (test_loss && int(rng()() % 100) < test_loss))
             return;
 #endif
         if (p[0] == 0)
@@ -666,7 +669,15 @@ public:
         connection* c = find(from);
         if (c)
         {
-            c->last_recv = now_ms();
+            const u64 now = now_ms();
+            // Связь вернулась после пропуска: повторить сейчас, а не через 5 секунд, до которых вырос шаг повторов.
+            if (now - c->last_recv > 1000)
+                for (tx_frame& f : c->inflight)
+                {
+                    f.retries = std::min<u32>(f.retries, 2);
+                    f.next_retry = std::min(f.next_retry, now + 10);
+                }
+            c->last_recv = now;
             c->stats.bytes_received += u32(n);
         }
         if (p[0] & CFRAME)
@@ -991,6 +1002,8 @@ public:
 
         if (u8(u8(seq + 1) - c.peer_nseq) < 128)
             c.peer_nseq = u8(seq + 1);
+        if (!(command & CMD_RELIABLE))
+            c.peer_unreliable = true;
         const u8 ahead = u8(seq - c.next_recv);
         if (ahead >= 64)
             c.ack_now = true; // старый повтор: подтвердить ещё раз
@@ -1255,7 +1268,7 @@ public:
         u32 base = std::max<u32>(250, c.srtt * 5 / 2 + 50);
         if (retries > 2)
             base <<= std::min<u32>(retries - 2, 5);
-        return std::min<u32>(base, 5000);
+        return std::max(std::min(base, MAX_RTO), std::min<u32>(c.srtt * 5 / 2 + 50, 5000)); // медленную сеть не заваливать
     }
 
     void transmit(connection& c, const tx_frame& f, bool poll)
@@ -1426,7 +1439,7 @@ public:
                 {
                     if (f.sacked || now < f.next_retry)
                         continue;
-                    if (f.retries >= MAX_RETRIES)
+                    if (now - f.first_sent > LOST_AFTER)
                     {
                         dp_log("! dp8: %s не отвечает -- соединение потеряно", c.addr.to_string().c_str());
                         drop(c, false, "кадр не подтверждён после всех повторов");
@@ -1444,10 +1457,13 @@ public:
                 {
                     // Дыра в приёме. Оригинальный DirectPlay не повторяет потерянные ненадёжные кадры и сообщает об этом
                     // лишь в маске следующего кадра с данными; если следом ничего не идёт (потерян хвост), мы ждали вечно --
-                    // приём вставал на ~минуту (7.11). Повтор надёжного кадра пришёл бы за десятки мс, так что дыру
-                    // старше HOLE_TIMEOUT считаем потерянной.
+                    // приём вставал на ~минуту (7.11). Дыру старше HOLE_TIMEOUT считаем потерянной -- но только у такого
+                    // собеседника. Наша сторона шлёт всё надёжно и повторяет до подтверждения или разрыва: при потерях
+                    // третий повтор идёт позже HOLE_TIMEOUT, и приёмник молча выбрасывал нужные сообщения (появление
+                    // объекта, событие) -- миры расходились, и игра вылетала или отключалась (проверка: 10% потерь,
+                    // пропадало 5 сообщений из 1500).
                     const u8 gap = u8(c.peer_nseq - c.next_recv);
-                    if (gap >= 1 && gap < 64 && !c.rx[c.next_recv].present && !c.rx[c.next_recv].lost)
+                    if (c.peer_unreliable && gap >= 1 && gap < 64 && !c.rx[c.next_recv].present && !c.rx[c.next_recv].lost)
                     {
                         if (!c.hole_since)
                             c.hole_since = now;

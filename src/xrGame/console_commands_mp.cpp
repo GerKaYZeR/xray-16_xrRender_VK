@@ -3,7 +3,7 @@
 #include "xrEngine/xr_ioc_cmd.h"
 #include "Level.h"
 #include "xrServer.h"
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 extern int g_net_compat_dump; // Level_network_messages.cpp
 #endif
 #include "game_cl_base.h"
@@ -199,7 +199,7 @@ public:
     virtual void Info(TInfo& I) { xr_strcpy(I, "player kill"); }
 };
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 // Отладка сети с оригинальным ЧН: net_cs_game_event <номер> <байты hex> --
 // GE_GAME_EVENT с заданным игровым событием и содержимым, от текущего объекта.
 // net_cs_action <код>: GE_INV_ACTION с кодом действия оригинального ЧН как
@@ -2214,7 +2214,7 @@ void register_mp_console_commands()
     CMD4(CCC_Integer, "net_sv_gpmode", &psNET_GuaranteedPacketMode, 0, 2);
     CMD3(CCC_Mask, "net_sv_log_data", &psNET_Flags, NETFLAG_LOG_SV_PACKETS);
     CMD3(CCC_Mask, "net_cl_log_data", &psNET_Flags, NETFLAG_LOG_CL_PACKETS);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     {
         // Отладка сети с оригинальным ЧН -- в user.ltx не пишется: однажды
         // включённая, она оставалась навсегда и писала тысячи файлов пакетов.
@@ -2299,7 +2299,7 @@ void register_mp_console_commands()
     CMD1(CCC_StartTimeEnvironment, "sv_setenvtime");
 
     CMD1(CCC_SVSetWeather, "sv_setweather");
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     {
         extern int g_xrmpe_ps_variant;
         extern int g_xrmpe_env_shift_hours;
@@ -2331,7 +2331,7 @@ void register_mp_console_commands()
 #endif // MASTER_GOLD
 
     CMD4(CCC_Integer, "sv_artefact_spawn_force", &g_SV_Force_Artefact_Spawn, 0, 1);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Хеши файлов ПК-клиента OpenXRay через пробел (Level_network.cpp). В
     // user.ltx не пишется: иначе значения из новой сборки не применятся.
     class CCC_NetPcAuth : public CCC_String

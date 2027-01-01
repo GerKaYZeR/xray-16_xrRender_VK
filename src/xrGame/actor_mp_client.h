@@ -15,7 +15,7 @@ private:
     // bool					m_i_am_dead;
     float prev_cam_inert_value;
     static const float cam_inert_value;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // С какого момента слот своего актёра от сервера оригинального ЧН
     // расходится с нашим (0 -- совпадает); см. net_Import.
     u32 m_cs_slot_mismatch_since{};

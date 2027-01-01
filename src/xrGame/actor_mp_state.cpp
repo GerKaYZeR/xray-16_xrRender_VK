@@ -1,13 +1,13 @@
 #include "StdAfx.h"
 #include "xrNetServer/NET_Shared.h"
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 extern thread_local bool g_net_cs_io; // xrServer_cs_compat.cpp
 #endif
 #include "actor_mp_state.h"
 
 #define USE_LOGIC_ACCELERATION
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 // Слоты оригинального ЧН 1.5.10 -- с нуля (нож 0, пистолет 1, винтовка 2...),
 // «нет активного» -- все единицы (в 4 битах -- 15). У нас: «нет» -- 0, нож 1...
 // Без перевода чужое оружие было не в руках, а своё сервер не видел.
@@ -187,7 +187,7 @@ void actor_mp_state_holder::write(NET_Packet& packet)
         packet.w_float(m_state.model_yaw); // packet.w_float_q8	(m_state.model_yaw		,0.f	,PI_MUL_2);
     if (check(camera_yaw_flag))
     {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (g_net_original_cs || g_net_cs_io) // оригинальный ЧН 1.5.10 пишет углы камеры полным float
             packet.w_float(m_state.camera_yaw);
         else
@@ -197,7 +197,7 @@ void actor_mp_state_holder::write(NET_Packet& packet)
     } // packet.w_float		(m_state.camera_yaw						);
     if (check(camera_pitch_flag))
     {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (g_net_original_cs || g_net_cs_io) // оригинальный ЧН 1.5.10 пишет углы камеры полным float
             packet.w_float(m_state.camera_pitch);
         else
@@ -207,7 +207,7 @@ void actor_mp_state_holder::write(NET_Packet& packet)
     } // packet.w_float		(m_state.camera_pitch					);
     if (check(camera_roll_flag))
     {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (g_net_original_cs || g_net_cs_io) // оригинальный ЧН 1.5.10 пишет углы камеры полным float
             packet.w_float(m_state.camera_roll);
         else
@@ -286,7 +286,7 @@ void actor_mp_state_holder::read(NET_Packet& packet)
         packet.r_float(m_state.model_yaw); // packet.r_float_q8	(m_state.model_yaw,0.f,PI_MUL_2			);
     if (check(camera_yaw_flag))
     {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (g_net_original_cs || g_net_cs_io) // оригинальный ЧН 1.5.10 пишет углы камеры полным float
             packet.r_float(m_state.camera_yaw);
         else
@@ -296,7 +296,7 @@ void actor_mp_state_holder::read(NET_Packet& packet)
     } // packet.r_float		(m_state.camera_yaw						);
     if (check(camera_pitch_flag))
     {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (g_net_original_cs || g_net_cs_io) // оригинальный ЧН 1.5.10 пишет углы камеры полным float
             packet.r_float(m_state.camera_pitch);
         else
@@ -306,7 +306,7 @@ void actor_mp_state_holder::read(NET_Packet& packet)
     } // packet.r_float		(m_state.camera_pitch					);
     if (check(camera_roll_flag))
     {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (g_net_original_cs || g_net_cs_io) // оригинальный ЧН 1.5.10 пишет углы камеры полным float
             packet.r_float(m_state.camera_roll);
         else

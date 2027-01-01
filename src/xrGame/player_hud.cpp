@@ -180,7 +180,7 @@ void attachable_hud_item::update(bool bForce)
     if (IKinematicsAnimated* ka = m_model->dcast_PKinematicsAnimated())
     {
         ka->UpdateTracks();
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         {
             // net_cam_log 1: что смешано на модели предмета в этом кадре (дрожание оружия, 20.10)
             extern int g_net_cam_log;
@@ -857,7 +857,7 @@ void player_hud::update(const Fmatrix& cam_trans)
 
 u32 player_hud::anim_play(u16 part, const MotionID& M, BOOL bMixIn, const CMotionDef*& md, float speed, IKinematicsAnimated* itemModel)
 {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     {
         extern int g_net_cam_log;
         if (g_net_cam_log)
@@ -973,7 +973,7 @@ void player_hud::update_inertion(Fmatrix& trans) const
 
         st_last_dir.mad(diff_dir, _tendto_speed * Device.fTimeDelta);
         origin.mad(diff_dir, _origin_offset);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         {
             extern int g_net_cam_log;
             if (g_net_cam_log)
@@ -1046,7 +1046,7 @@ void player_hud::detach_item_idx(u16 idx)
 {
     if (nullptr == attached_item(idx))
         return;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     {
         extern int g_net_compat_dump;
         if (g_net_compat_dump && !IsGameTypeSingle())

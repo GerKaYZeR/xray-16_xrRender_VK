@@ -86,7 +86,7 @@ game_PlayerState::~game_PlayerState()
 bool game_PlayerState::testFlag(u16 f) const { return !!(flags__ & f); }
 void game_PlayerState::setFlag(u16 f) { flags__ |= f; }
 void game_PlayerState::resetFlag(u16 f) { flags__ &= ~(f); }
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 // xrMPE: у игрока в пакетах ПК-мода (по дампу его клиента) после времени смерти -- ещё 3 байта (0, 0, 0xff),
 // а после блока аккаунта -- ещё 8 байт. Вариант: 0 -- как в OpenXRay, 1 -- 3 байта только перед аккаунтом
 // (в полном состоянии), 2 -- 3 байта всегда. Переключается консолью xrmpe_ps_variant.
@@ -107,7 +107,7 @@ static void xrmpe_ps_read_extra3(NET_Packet& P)
 
 void game_PlayerState::net_Export(NET_Packet& P, BOOL Full)
 {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Раскладка ПК-мода xrMPE (по дизассемблеру и дампам его сервера): u16 признак полного (бит 0), u8 команда,
     // 4×s16, s32 деньги, u8 ранг, u16 флаги, u16 пинг, u16 id, s8 скин, u8 голос, u16 ?, u32 время, u8 ?, [аккаунт].
     // У OpenXRay: u8 признак, af_count вместо второго байта признака -- байты сдвигали деньги и "смерти" (счётчик -6144),
@@ -130,7 +130,7 @@ void game_PlayerState::net_Export(NET_Packet& P, BOOL Full)
     P.w_u8(rank);
     if (!mpe)
         P.w_u8(af_count);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     {
         // Игрок-наблюдатель до спавна у нас помечен "мёртвым"; ПК-мод кооператива видит это как гибель
         // персонажа ("Игра окончена: один из персонажей погиб"). Наблюдатель ещё не умер.
@@ -148,7 +148,7 @@ void game_PlayerState::net_Export(NET_Packet& P, BOOL Full)
     P.w_s8(skin);
     P.w_u8(m_bCurrentVoteAgreed);
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (mpe)
         P.w_u16(0);
     // варианты 3/4/5: время смерти -- 0 / 0xFFFFFFFF / время со старта; у сервера ПК -- время со старта
@@ -167,12 +167,12 @@ void game_PlayerState::net_Export(NET_Packet& P, BOOL Full)
 #endif
     if (Full)
     {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (g_xrmpe_mode && g_xrmpe_ps_variant == 1)
             xrmpe_ps_write_extra3(P);
 #endif
         m_account.net_Export(P);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (g_xrmpe_mode && g_xrmpe_ps_variant == 1)
             for (int i = 0; i < 8; ++i)
                 P.w_u8(0);
@@ -180,7 +180,7 @@ void game_PlayerState::net_Export(NET_Packet& P, BOOL Full)
     }
 };
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 // Игрок в сообщениях оригинального ЧН 1.5.10 (по дампам с его серверов):
 // имя сразу после признака полного обновления; после денег -- 2 байта (опыт);
 // af_count нет; профиля GameSpy в конце нет.
@@ -223,14 +223,14 @@ static void net_Import_original_cs(game_PlayerState* ps, NET_Packet& P)
 
 void game_PlayerState::net_Import(NET_Packet& P)
 {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (g_net_original_cs)
     {
         net_Import_original_cs(this, P);
         return;
     }
 #endif
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     const bool mpe = g_xrmpe_mode && g_xrmpe_ps_variant >= 2;
 #else
     const bool mpe = false;
@@ -267,12 +267,12 @@ void game_PlayerState::net_Import(NET_Packet& P)
         std::ignore = P.r_u8();
     if (bFullUpdate)
     {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (g_xrmpe_mode && g_xrmpe_ps_variant == 1)
             xrmpe_ps_read_extra3(P);
 #endif
         m_account.net_Import(P);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (g_xrmpe_mode && g_xrmpe_ps_variant == 1)
             for (int i = 0; i < 8; ++i)
                 P.r_u8();
@@ -282,14 +282,14 @@ void game_PlayerState::net_Import(NET_Packet& P)
 
 void game_PlayerState::skip_Import(NET_Packet& P)
 {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (g_net_original_cs)
     {
         net_Import_original_cs(nullptr, P);
         return;
     }
 #endif
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     const bool mpe = g_xrmpe_mode && g_xrmpe_ps_variant >= 2;
 #else
     const bool mpe = false;
@@ -321,12 +321,12 @@ void game_PlayerState::skip_Import(NET_Packet& P)
         std::ignore = P.r_u8();
     if (bFullUpdate)
     {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (g_xrmpe_mode && g_xrmpe_ps_variant == 1)
             xrmpe_ps_read_extra3(P);
 #endif
         player_account::skip_Import(P);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (g_xrmpe_mode && g_xrmpe_ps_variant == 1)
             for (int i = 0; i < 8; ++i)
                 P.r_u8();

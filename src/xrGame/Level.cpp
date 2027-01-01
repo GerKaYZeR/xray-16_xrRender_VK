@@ -79,7 +79,7 @@ CLevel::CLevel()
     ZoneScoped;
 
     g_bDebugEvents = strstr(Core.Params, "-debug_ge") != nullptr;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     g_net_cs_compat_allowed = ClearSkyMode;
 #endif
     game_events = xr_new<NET_Queue_Event>();
@@ -546,7 +546,7 @@ void CLevel::OnFrame()
     stats.BulletManagerCommit.Begin();
     BulletManager().CommitEvents();
     stats.BulletManagerCommit.End();
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     extern bool g_net_protocol_error;
     if (g_net_protocol_error)
     {

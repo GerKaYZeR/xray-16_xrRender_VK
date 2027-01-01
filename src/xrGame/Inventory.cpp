@@ -659,7 +659,7 @@ void CInventory::SendActionEvent(u16 cmd, u32 flags)
 
     NET_Packet P;
     pActor->u_EventGen(P, GE_INV_ACTION, pActor->ID());
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Оригинальный ЧН 1.5.10 читает код действия как s32 (как в «Тени Чернобыля»), а не u16:
     // с u16 сервер оригинала не менял оружие (проверено на выделенном сервере 3.10:
     // net_cs_action с s32 переключает, с u16 -- нет).

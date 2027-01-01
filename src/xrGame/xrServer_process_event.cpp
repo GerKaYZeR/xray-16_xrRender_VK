@@ -13,7 +13,7 @@
 #include "Hit.h"
 #include "xrServerEntities/xrMessages.h"
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 extern int g_sv_security;
 // События, которые удалённый клиент вправе прислать серверу. Исходящие от клиента: действия его собственного
 // игрока. Всё, что порождает сам сервер (деньги, перемещение, смерть, ограничения, видимость, статусы
@@ -124,7 +124,7 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
     P.r_u16(destination);
 
     CSE_Abstract* receiver = game->get_entity_from_eid(destination);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (g_xrmpe_mode)
     {
         xrClientData* const f = ID_to_client(sender);
@@ -138,7 +138,7 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
         }
     }
 #endif
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Защита сервера: что удалённому клиенту делать с чужими объектами и состоянием игры нельзя.
     {
         xrClientData* const from = ID_to_client(sender);
@@ -199,7 +199,7 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
             CL->net_Ready = TRUE;
         if (SV_Client)
             SendTo(SV_Client->ID, P, net_flags(TRUE, TRUE));
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         {
             // ПК-мод xrMPE: действия с инвентарём игрок выполняет по эху сервера.
             extern bool g_xrmpe_mode;
@@ -216,7 +216,7 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
     case GE_RESPAWN:
     {
         CSE_Abstract* E = receiver;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (E && !E->s_flags.is(M_SPAWN_OBJECT_PHANTOM))
             break;
 #endif
@@ -268,7 +268,7 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
             break;
         if (0xffff != e_entity->ID_Parent)
             break; // this item already taken
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (!e_parent || e_parent->owner != ID_to_client(sender))
             break; // чужой или несуществующий получатель
 #endif
@@ -319,7 +319,7 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
     {
         CSE_Visual* visual = smart_cast<CSE_Visual*>(receiver);
         VERIFY(visual);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (!visual)
             break;
 #endif
@@ -379,7 +379,7 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
         game->on_death(e_dest, e_src);
 
         xrClientData* c_src = e_src->owner; // клиент, чей юнит убил
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (!c_src || !c_src->owner)
             break;
 #endif
@@ -418,7 +418,7 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
     }
     break;
     case GE_CHANGE_POS: {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (!SV_Client)
             break;
 #endif
@@ -514,7 +514,7 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
     {
         CSE_Abstract* e_dest = receiver;
         CSE_ALifeTraderAbstract* pTa = smart_cast<CSE_ALifeTraderAbstract*>(e_dest);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (!pTa) // наблюдатель, ещё не созданный или не торговец -- денег нет
             break;
 #endif
@@ -526,7 +526,7 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
     }
     break;
     default:
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         // Событие чужого формата (клиент оригинального ЧН): не ронять сервер.
         Msg("! Сервер: событие %u от клиента 0x%08x не поддерживается -- пропущено", u32(type), sender.value());
 #else

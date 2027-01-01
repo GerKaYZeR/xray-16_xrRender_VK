@@ -70,7 +70,7 @@ protected:
     // void				SpawnWeaponForActor		(u16 actorId,  LPCSTR N, bool isScope, bool isGrenadeLauncher, bool
     // isSilencer);
     void SetCanOpenBuyMenu(ClientID id);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Защита сервера: разницу денег при покупке присылает клиент. Сколько вещей на игроке стоило до покупки --
     // верхняя граница того, что он мог получить назад; ниже нуля -- не больше, чем у него есть.
     s32 CarriedItemsValue(CSE_Abstract* actor);

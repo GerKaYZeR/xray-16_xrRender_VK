@@ -13,7 +13,7 @@ void NET_Packet::w(const void* p, u32 count)
     R_ASSERT(inistream == NULL || w_allow);
     VERIFY(p && count);
     VERIFY(B.count + count < NET_PacketSizeLimit);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Пакет, собранный из присланных данных (пересылка, перевод форматов),
     // не должен выйти за буфер.
     if (count > sizeof(B.data) || B.count > sizeof(B.data) - count)
@@ -139,7 +139,7 @@ u32 NET_Packet::r_begin(u16& type) // returns time of receiving
 void NET_Packet::w_seek(u32 pos, const void* p, u32 count)
 {
     VERIFY(p && count && (pos + count <= B.count));
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (count > B.count || pos > B.count - count)
         return;
 #endif
@@ -154,7 +154,7 @@ void NET_Packet::r_seek(u32 pos)
     VERIFY(pos <= B.count);
     //VERIFY(pos < B.count);
     r_pos = pos;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (r_pos > B.count)
         r_pos = B.count;
 #endif
@@ -166,7 +166,7 @@ u32 NET_Packet::r_tell()
     return r_pos;
 }
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 XRCORE_API u32 g_net_packet_overruns = 0;
 #endif
 
@@ -174,7 +174,7 @@ void NET_Packet::r(void* p, u32 count)
 {
     R_ASSERT(inistream == NULL);
     VERIFY(p && count);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (count > B.count || r_pos > B.count - count)
     {
         // За концом -- нули, а не старое содержимое буфера.
@@ -201,7 +201,7 @@ bool NET_Packet::r_eof()
 u32 NET_Packet::r_elapsed()
 {
     INI_ASSERT(r_elapsed)
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (r_pos >= B.count)
         return 0;
 #endif
@@ -211,7 +211,7 @@ u32 NET_Packet::r_elapsed()
 void NET_Packet::r_advance(u32 size)
 {
     INI_ASSERT(r_advance)
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (size > B.count || r_pos + size > B.count)
     {
         ++g_net_packet_overruns;
@@ -439,7 +439,7 @@ void NET_Packet::r_sdir(Fvector& A)
     A.mul(s);
 }
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 u32 NET_Packet::string_length(bool& terminated) const
 {
     terminated = false;
@@ -468,7 +468,7 @@ void NET_Packet::r_stringZ(pstr S)
 
 void NET_Packet::r_stringZ(xr_string& dest)
 {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (!inistream)
     {
         bool terminated;
@@ -495,7 +495,7 @@ void NET_Packet::r_stringZ(xr_string& dest)
 
 void NET_Packet::r_stringZ(shared_str& dest)
 {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (!inistream)
     {
         xr_string tmp;
@@ -519,7 +519,7 @@ void NET_Packet::r_stringZ(shared_str& dest)
 
 void NET_Packet::skip_stringZ()
 {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (!inistream)
     {
         bool terminated;
@@ -567,7 +567,7 @@ void NET_Packet::r_stringZ_s(pstr string, u32 const size)
         return;
     }
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Строка из сети: не длиннее буфера и пакета, всегда с нулём в конце.
     if (!size)
         return;

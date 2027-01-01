@@ -161,7 +161,7 @@ void CActor::OnEvent(NET_Packet& P, u16 type)
     case GE_INV_ACTION:
     {
         u16 cmd;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         extern thread_local bool g_net_cs_io; // xrServer_cs_compat.cpp
         if (g_net_original_cs || g_net_cs_io)
         {

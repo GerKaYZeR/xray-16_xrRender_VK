@@ -6,7 +6,7 @@ void xrServer::PerformSecretKeysSync(xrClientData* xrCL)
 {
     VERIFY(xrCL);
     xrCL->m_last_key_sync_request_seed = m_seed_generator.genrate();
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Оригинальный клиент ЧН 1.5.10 не подтверждает семя, а сразу шлёт
     // зашифрованное (сверку файлов): ключ нужен уже сейчас. Подтверждение от
     // клиента OpenXRay даст тот же ключ.
@@ -64,7 +64,7 @@ void xrServer::OnSecureMessage(NET_Packet& P, xrClientData* xrClSender)
     if (checksum != real_checksum)
         return; // WARNING!: do not add any log messages - security treat!
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (g_xrmpe_mode)
     {
         string512 hex{};

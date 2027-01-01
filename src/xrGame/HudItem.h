@@ -82,7 +82,7 @@ public:
     virtual bool net_Spawn(CSE_Abstract* DC) { return true; };
     virtual void net_Destroy(){};
     virtual void OnEvent(NET_Packet& P, u16 type);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Сервер оригинального ЧН сам решает, что в руках: слот ставим по его событию о состоянии предмета.
     void cs_sync_active_slot(u32 state);
 #endif

@@ -24,7 +24,7 @@ void CUIZoneMap::Init(bool motionIconAttached)
     ZoneScoped;
 
     CUIXml uiXml;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // xrMPE: мини-карта мода (zone_map.xml в пикселях 1080p: рамка, компас с градусами, стрелка игрока)
     extern bool g_xrmpe_mode;
     if (g_xrmpe_mode && !IsGameTypeSingle() && uiXml.Load(CONFIG_PATH, "ui" DELIMITER "zone_map.xml", false))

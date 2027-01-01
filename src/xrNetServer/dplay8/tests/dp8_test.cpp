@@ -13,6 +13,7 @@
 namespace dp8
 {
 extern int test_loss;
+extern std::atomic<bool> test_outage;
 }
 
 using namespace dp8;
@@ -301,8 +302,63 @@ static void run_reject()
     sv.close();
 }
 
-int main()
+// Пропуск связи: соединение живёт, после возврата всё доходит. seconds -- сколько связи нет.
+static void run_outage(int seconds)
 {
+    std::printf("== связи нет %d с\n", seconds);
+    test_loss = 0;
+    app_desc d;
+    d.flags = SESSION_CLIENT_SERVER;
+    d.application = guid::random();
+    d.session_name = u"x";
+    d.max_players = 4;
+    sv_handler sh;
+    server sv;
+    CHECK(sv.host(d, 25446, &sh) == OK);
+    client cl;
+    CHECK(cl.bind(25447) == OK);
+    address to;
+    resolve("127.0.0.1", 25446, to);
+    cl_handler ch;
+    app_desc want;
+    want.application = d.application;
+    app_desc s;
+    std::string reply;
+    CHECK(cl.connect(to, want, u"a", "x", 1, &ch, s, reply) == OK);
+    CHECK(wait_for([&] { std::lock_guard<std::mutex> g(sh.m); return sh.player != 0; }, 3000));
+    std::uint32_t id;
+    {
+        std::lock_guard<std::mutex> g(sh.m);
+        id = sh.player;
+    }
+    const auto start = std::chrono::steady_clock::now();
+    const auto passed = [&] { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count(); };
+    std::uint32_t sent = 0;
+    while (passed() < 1000 + seconds * 1000)
+    {
+        test_outage = passed() > 500 && passed() < 500 + seconds * 1000;
+        const auto msg = make_msg(sent, 200);
+        cl.send(msg.data(), 200, 8);
+        sv.send_to(id, msg.data(), 200, 8);
+        ++sent;
+        std::this_thread::sleep_for(std::chrono::milliseconds(33));
+    }
+    test_outage = false;
+    const bool all = wait_for([&] { return sh.next == sent && ch.next == sent; }, 8000);
+    std::printf("   отправлено %u, дошло %u и %u, догнало за %lld мс после возврата, разрывов %d\n", sent, sh.next.load(), ch.next.load(),
+        (long long)(passed() - 500 - seconds * 1000), ch.terminated.load() + sh.destroyed.load());
+    CHECK(all && !ch.terminated && !sh.destroyed && !sh.bad && !ch.bad);
+    cl.close();
+    sv.close();
+}
+
+int main(int argc, char** argv)
+{
+    if (argc > 1)
+    {
+        run_outage(std::atoi(argv[1]));
+        return failures ? 1 : 0;
+    }
     run(0, false);
     run(10, false);
     run(25, true);

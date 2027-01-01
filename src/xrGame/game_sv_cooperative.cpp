@@ -102,7 +102,7 @@ void game_sv_Cooperative::RespawnPlayer(ClientID id_who, bool NoSpectator)
     if (TeamStruct* team = GetTeamData(u8(ps->team)))
         Player_AddMoney(ps, team->m_iM_OnRespawn);
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     {
         // Как у сервера ПК-мода: автомат АК-74 с патронами, а не только нож (оружие и боезапас в худе ПК-клиента).
         extern int g_xrmpe_loadout;

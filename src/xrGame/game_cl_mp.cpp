@@ -343,7 +343,7 @@ constexpr pcstr Color_Teams[3] = {"%c[255,255,240,190]", "%c[255,64,255,64]", "%
 // Номер команды из сети -> индекс в Color_Teams/Color_Teams_u32.
 static int team_color(int team)
 {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     return (team < 0 || team > 2) ? 0 : team;
 #else
     return team;
@@ -450,7 +450,7 @@ void game_cl_mp::TranslateGameMessage(u32 msg, NET_Packet& P)
         {
             mp_anticheat::configs_dumper::complete_callback_t compl_cb =
                 fastdelegate::MakeDelegate(this, &game_cl_mp::SendCollectedData);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             // Сервер просит выгрузить настройки игрока: на устройстве игрока этого не делаем.
             Msg("* Сервер запросил выгрузку настроек -- отказано");
             (void)compl_cb;
@@ -1511,7 +1511,7 @@ void game_cl_mp::reinit_compress_buffer(u32 need_size)
 {
     if (buffer_for_compress && (need_size <= buffer_for_compress_size))
         return;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Размер присылает другой игрок: need_size * 2 не должен переполниться.
     need_size = std::min<u32>(need_size, 64 * 1024 * 1024);
 #endif
@@ -1756,7 +1756,7 @@ void game_cl_mp::decompress_and_save_screenshot(LPCSTR file_name, u8* data, u32 
         Msg("! ERROR: file size to save is 0...");
         return;
     }
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Размер присылает другой игрок: не больше 32 МБ.
     if (file_size > 32 * 1024 * 1024)
     {
@@ -1794,7 +1794,7 @@ void game_cl_mp::decompress_and_process_config(LPCSTR file_name, u8* data, u32 d
         Msg("! ERROR: file size to save is 0...");
         return;
     }
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Размер присылает другой игрок: не больше 32 МБ.
     if (file_size > 32 * 1024 * 1024)
     {

@@ -12,7 +12,7 @@ void CLevel::ProcessCompressedUpdate(NET_Packet& P, const Flags8& compress_type)
     stats.ClientCompressor.Begin();
     while (next_size)
     {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         // Размер куска присылает сервер: не больше того, что есть в пакете, и
         // без словаря распаковывать нечем -- пропустить, а не падать.
         if (next_size > P.r_elapsed() ||
@@ -38,7 +38,7 @@ void CLevel::ProcessCompressedUpdate(NET_Packet& P, const Flags8& compress_type)
         }
         else
         {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             break;
 #else
             NODEFAULT;

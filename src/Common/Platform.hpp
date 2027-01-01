@@ -47,6 +47,11 @@
 #   error Unsupported platform
 #endif
 
+// Сеть по UDP своей реализацией DirectPlay 8 (xrNetServer/dplay8): телефоны и ПК с Linux. Под Windows -- настоящий DirectPlay.
+#if defined(XR_PLATFORM_LINUX)
+#   define XR_NET_UDP
+#endif
+
 #if defined(_M_IX86) || defined(__i386__) || defined(_X86_)
 #   define XR_ARCHITECTURE_X86
 #   define _XRAY_ARCHITECTURE_MARKER "32-bit"

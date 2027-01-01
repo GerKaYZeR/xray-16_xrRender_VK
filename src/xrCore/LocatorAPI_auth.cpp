@@ -18,7 +18,7 @@ void CLocatorAPI::auth_generate(xr_vector<shared_str>& ignore, xr_vector<shared_
     FS.auth_runtime(_o);
 }
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 u64 CLocatorAPI::auth_get_vanilla()
 {
     m_auth_lock->Enter();
@@ -115,7 +115,7 @@ void CLocatorAPI::auth_runtime(void* params)
     CMemoryWriter writer;
     pSettingsAuth->save_as(writer);
     m_auth_code = crc32(writer.pointer(), writer.size());
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     m_auth_code_vanilla = m_auth_code;
     for (const auto& [name, entry] : m_archive_crcs)
     {

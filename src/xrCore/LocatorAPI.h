@@ -294,7 +294,7 @@ private:
 
     Lock* m_auth_lock;
     u64 m_auth_code{};
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Файлы из архивов игры (последний архив перекрывает прежние) -- CRC из
     // заголовка архива. По ним сверка файлов считается так, как у клиента на
     // чистой игре: файлы порта (шейдеры Vulkan, скрипты) в неё не входят.
@@ -456,7 +456,7 @@ public:
 
     void auth_generate(xr_vector<shared_str>& ignore, xr_vector<shared_str>& important);
     u64 auth_get();
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     u64 auth_get_vanilla(); // сверка по одним архивам игры -- как у клиента на чистой игре
     // то же по списку файлов оригинального ЧН 1.5.10; variant: бит 0 -- CRC
     // system.ltx, биты 1-2 -- что сверяется (0 конфиги и шейдеры, 1 шейдеры, 2 конфиги)

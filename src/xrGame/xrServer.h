@@ -65,7 +65,7 @@ public:
     shared_str m_cdkey_digest;
     secure_messaging::key_t m_secret_key;
     s32 m_last_key_sync_request_seed;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Клиент оригинального Clear Sky 1.5.10 (xrServer_cs_compat.cpp).
     bool m_original_cs = false;
     u32 m_cs_sent_tick = 0;
@@ -125,7 +125,7 @@ private:
     server_updates_compressor m_updator;
 
     void MakeUpdatePackets();
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Клиенты оригинального Clear Sky 1.5.10 (xrServer_cs_compat.cpp).
     NET_Packet m_cs_objects;
     u32 m_objects_tick = 0;

@@ -8,7 +8,7 @@
 
 #include "xrGameSpy/xrGameSpy_MainDefs.h"
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 #include "../dplay8/dp8_xray.h"
 #include "xrmpe_desc.h"
 #if defined(XR_GNS)
@@ -164,7 +164,7 @@ void INetQueue::UnlockQ()
 }
 
 const u32 syncQueueSize = 512;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 // Синхронизация времени по интернету (не по локальной сети): 256 замеров при
 // задержке 40 мс и потерях шли минутами -- игрок висел на «Проверка ключа».
 const int syncSamples = 64;
@@ -207,7 +207,7 @@ XRNETSERVER_API int psNET_ClientUpdate = 30; // FPS
 XRNETSERVER_API int psNET_ClientPending = 2;
 XRNETSERVER_API char psNET_Name[32] = "Player";
 XRNETSERVER_API bool psNET_direct_connect = false;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 XRNETSERVER_API bool g_net_original_cs = false;
 XRNETSERVER_API bool g_net_cs_compat_allowed = false;
 #endif
@@ -248,13 +248,13 @@ void IPureClient::_Recieve(const void* data, u32 data_size, u32 /*param*/)
         // Оригинальный сервер ЧН 1.5.10 отвечает на пинг сообщением на 32786
         // байт: первые 20 -- тот же MSYS_PING, дальше довесок.
         if (data_size == sizeof(MSYS_PING)
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             || data_size > sizeof(MSYS_PING) + sizeof(u32)
 #endif
         ) {
             // It is reverted(server) ping
             u32 time = TimerAsync(device_timer);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             if (data_size > sizeof(MSYS_PING))
             {
                 // Длинное сообщение от оригинального сервера ЧН -- его собственный
@@ -270,7 +270,7 @@ void IPureClient::_Recieve(const void* data, u32 data_size, u32 /*param*/)
 
             u32 ping = time - (cfg->dwTime_ClientSend);
             u32 delta = cfg->dwTime_Server + ping / 2 - time;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             {
                 static u32 ping_logged = 0;
                 if (ping_logged < 40 || ping_logged % 50 == 0)
@@ -285,13 +285,13 @@ void IPureClient::_Recieve(const void* data, u32 data_size, u32 /*param*/)
         }
 
         // Оригинальный ЧН 1.5.10 шлёт настройку на 4 байта длиннее (12 байт).
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         const bool cs_setup = g_net_cs_compat_allowed && data_size == sizeof(MSYS_CONFIG) + sizeof(u32);
 #else
         constexpr bool cs_setup = false;
 #endif
         if (data_size == sizeof(MSYS_CONFIG) || cs_setup) {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             g_net_original_cs = cs_setup;
             if (g_net_original_cs)
                 Msg("* Сеть: сервер -- оригинальный Clear Sky 1.5.10");
@@ -299,7 +299,7 @@ void IPureClient::_Recieve(const void* data, u32 data_size, u32 /*param*/)
             net_Connected = EnmConnectionCompleted;
             return;
         }
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         {
             string512 hex{};
             const u8* bytes = static_cast<const u8*>(data);
@@ -314,7 +314,7 @@ void IPureClient::_Recieve(const void* data, u32 data_size, u32 /*param*/)
         Msg("! Unknown system message");
 #endif
     }
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (net_Connected != EnmConnectionCompleted)
     {
         // Сообщение до завершения соединения отбрасывается -- в журнал, чтобы
@@ -365,7 +365,7 @@ IPureClient::IPureClient(CTimer* timer)
 
 IPureClient::~IPureClient()
 {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     dp8_close();
 #endif
     xr_delete(pClNetLog);
@@ -378,7 +378,7 @@ bool IPureClient::Connect(pcstr options)
 {
     R_ASSERT(options);
     net_Disconnected = false;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Режим совместимости с оригинальным ЧН включает только настройка от
     // такого сервера. Одиночная игра подключается напрямую и настройки не
     // получает: без сброса режим переживал сетевую игру -- сдвигал номера
@@ -462,7 +462,7 @@ bool IPureClient::Connect(pcstr options)
     xr_strcat( tmp, user_name_str );
     xr_strcat( tmp, "/" );*/
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (!dp8_connect(server_name, password_str, user_name_str, user_pass, psSV_Port, psCL_Port, bPortWasSet))
             return false;
 #else
@@ -559,7 +559,7 @@ bool IPureClient::Connect(pcstr options)
 
 void IPureClient::Disconnect()
 {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     dp8_close();
     g_net_original_cs = false; // см. Connect
 #endif
@@ -583,7 +583,7 @@ void IPureClient::Disconnect()
 HRESULT IPureClient::net_Handler(u32 dwMessageType, PVOID pMessage)
 {
     // HRESULT     hr = S_OK;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     const auto* m = static_cast<const dp8_cl_message*>(pMessage);
     switch (dwMessageType)
     {
@@ -606,8 +606,8 @@ HRESULT IPureClient::net_Handler(u32 dwMessageType, PVOID pMessage)
     return S_OK;
 }
 
-#if defined(XR_PLATFORM_ANDROID)
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
+#if defined(XR_NET_UDP)
 XRNETSERVER_API char g_xrmpe_server_addon[128] = "";
 #endif
 bool IPureClient::dp8_connect(pcstr server_name, pcstr password, pcstr user_name, pcstr user_pass, int sv_port,
@@ -763,7 +763,7 @@ bool IPureClient::gns_connect(
     string128 addon;
     xrmpe::decode(session.app_reserved.data(), m_game_description, addon);
     Msg("--- Received map name from server: %s", m_game_description.map_name);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     xr_strcpy(g_xrmpe_server_addon, addon);
 #endif
     if (addon[0])
@@ -804,7 +804,7 @@ void IPureClient::OnMessage(void* data, u32 size)
 
     u16 m_type;
     P->r_begin(m_type);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     {
         extern XRNETSERVER_API int g_net_sv_dump;
         static u32 s_cl_dump_count = 0;
@@ -854,7 +854,7 @@ void IPureClient::SendTo_LL(void* data, u32 size, u32 dwFlags, u32 dwTimeout)
 
     net_Statistic.dwBytesSended += size;
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (NET)
     {
         const dp8::hresult hr = NET->send(data, size, dwFlags);
@@ -900,7 +900,7 @@ bool IPureClient::net_HasBandwidth()
     if (0 != psNET_ClientUpdate && (dwTime - net_Time_LastUpdate) > dwInterval) {
         // check queue for "empty" state
         u32 dwPending = 0;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (NET)
             dwPending = NET->send_queue();
 #endif
@@ -922,7 +922,7 @@ bool IPureClient::net_HasBandwidth()
 void IPureClient::UpdateStatistic()
 {
     // Query network statistic for this client
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     dp8::link_stats s;
     if (NET && NET->stats(s))
     {
@@ -943,7 +943,7 @@ void IPureClient::UpdateStatistic()
 void IPureClient::Sync_Thread()
 {
     //***** Ping server
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Как у DirectPlay-версии: пинги по одному, пока не наберётся выборка.
     MSYS_PING clPing;
     net_DeltaArray.clear();
@@ -984,7 +984,7 @@ void IPureClient::Sync_Thread()
 
 void IPureClient::Sync_Average()
 {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     //***** Analyze results
     s64 summary_delta = 0;
     const s32 size = net_DeltaArray.size();
@@ -1035,7 +1035,7 @@ IPureClient::HOST_NODE::HOST_NODE()
 IPureClient::HOST_NODE::HOST_NODE(const HOST_NODE& rhs)
 {
     dpSessionName = rhs.dpSessionName;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     dp_ip = rhs.dp_ip;
     dp_port = rhs.dp_port;
     std::memcpy(dp_instance, rhs.dp_instance, sizeof(dp_instance));
@@ -1045,7 +1045,7 @@ IPureClient::HOST_NODE::HOST_NODE(const HOST_NODE& rhs)
 IPureClient::HOST_NODE::HOST_NODE(HOST_NODE&& rhs) noexcept
 {
     dpSessionName.swap(rhs.dpSessionName);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     dp_ip = rhs.dp_ip;
     dp_port = rhs.dp_port;
     std::memcpy(dp_instance, rhs.dp_instance, sizeof(dp_instance));
@@ -1058,7 +1058,7 @@ IPureClient::HOST_NODE::~HOST_NODE() noexcept
 
 bool IPureClient::GetServerAddress(ip_address& pAddress, u32* pPort)
 {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     *pPort = 0;
     dp8::address a;
     if (!NET || !NET->server_address(a))

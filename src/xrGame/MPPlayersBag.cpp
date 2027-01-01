@@ -22,7 +22,7 @@ void CMPPlayersBag::OnEvent(NET_Packet& P, u16 type)
         P.r_u16(id);
         IGameObject* O = Level().Objects.net_Find(id);
         CInventoryItem* pIItem = smart_cast<CInventoryItem*>(O);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         // Сетевая игра: событие рюкзака раньше спавна предмета -- net_Find вернул null, SIGSEGV (realme RMX3760, ТЧ, 7.12)
         if (!O || !pIItem)
             break;
@@ -41,7 +41,7 @@ void CMPPlayersBag::OnEvent(NET_Packet& P, u16 type)
     {
         P.r_u16(id);
         IGameObject* O = Level().Objects.net_Find(id);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (!O)
             break;
 #endif

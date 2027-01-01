@@ -206,7 +206,7 @@ void xrServer::Update()
     // game update
     game->ProcessDelayedEvent();
     game->Update();
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     StreamObjectsToRemote();
 #endif
 
@@ -269,7 +269,7 @@ void xrServer::SendGameUpdateTo(IClient* client)
     u16 PacketType = M_UPDATE;
     Packet.w_begin(PacketType);
     game->net_Export_Update(Packet, xr_client->ID, xr_client->ID);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Оригинал ЧН получает обновления объектов внутри M_UPDATE.
     if (xr_client->m_original_cs && xr_client->m_cs_sent_tick != m_objects_tick)
     {
@@ -298,7 +298,7 @@ void xrServer::MakeUpdatePackets()
     for (; I != E; ++I)
     { // all entities
         CSE_Abstract& Test = *(I->second);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (g_xrmpe_mode && smart_cast<CSE_ALifeCreatureActor*>(&Test))
         {
             static u32 s_last_dbg = 0;
@@ -337,7 +337,7 @@ void xrServer::MakeUpdatePackets()
                 Msg("* %s : %d", Test.name(), ObjectSize);
 #endif
             m_updator.write_update_for(Test.ID, tmpPacket);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             if (g_xrmpe_mode && smart_cast<CSE_ALifeCreatureActor*>(&Test))
             {
                 static std::map<u16, u32> s_last_hex_map;
@@ -359,7 +359,7 @@ void xrServer::MakeUpdatePackets()
     } // all entities
 
     m_updator.end_updates(m_update_begin, m_update_end);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     ++m_objects_tick;
 #endif
 }
@@ -416,7 +416,7 @@ void xrServer::SendUpdatesToAll()
     }
 }
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 #include <unordered_map>
 // Защита сервера от недоверенных клиентов. Выключателя нет: настройка, которую можно сохранить в user.ltx,
 // оставила бы сервер без защиты после перезапуска.
@@ -517,7 +517,7 @@ u32 xrServer::OnDelayedMessage(NET_Packet& P, ClientID sender) // Non-Zero means
         {
             string1024 buff;
             P.r_stringZ(buff);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             // Администратор -- не владелец устройства: скрипты, файлы настроек и выход игры по сети не нужны.
             if (!sv_admin_command_allowed(buff))
             {
@@ -582,7 +582,7 @@ u32 xrServer::OnMessage(NET_Packet& P, ClientID sender) // Non-Zero means broadc
 
     VERIFY(verify_entities());
     xrClientData* CL = ID_to_client(sender);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Клиент оригинала ЧН: номера событий -- в наши, разбор -- в формате 1.5.10.
     extern thread_local bool g_net_cs_io;
     struct cs_io_scope
@@ -643,7 +643,7 @@ u32 xrServer::OnMessage(NET_Packet& P, ClientID sender) // Non-Zero means broadc
         NET_Packet tmpP;
         while (!P.r_eof())
         {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             // Длину каждого события присылает клиент: не больше остатка пакета, и внутри пакета событий
             // другого пакета событий не бывает (вложенность без предела -- переполнение стека).
             const u32 inner = P.r_u8();
@@ -678,7 +678,7 @@ u32 xrServer::OnMessage(NET_Packet& P, ClientID sender) // Non-Zero means broadc
             break;
         CL->net_Ready = TRUE;
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         {
             extern bool g_xrmpe_mode;
             static u32 s_upd_n = 0, s_drop_n = 0;
@@ -709,7 +709,7 @@ u32 xrServer::OnMessage(NET_Packet& P, ClientID sender) // Non-Zero means broadc
 #endif
         if (!CL->net_PassUpdates)
             break;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         // M_CL_UPDATE принимает клиент самого сервера и обновляет по номеру любой объект: удалённый игрок
         // мог бы двигать чужие объекты и самого хозяина. Номер -- только у объекта этого же клиента.
         if (g_sv_security && !CL->flags.bLocal)
@@ -896,7 +896,7 @@ u32 xrServer::OnMessage(NET_Packet& P, ClientID sender) // Non-Zero means broadc
         else
         {
             P.r_stringZ(pass);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             // Подбор пароля: пять неудач за минуту -- и дальше попытки не проверяются.
             static std::unordered_map<u32, std::pair<u32, u32>> auth_failures;
             auto& fail = auth_failures[CL->ID.value()];
@@ -915,7 +915,7 @@ u32 xrServer::OnMessage(NET_Packet& P, ClientID sender) // Non-Zero means broadc
             }
 #endif
             bool res = CheckAdminRights(user, pass, reason);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             if (!res)
                 ++fail.first;
 #endif
@@ -1003,7 +1003,7 @@ void xrServer::SendTo_LL(ClientID ID, void* data, u32 size, u32 dwFlags, u32 dwT
         VERIFY2(pClient && pClient->flags.bConnected, "trying to send packet to disconnected client");
         if (!pClient || !pClient->flags.bConnected)
             return;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (static_cast<xrClientData*>(pClient)->m_original_cs)
         {
             NET_Packet cs;
@@ -1134,7 +1134,7 @@ void xrServer::entity_Destroy(CSE_Abstract*& P)
     }
 }
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 #include <arpa/inet.h>
 #include <ifaddrs.h>
 static bool sv_address_is_local(xrServer* server, ClientID id)
@@ -1186,7 +1186,7 @@ void xrServer::Server_Client_Check(IClient* CL)
         return;
     };
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Номер процесса присылает сам клиент: кто знает номер процесса сервера, объявил бы себя «клиентом
     // сервера» и получил все его права. Своим считается только тот, кто пришёл с адреса этого устройства.
     if (static_cast<int>(CL->process_id) == GetCurrentProcessId() && (!g_sv_security || sv_address_is_local(this, CL->ID)))
@@ -1253,7 +1253,7 @@ void xrServer::OnChatMessage(NET_Packet* P, xrClientData* CL)
         }
     };
     MessageSenderController mesenger(this);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Сообщение собирает сервер: имя автора -- из его записи (клиент мог бы подписаться чужим), команда
     // -- его собственная (иначе можно читать чат чужой команды), текст -- без управляющих символов и не
     // длиннее предела.

@@ -289,7 +289,7 @@ void game_sv_TeamDeathmatch::OnPlayerSelectTeam(NET_Packet& P, ClientID sender)
     xrClientData* l_pC = m_server->ID_to_client(sender);
     s16 l_team;
     P.r_s16(l_team);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Номер команды от клиента -- индекс массивов сервера.
     if (!l_pC || l_team < 0 || l_team > 2)
         return;

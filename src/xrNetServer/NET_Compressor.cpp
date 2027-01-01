@@ -471,7 +471,7 @@ u16 NET_Compressor::Decompress(u8* dest, const u32& dest_size, u8* src, const u3
     offset += sizeof(u32);
 #endif // NET_USE_COMPRESSION_CRC
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Данные из сети: короче заголовка -- не распаковывать. Контрольную сумму
     // не сверяем: отправитель считает её с захватом 5 байт за концом данных,
     // и на приёме это чтение за буфером; при несовпадении было бы падение.

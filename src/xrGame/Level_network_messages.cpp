@@ -56,13 +56,13 @@ static bool SimmulateNetworkLag()
 }
 #endif
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 int g_net_compat_dump = 0; // консоль net_compat_dump
 bool g_net_cs_raw_action = false; // net_cs_action: код действия -- как есть, без перевода
 bool g_net_protocol_error = false; // разбор сообщения сервера вышел за его конец
 #endif
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 // Номера событий GE_* у оригинального ЧН 1.5.10. По дампам: 0..25 совпадают с
 // нашими, событий GE_INV_BOX_STATUS и GE_INV_OWNER_STATUS (26, 27) у него нет --
 // дальше всё сдвинуто на 2 (его 26 -- наш GE_ZONE_STATE_CHANGE 28, его 32 --
@@ -219,7 +219,7 @@ void CLevel::ClientReceive()
         return;
 #endif
     StartProcessQueue();
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     const u32 overruns_before = g_net_packet_overruns;
 #endif
     for (NET_Packet* P = net_msg_Retreive(); P; P = net_msg_Retreive())
@@ -235,11 +235,11 @@ void CLevel::ClientReceive()
         u16 m_type;
         u16 ID;
         P->r_begin(m_type);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         const u32 overruns_packet = g_net_packet_overruns;
         const u32 packet_size = P->B.count;
 #endif
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         // Отладка совместимости с оригинальным ЧН 1.5.10: типы первых сообщений
         // в журнал, состояние игры и игроков -- целиком в файлы net_<n>_<тип>.bin.
         if (g_net_compat_dump)
@@ -299,7 +299,7 @@ void CLevel::ClientReceive()
                 break;
             }*/
             // Msg("Client received M_EVENT message...");
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             if (g_net_original_cs)
                 net_cs_remap_event(P->B.data, P->B.count, true);
             {
@@ -325,7 +325,7 @@ void CLevel::ClientReceive()
                 tmpP.B.count = P->r_u8();
                 P->r(&tmpP.B.data, tmpP.B.count);
                 tmpP.timeReceive = P->timeReceive;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
                 if (g_net_original_cs)
                     net_cs_remap_event(tmpP.B.data, tmpP.B.count, true);
                 {
@@ -343,7 +343,7 @@ void CLevel::ClientReceive()
         break;
         case M_UPDATE: { if (!game) break; // игра ещё не создана (сообщение раньше M_SV_CONFIG_NEW_CLIENT)
             game->net_import_update(*P);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             // Оригинальный ЧН 1.5.10 шлёт обновления объектов в том же сообщении,
             // сразу за состоянием игрока и временем (u16 ID, u8 размер, данные) --
             // отдельного M_UPDATE_OBJECTS у него нет. Без этого не двигались
@@ -532,7 +532,7 @@ void CLevel::ClientReceive()
             }*/
             if (!game)
                 break;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             extern XRNETSERVER_API char g_xrmpe_server_addon[128];
             if (g_xrmpe_server_addon[0])
             {
@@ -553,7 +553,7 @@ void CLevel::ClientReceive()
                 }
             }
 #endif
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             if (g_xrmpe_server_addon[0] && P->B.count >= 4 && P->B.count + 2 < NET_PacketSizeLimit)
             {
                 // Номер игрового сообщения у ПК-мода u16, у нас u32 -- расширяем.
@@ -616,7 +616,7 @@ void CLevel::ClientReceive()
             }*/
             if (!game)
                 break;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             {
                 // Чат от сервера xrMPE приходит в формате мода (команда -- s8, без метки): приводим к нашему.
                 extern bool g_xrmpe_mode;
@@ -766,7 +766,7 @@ void CLevel::ClientReceive()
         break;
         }
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (g_net_packet_overruns != overruns_packet)
         {
             static u32 logged[256]{};
@@ -780,7 +780,7 @@ void CLevel::ClientReceive()
 
     if (g_bDebugEvents)
         ProcessGameSpawns();
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Сообщения чужого формата (оригинальный сервер ЧН 1.5.10): дальше
     // клиент работал бы на мусоре и падал -- отключаемся с причиной (CLevel::OnFrame).
     extern XRNETSERVER_API char g_xrmpe_server_addon[128];

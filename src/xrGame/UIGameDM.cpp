@@ -90,7 +90,7 @@ void CUIGameDM::Init(int stage)
 void CUIGameDM::InitHudSquad()
 {
     CUIXml xml;
-    if (!xml.Load(CONFIG_PATH, UI_PATH, UI_PATH_DEFAULT, "ui_game_xrmpe.xml"))
+    if (!xml.Load(CONFIG_PATH, UI_PATH, UI_PATH_DEFAULT, "ui_game_xrmpe.xml", false))
     {
         Msg("! xrMPE: ui_game_xrmpe.xml не загрузился, панель отряда выключена");
         return;

@@ -503,7 +503,7 @@ void CActor::Hit(SHit* pHDS)
     {
         string256 err;
         xr_sprintf(err, "Unknown/unregistered hit type [%d]", HDS.hit_type);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         // Попадание от сервера чужого формата (оригинальный ЧН): не падать, а
         // отключиться с причиной (CLevel::OnFrame).
         if (!IsGameTypeSingle() && !OnServer())
@@ -1912,7 +1912,7 @@ float CActor::missile_throw_force() { return 0.f; }
 void CActor::OnHUDDraw(u32 context_id, CCustomHUD* hud, IRenderable* root)
 {
     R_ASSERT(IsFocused());
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     {
         extern int g_net_cam_log;
         if (g_net_cam_log)

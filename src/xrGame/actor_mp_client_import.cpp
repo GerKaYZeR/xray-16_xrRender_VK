@@ -16,7 +16,7 @@ void CActorMP::net_Import(NET_Packet& P)
     m_state_holder.read(P);
     R_ASSERT2(valid_pos(m_state_holder.state().position), "imported bad position");
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     {
         // Отладка (3.10): эхо своего актёра от сервера против настоящей позиции.
         extern int g_net_compat_dump;
@@ -68,7 +68,7 @@ void CActorMP::net_Import(NET_Packet& P)
 
     u16 ActiveSlot = m_state_holder.state().inventory_active_slot;
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Оригинальный сервер ЧН 1.5.10 шлёт и нам самим наш актёр -- со слотом,
     // который мы сообщили ему полкруга назад. Пока идёт смена оружия, это ещё
     // старый слот, и клиент возвращал старое оружие: сменить оружие в сетевой

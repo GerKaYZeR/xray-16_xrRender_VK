@@ -8,7 +8,7 @@
 #include "xrPhysics/MathUtils.h"
 #include "xrEngine/xr_object.h"
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 #include "xrNetServer/NET_Shared.h"
 
 // Попадание у оригинального ЧН 1.5.10 (по дампам публичных серверов):
@@ -106,7 +106,7 @@ void SHit::Read_Packet_Cont(NET_Packet Packet)
     Packet.r_u16(weaponID);
     Packet.r_dir(dir);
     Packet.r_float(power);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     const bool cs = hit_cs_format();
     if (cs)
         std::ignore = Packet.r_u32(); // у 1.5.10 -- лишнее поле после силы
@@ -119,7 +119,7 @@ void SHit::Read_Packet_Cont(NET_Packet Packet)
     else
         aim_bullet = false;
     hit_type = (ALife::EHitType)Packet.r_u16(); // hit type
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (cs)
         hit_type = (ALife::EHitType)net_cs_hit_type_in(u16(hit_type));
 #endif
@@ -141,7 +141,7 @@ void SHit::Write_Packet_Cont(NET_Packet& Packet)
     Packet.w_u16(weaponID);
     Packet.w_dir(dir);
     Packet.w_float(power);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     const bool cs = hit_cs_format();
     if (cs)
         Packet.w_u32(0);
@@ -151,7 +151,7 @@ void SHit::Write_Packet_Cont(NET_Packet& Packet)
     Packet.w_float(impulse);
     if (IsGameTypeSingle())
         Packet.w_u16(aim_bullet != 0);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (cs)
         Packet.w_u16(net_cs_hit_type_out(u16(hit_type & 0xffff)));
     else

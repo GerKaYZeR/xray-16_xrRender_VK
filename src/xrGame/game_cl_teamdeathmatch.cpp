@@ -498,7 +498,7 @@ void game_cl_TeamDeathmatch::OnRender()
     game_PlayerState* lookat_player = Game().lookat_player();
     if (local_player && (local_player == lookat_player) && (m_bShowPlayersNames || m_bFriendlyIndicators))
     {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         const s16 team_idx = ModifyTeam(local_player->team);
         if (team_idx < 0 || team_idx >= s16(TeamList.size()))
             return inherited::OnRender();

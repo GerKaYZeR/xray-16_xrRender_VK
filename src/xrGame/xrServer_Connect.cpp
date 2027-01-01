@@ -120,7 +120,7 @@ void xrServer::AttachNewClient(IClient* CL)
     }
     else
     {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         // Оригинальный клиент ЧН 1.5.10 ждёт настройку на 12 байт, OpenXRay --
         // на 8. Шлём обе по порядку: каждый клиент примет свою, чужую пропустит
         // (клиент OpenXRay на Android по последней понимает, что сервер -- не оригинал).

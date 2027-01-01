@@ -97,7 +97,7 @@ void CUIMainIngameWnd::Init()
     ZoneScoped;
 
     CUIXml uiXml;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // xrMPE: худ как на ПК -- разметка мода (maingame.xml, а не maingame_16.xml игры) в пикселях экрана 1080p.
     m_xrmpe_hud = g_xrmpe_mode && !IsGameTypeSingle() &&
         uiXml.Load(CONFIG_PATH, "ui" DELIMITER "maingame.xml", false);
@@ -240,7 +240,7 @@ void CUIMainIngameWnd::Init()
     UIMotionIcon = xr_new<CUIMotionIcon>();
     UIMotionIcon->SetAutoDelete(true);
     bool attachedToMinimap = UIMotionIcon->Init();
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (m_xrmpe_hud)
         attachedToMinimap = false; // прямоугольная мини-карта мода без кольца шума
 #endif
@@ -256,7 +256,7 @@ void CUIMainIngameWnd::Init()
     else
     {
         AttachChild(UIMotionIcon);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (m_xrmpe_hud)
             UIMotionIcon->Show(false);
 #endif
@@ -307,7 +307,7 @@ void CUIMainIngameWnd::Init()
         i++;
     }
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (m_xrmpe_hud)
     {
         // Быстрые слоты как у мода: аптечка, бинт, антирад, еда -- пока игрок не назначил свои
@@ -374,7 +374,7 @@ void CUIMainIngameWnd::Draw()
 #endif
 
     UIZoneMap->visible = true;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (m_xrmpe_hud)
         UIZoneMap->Render();
     else

@@ -166,7 +166,7 @@ public:
     void UnregisterPPDraw(CUIWindow* w);
 
     void SetErrorDialog(EErrorDlg ErrDlg);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Причина сбоя подключения простым языком (id строки); ставится до
     // SetErrorDialog, иначе берётся по типу окна.
     void SetNetFailReason(pcstr text_id) { m_net_fail_reason = text_id; }

@@ -4,7 +4,7 @@
 #include "xrServer_Objects.h"
 #include "xrServer_Objects_ALife_Monsters.h"
 #include "Level.h"
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 void xrmpe_send_weather(pcstr name, bool forced, ClientID to);
 #endif
 #include "xrEngine/Environment.h"
@@ -28,7 +28,7 @@ void xrServer::Perform_connect_spawn(CSE_Abstract* E, xrClientData* CL, NET_Pack
     if (E->s_flags.is(M_SPAWN_OBJECT_PHANTOM))
         return;
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // xrMPE: удалённому клиенту (ПК) уходят только онлайновые объекты A-Life -- как в настоящей сетевой игре; оффлайновые
     // приходят позже при switch_online. Все ~1900 объектов Затона ПК-клиент создавал дольше таймаута подключения.
     if (g_xrmpe_mode && !CL->flags.bLocal && !conn_ref_positions.empty())
@@ -60,7 +60,7 @@ void xrServer::Perform_connect_spawn(CSE_Abstract* E, xrClientData* CL, NET_Pack
     }
 #endif
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (g_xrmpe_mode && !CL->flags.bLocal)
         Msg("~ сервер -> ПК: спавн [%u] %s (%s) родитель %u", u32(E->ID), E->name_replace(), E->name(), u32(E->ID_Parent));
 #endif
@@ -83,7 +83,7 @@ void xrServer::Perform_connect_spawn(CSE_Abstract* E, xrClientData* CL, NET_Pack
         {
             CL->owner = E;
             VERIFY(CL->ps);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
             // Одиночная игра: имя объекта героя -- «actor», как в данных игры. Имя игрока из профиля («Stalker»)
             // ломало скрипты, которые узнают героя по имени (check_enemy_name(actor): собака Ноя считала героя
             // врагом, помощники торговцев на Скадовске и др.; 24.10). Имя игрока нужно только сетевой игре.
@@ -96,7 +96,7 @@ void xrServer::Perform_connect_spawn(CSE_Abstract* E, xrClientData* CL, NET_Pack
 
         // Associate
         E->owner = CL;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         if (g_xrmpe_mode && !CL->flags.bLocal && smart_cast<CSE_ALifeCreatureActor*>(E))
         {
             NET_Packet T;
@@ -143,7 +143,7 @@ void xrServer::Perform_connect_spawn(CSE_Abstract* E, xrClientData* CL, NET_Pack
     //-----------------------------------------------------
     E->s_flags = save;
     SendTo(CL->ID, P, net_flags(TRUE, TRUE));
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (g_xrmpe_mode && !CL->flags.bLocal)
         CL->m_stream_sent.push_back(E->ID);
 #endif
@@ -155,7 +155,7 @@ void xrServer::SendConfigFinished(ClientID const& clientId)
     NET_Packet P;
     P.w_begin(M_SV_CONFIG_FINISHED);
     SendTo(clientId, P, net_flags(TRUE, TRUE));
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     Msg("~ сервер: M_SV_CONFIG_FINISHED -> 0x%08x", clientId.value());
 #endif
 }
@@ -169,7 +169,7 @@ void xrServer::SendConnectionData(IClient* _CL)
     xrS_entities::iterator I = entities.begin(), E = entities.end();
     for (; I != E; ++I)
         I->second->net_Processed = FALSE;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (g_xrmpe_mode)
     {
         u32 total = 0, alife = 0, online = 0, offl_skip = 0;
@@ -242,7 +242,7 @@ void xrServer::OnCL_Connected(IClient* _CL)
         Level().StartPlayDemo();
         return;
     };*/
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // xrMPE: клиент мода ждёт подтверждения запроса данных -- сообщения того же типа (M_CLIENT_REQUEST_CONNECTION_DATA)
     // от сервера: оно ставит ему флаг «настройка идёт», без него синхронизация клиента ждёт до таймаута.
     if (g_xrmpe_mode && !CL->flags.bLocal)
@@ -333,10 +333,10 @@ void xrServer::Check_GameSpy_CDKey_Success(IClient* CL)
 };
 
 BOOL g_SV_Disable_Auth_Check = FALSE;
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 u32 net_auth_candidates(u64* out, u32 max); // Level_network.cpp
 #endif
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 // Хеш файлов у телефона и ПК не совпадёт никогда: на Android свои шейдеры,
 // скрипты и моды. По умолчанию -- не выгонять за это (sv_ignore_version_mismatch).
 BOOL g_sv_ignore_version_mismatch = TRUE;
@@ -370,7 +370,7 @@ void xrServer::OnBuildVersionRespond(IClient* CL, NET_Packet& P)
     P.r_begin(Type);
     u64 _our = FS.auth_get();
     u64 _him = P.r_u64();
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     Msg("* Сверка файлов: у сервера %llu, у клиента %s -- %llu", _our, CL->name.c_str(), _him);
 #endif
 
@@ -380,7 +380,7 @@ void xrServer::OnBuildVersionRespond(IClient* CL, NET_Packet& P)
     _our = MP_DEBUG_AUTH;
 #endif // USE_DEBUG_AUTH
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Хеш чистого клиента оригинального Clear Sky 1.5.10: это он. Дальше ему
     // всё -- в формате 1.5.10 (xrServer_cs_compat.cpp).
     // Clear Sky only: elsewhere this would let any client skip the file check
@@ -437,7 +437,7 @@ void xrServer::Check_BuildVersion_Success(IClient* CL)
     SendConnectResult(CL, 1, 0, "All Ok");
 }
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 // ---- xrMPE: дозагрузка объектов удалённому (ПК) клиенту по приближению его актёра ----
 void xrServer::SendSpawnStream(CSE_Abstract* E, xrClientData* CL)
 {
@@ -502,7 +502,7 @@ void xrServer::StreamObjectsToRemote()
 }
 #endif
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 #include "game_sv_base.h"
 // xrMPE: движок ПК-мода при level.set_weather на сервере шлёт клиентам M_GAMEMESSAGE с типом 0x38:
 // имя погоды (stringZ) и флаг принудительной смены (u8). Без этого ПК-клиент живёт на своей погоде.

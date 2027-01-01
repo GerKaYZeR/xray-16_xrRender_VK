@@ -3,7 +3,7 @@
 #include "xrServer_Objects.h"
 #include "xrNetServer/NET_Messages.h"
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 extern int g_sv_security;
 #endif
 bool xrServer::Process_event_reject(
@@ -37,7 +37,7 @@ bool xrServer::Process_event_reject(
         return false;
     }
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Забирать вещь у владельца вправе его клиент (и сам сервер): иначе любой игрок отбирал бы чужое.
     {
         xrClientData* const from = ID_to_client(sender);

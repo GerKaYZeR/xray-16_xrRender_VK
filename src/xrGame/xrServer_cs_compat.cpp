@@ -1,6 +1,6 @@
 #include "StdAfx.h"
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 // Сервер на Android и клиенты оригинального Clear Sky 1.5.10 (exe GSC).
 //
 // Клиент оригинала узнаётся по хешу сверки файлов (xrServer::OnBuildVersionRespond).

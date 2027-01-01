@@ -5,7 +5,7 @@
 #include "../NET_Shared.h"
 #include "../ip_filter.h"
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 namespace dp8
 {
 class server;
@@ -160,7 +160,7 @@ protected:
     // xr_vector<IClient*>	net_Players_disconnected;
     IClient* SV_Client;
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     dp8::server_iface* NET{};
     IPureServer_dp8* net_bridge{};
     void dp8_close();

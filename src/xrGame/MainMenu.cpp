@@ -847,7 +847,7 @@ void CMainMenu::UnregisterPPDraw(CUIWindow* w)
     m_pp_draw_wnds.erase(std::remove(m_pp_draw_wnds.begin(), m_pp_draw_wnds.end(), w), m_pp_draw_wnds.end());
 }
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 int g_mp_return_menu = 0; // главное меню после сбоя подключения сразу открывает «Сетевую игру»
 
 namespace
@@ -872,7 +872,7 @@ pcstr net_fail_text_id(CMainMenu::EErrorDlg dlg)
 
 void CMainMenu::SetErrorDialog(EErrorDlg ErrDlg)
 {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Ошибки подключения: текст -- простым языком, а меню после них сразу
     // открывает «Сетевую игру» (mobile_adapt.script), чтобы выбрать другой сервер.
     if (ErrDlg < ErrMax)

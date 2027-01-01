@@ -46,7 +46,7 @@ void game_cl_CaptureTheArtefact::OnSpeechMessage(NET_Packet& P)
         return;
     TEAMSOUND& Variant = pMMessage->aVariants[VariantID];
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (ps->team >= Variant.size())
         return;
 #endif

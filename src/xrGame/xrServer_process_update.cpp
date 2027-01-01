@@ -7,7 +7,7 @@ int g_Dump_Update_Read = 0;
 void xrServer::Process_update(NET_Packet& P, ClientID sender)
 {
     xrClientData* CL = ID_to_client(sender);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     // Обновления объектов присылает только клиент самого сервера; от остальных -- выбросить, а не упасть.
     if (!CL || !CL->flags.bLocal)
         return;
@@ -45,7 +45,7 @@ void xrServer::Process_update(NET_Packet& P, ClientID sender)
             {
                 string16 tmp;
                 CLSID2TEXT(E->m_tClassID, tmp);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
                 // Сервер на Android (3.10): обновление объекта другого размера -- не повод ронять
                 // игру (падало при возрождении под огнём): пропускаем его и идём дальше.
                 static u32 reported = 0;
@@ -73,7 +73,7 @@ void xrServer::Process_update(NET_Packet& P, ClientID sender)
 void xrServer::Process_save(NET_Packet& P, ClientID sender)
 {
     xrClientData* CL = ID_to_client(sender);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (!CL || !CL->flags.bLocal)
         return;
 #endif

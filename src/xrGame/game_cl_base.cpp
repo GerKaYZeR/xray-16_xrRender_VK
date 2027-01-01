@@ -113,7 +113,7 @@ void game_cl_GameState::net_import_state(NET_Packet& P)
     m_u16VotingEnabled = u16(P.r_u8());
     m_bServerControlHits = !!P.r_u8();
     m_WeaponUsageStatistic->SetCollectData(!!P.r_u8());
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (g_xrmpe_mode)
         P.r_u8(); // xrMPE: лишний байт состояния
 #endif
@@ -171,7 +171,7 @@ void game_cl_GameState::net_import_state(NET_Packet& P)
     players.erase(std::remove_if(players.begin(), players.end(), tmp_deleter), players.end());
 
     net_import_GameTime(P);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     extern int g_net_compat_dump;
     if (g_net_compat_dump && local_player)
         Msg("~ сеть: мы -- команда %d, флаги 0x%x, форма %d", int(local_player->team), u32(local_player->flags__),
@@ -277,7 +277,7 @@ void game_cl_GameState::TranslateGameMessage(u32 msg, NET_Packet& P)
     break;
     default:
     {
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         // сервер ПК-мода xrMPE шлёт свои игровые сообщения с другими номерами -- не падаем, пишем в лог
         Msg("! Неизвестное игровое сообщение %u (%u байт) -- пропущено", u32(msg), u32(P.B.count));
         break;

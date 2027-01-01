@@ -232,7 +232,7 @@ const CLocatorAPI::file* CLocatorAPI::Register(
     desc.size_real = size_real;
     desc.size_compressed = size_compressed;
     desc.modif = modif & ~u32(0x3);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
     if (vfs != size_t(-1))
         m_archive_crcs[temp_file_name] = { crc, size_real };
 #endif
@@ -675,14 +675,10 @@ void CLocatorAPI::archive::close()
     hSrcFile = nullptr;
 #elif defined(XR_PLATFORM_POSIX)
     ::close(hSrcFile);
-#   if defined(XR_PLATFORM_ANDROID)
     // «Закрыт» -- 0, как у нового архива: open() и IGame_Persistent::Level_ID
     // считают открытым любой ненулевой. С -1 архив карты (auto_load = false)
     // не подгружался никогда, и сетевые карты не находились.
     hSrcFile = 0;
-#   else
-    hSrcFile = -1;
-#   endif
 #else
 #   error Select or add implementation for your platform
 #endif

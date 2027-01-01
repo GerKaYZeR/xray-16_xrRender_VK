@@ -15,7 +15,7 @@ static bool xrmpe_use_all_spawn(EGameIDs type)
     return type == eGameIDCooperative || (Core.Params && strstr(Core.Params, "-use_all_spawn"));
 }
 
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
 static void xrmpe_dump_actor_spawn(pcstr tag, CSE_Abstract* E, NET_Packet& P)
 {
     if (!g_xrmpe_mode || !(smart_cast<CSE_ALifeCreatureActor*>(E) || E->ID_Parent != 0xffff))
@@ -176,7 +176,7 @@ CSE_Abstract* xrServer::Process_spawn(
         E->Spawn_Write(Packet, TRUE);
         if (E->s_flags.is(M_SPAWN_UPDATE))
             E->UPDATE_Write(Packet);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         xrmpe_dump_actor_spawn("владельцу", E, Packet);
 #endif
         SendTo(CL->ID, Packet, net_flags(TRUE, TRUE));
@@ -185,7 +185,7 @@ CSE_Abstract* xrServer::Process_spawn(
         E->Spawn_Write(Packet, FALSE);
         if (E->s_flags.is(M_SPAWN_UPDATE))
             E->UPDATE_Write(Packet);
-#if defined(XR_PLATFORM_ANDROID)
+#if defined(XR_NET_UDP)
         xrmpe_dump_actor_spawn("остальным", E, Packet);
 #endif
         SendBroadcast(CL->ID, Packet, net_flags(TRUE, TRUE));
