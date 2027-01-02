@@ -445,7 +445,9 @@ void App::import_files(const std::vector<std::string>& files, const ImportOption
                 if (p.cancel)
                     break;
                 std::string error;
-                if (!import_file(utf8_path(f), to, options, *made, error))
+                ImportOptions o = options;
+                o.cancel = &p.cancel;
+                if (!import_file(utf8_path(f), to, o, *made, error))
                     errors->push_back(error);
                 ++p.done;
             }

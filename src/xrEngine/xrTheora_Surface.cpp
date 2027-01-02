@@ -154,13 +154,25 @@ bool CTheoraSurface::Find(string_path& path, pcstr name, bool& theora)
     return ogm && FS.exist(path, "$game_textures$", name, ".ogm");
 }
 
+bool CTheoraSurface::PlainColors(pcstr path)
+{
+    string_path mark;
+    xr_strcpy(mark, path);
+    pstr ext = strext(mark);
+    if (!ext)
+        return false;
+    *ext = 0;
+    xr_strcat(mark, ".video");
+    return FS.exist(mark);
+}
+
 bool CTheoraSurface::Load(const char* fname)
 {
     VERIFY(false == ready);
     if (pcstr ext = strext(fname); ext && xr_stricmp(ext, ".ogm"))
     {
         R_ASSERT(GEnv.Render);
-        bShaderYUV2RGB = GEnv.Render->HWSupportsShaderYUV2RGB();
+        bShaderYUV2RGB = GEnv.Render->HWSupportsShaderYUV2RGB() && !PlainColors(fname);
 #if defined(XR_PLATFORM_ANDROID)
         if (hardware_container(ext))
         {
@@ -247,7 +259,7 @@ bool CTheoraSurface::Load(const char* fname)
 // bShaderYUV2RGB = (v_dev>=v_need);
 #ifndef _EDITOR
         R_ASSERT(GEnv.Render);
-        bShaderYUV2RGB = GEnv.Render->HWSupportsShaderYUV2RGB();
+        bShaderYUV2RGB = GEnv.Render->HWSupportsShaderYUV2RGB() && !PlainColors(fname);
 #else // _EDITOR
         bShaderYUV2RGB = false;
 #endif // _EDITOR

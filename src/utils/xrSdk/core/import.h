@@ -1,6 +1,7 @@
 #pragma once
-// Свои файлы -- в вид, который понимает движок: картинки в DDS, модели OBJ и glTF (Blender, Maya, 3ds Max) в OGF.
+// Свои файлы -- в вид, который понимает движок: картинки в DDS, модели в OGF, звук в OGG, видео в MP4 и OGM.
 #include "image.h"
+#include "media.h"
 #include "model.h"
 
 namespace xrsdk
@@ -12,6 +13,8 @@ struct ImportOptions
     bool physics = true;            // предмет с одной костью: в игре его можно уронить и толкнуть
     float mass = 10;
     std::string material = "objects\\large_furniture"; // из чего сделан: звук и след от пули
+    SoundOptions sound;
+    const std::atomic<bool>* cancel = nullptr;
 };
 
 // Имя файла в игре -- латиницей: «Ящик №1» -> «yaschik_1».

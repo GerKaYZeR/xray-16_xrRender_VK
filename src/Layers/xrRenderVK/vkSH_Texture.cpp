@@ -1059,7 +1059,7 @@ void CTexture::Load()
             // (Y = U = V = 0) в ярко-зелёный: ролик начинался зелёной вспышкой.
             // Чёрный в YUV телевизионного диапазона -- Y 16, U и V 128.
             {
-                const u32 black = GEnv.Render->HWSupportsShaderYUV2RGB() ? 0xFF108080u : 0xFF000000u;
+                const u32 black = GEnv.Render->HWSupportsShaderYUV2RGB() && !CTheoraSurface::PlainColors(fn) ? 0xFF108080u : 0xFF000000u;
                 xr_vector<u32> fill(size_t(_w) * _h, black);
                 vk_texture_write(pSurface, 0, 0, fill.data(), fill.size() * sizeof(u32));
                 vk_texture_seal(pSurface);

@@ -30,8 +30,9 @@ static int usage()
           "xrsdk check ПАПКА [часть имени]       открыть все текстуры и модели, показать негодные\n"
           "xrsdk new ПРОЕКТ                       своя игра: пустой проект, файлы Сталкера не нужны\n"
           "xrsdk new ИГРА ПРОЕКТ                  мод: проект поверх папки игры\n"
-          "xrsdk import ПРОЕКТ ФАЙЛЫ...           картинки и модели (PNG, TGA, JPEG, OBJ, GLB) в DDS и OGF;\n"
-          "                                       --folder ПОДПАПКА, --scale N, --item предмет с физикой, --static без неё\n"
+          "xrsdk import ПРОЕКТ ФАЙЛЫ...           картинки, модели, звук и видео -- в форматы движка;\n"
+          "                                       --folder ПОДПАПКА; модели: --scale N, --item предмет с физикой, --static без неё;\n"
+          "                                       звук: --mono из точки мира, --stereo отовсюду, --distance МЕТРОВ\n"
           "xrsdk take ПРОЕКТ ФАЙЛ...             взять файлы игры в проект, чтобы править\n"
           "xrsdk build ПРОЕКТ pc|android|both    собрать мод в архивы\n"
           "xrsdk stage ПРОЕКТ                    папка, из которой движок запускается с модом\n"
@@ -194,6 +195,12 @@ int main(int argc, char** argv)
                 o.folder = a[++i];
             else if (a[i] == "--scale" && i + 1 < a.size())
                 o.scale = float(atof(a[++i].c_str()));
+            else if (a[i] == "--distance" && i + 1 < a.size())
+                o.sound.distance = std::max(float(atof(a[++i].c_str())), 1.f);
+            else if (a[i] == "--mono")
+                o.sound.channels = Channels::mono;
+            else if (a[i] == "--stereo")
+                o.sound.channels = Channels::stereo;
             else if (a[i] == "--item")
                 o.physics = true;
             else if (a[i] == "--static")

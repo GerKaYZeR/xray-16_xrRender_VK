@@ -217,11 +217,12 @@ void Panels::import_window()
     ImGui::SetNextWindowSize({ std::min(screen.x * 0.9f, em * 30), 0 });
     if (!ImGui::BeginPopupModal("Импорт", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove))
         return;
-    bool model = false;
+    bool model = false, sound = false;
     for (size_t i = 0; i < import_list.size(); ++i)
     {
-        const std::string e = file_ext(import_list[i]);
-        model = model || e == ".obj" || e == ".glb" || e == ".gltf";
+        const ImportKind k = import_kind(import_list[i]);
+        model = model || k == ImportKind::model;
+        sound = sound || k == ImportKind::sound || k == ImportKind::video;
         if (i < 8)
             ImGui::BulletText("%s", file_name(import_list[i]).c_str());
     }
@@ -247,6 +248,16 @@ void Panels::import_window()
             ImGui::SetNextItemWidth(em * 8);
             ImGui::DragFloat("Масса, кг", &import_options.mass, 0.1f, 0.1f, 10000, "%.1f", ImGuiSliderFlags_AlwaysClamp);
         }
+    }
+    if (sound)
+    {
+        int channels = int(import_options.sound.channels);
+        ImGui::TextUnformatted("Звук");
+        ImGui::SetNextItemWidth(em * 16);
+        if (ImGui::Combo("##звук", &channels, "Сам: короткий — из точки\0Из точки мира (моно)\0Отовсюду (стерео)\0"))
+            import_options.sound.channels = Channels(channels);
+        ImGui::SetNextItemWidth(em * 8);
+        ImGui::DragFloat("Слышно, м", &import_options.sound.distance, 0.5f, 1, 1000, "%.0f", ImGuiSliderFlags_AlwaysClamp);
     }
     ImGui::Spacing();
     bool close = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
@@ -276,7 +287,7 @@ void Panels::offer_import(const std::vector<std::string>& files)
         import_options.physics = !app.project.own();
     for (const std::string& f : files)
         if (!can_import(f))
-            app.log(file_name(f) + ": такой файл не добавить. Можно PNG, TGA, JPEG, DDS, OBJ, GLB, glTF, OGF, OGG, LTX, XML, SCRIPT", 1);
+            app.log(file_name(f) + ": такой файл не добавить. Можно " + import_formats(), 1);
         else if (std::find(import_list.begin(), import_list.end(), f) == import_list.end())
             import_list.push_back(f);
 }

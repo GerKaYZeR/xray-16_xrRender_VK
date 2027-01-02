@@ -128,16 +128,32 @@ std::string asset_name(std::string_view name)
     return o.empty() ? "file" : o;
 }
 
-bool can_import(std::string_view name)
-{
-    const std::string e = file_ext(name);
-    for (const char* k : { ".png", ".tga", ".jpg", ".jpeg", ".dds", ".obj", ".glb", ".gltf", ".ogf", ".ogg", ".ltx", ".script", ".xml" })
-        if (e == k)
-            return true;
-    return false;
-}
+bool can_import(std::string_view name) { return import_kind(name) != ImportKind::none; }
 
 // ---------------------------------------------------------------------------------------------------- OBJ
+
+// «-s 2 2 1 -bm 0.5 wall.png» -> «wall.png»: перед именем бывают настройки, у каждой своё число значений.
+static std::string map_file(std::string s)
+{
+    while (s.size() > 1 && s[0] == '-')
+    {
+        const size_t space = s.find(' ');
+        if (space == std::string::npos)
+            break;
+        const std::string key = s.substr(0, space);
+        s = trim(s.substr(space));
+        const bool three = key == "-o" || key == "-s" || key == "-t";
+        for (int i = 0; i < (three ? 3 : key == "-mm" ? 2 : 1); ++i)
+        {
+            const size_t e = s.find(' ');
+            char* end;
+            if (e == std::string::npos || (three && i && (std::strtod(s.c_str(), &end), end != s.c_str() + e)))
+                break; // второе и третье число можно не писать
+            s = trim(s.substr(e));
+        }
+    }
+    return s;
+}
 
 bool load_obj(const fs::path& path, Model& m, std::vector<NamedImage>& images, std::string& error)
 {
@@ -215,7 +231,7 @@ bool load_obj(const fs::path& path, Model& m, std::vector<NamedImage>& images, s
                             if (l.rfind("newmtl", 0) == 0)
                                 one = trim(l.substr(6));
                             else if (l.rfind("map_Kd", 0) == 0)
-                                pictures[one] = trim(l.substr(6));
+                                pictures[one] = map_file(trim(l.substr(6)));
                         });
             }
             else if (key == "f")
@@ -775,6 +791,16 @@ bool save_ogf(const fs::path& path, const Model& source, const ImportOptions& o,
 
 // ---------------------------------------------------------------------------------------------------- файл в проект
 
+// Что не читаем сами (WebP, TIFF, редкие виды PNG), то переводит ffmpeg.
+static bool any_image(const bytes& file, Image& out, std::string& error)
+{
+    if (load_image(file, out, error))
+        return true;
+    bytes png;
+    std::string why;
+    return make_png(file, png, why) ? load_image(png, out, error) : (error = why, false);
+}
+
 bool import_file(const fs::path& source, const fs::path& gamedata, const ImportOptions& o, std::vector<std::string>& made, std::string& error)
 {
     const std::string file = path_utf8(source.filename()), ext = file_ext(file), name = asset_name(file.substr(0, file.size() - ext.size()));
@@ -788,11 +814,11 @@ bool import_file(const fs::path& source, const fs::path& gamedata, const ImportO
     }
     if (!sub.empty())
         sub += '\\';
-    const auto put = [&](const std::string& where, const bytes& data)
+    const auto put = [&](const std::string& where, const auto& data)
     {
         std::string disk = where;
         std::replace(disk.begin(), disk.end(), '\\', '/');
-        if (!write_file(gamedata / utf8_path(disk), data, error))
+        if (!write_file(gamedata / utf8_path(disk), data.data(), data.size(), error))
             return false;
         made.push_back(where);
         return true;
@@ -803,21 +829,65 @@ bool import_file(const fs::path& source, const fs::path& gamedata, const ImportO
         error = "не читается " + path_utf8(source);
         return false;
     }
-    if (ext == ".png" || ext == ".tga" || ext == ".jpg" || ext == ".jpeg")
+    const ImportKind kind = import_kind(file);
+    if (kind == ImportKind::picture)
     {
         Image image;
-        if (!load_image(data, image, error))
+        bytes png;
+        const bool own = ext == ".png" || ext == ".tga" || ext == ".jpg" || ext == ".jpeg";
+        if (!(own ? any_image(data, image, error) : make_png(source, png, error, o.cancel) && load_image(png, image, error)))
         {
             error = file + ": " + error;
             return false;
         }
         return put("textures\\" + sub + name + ".dds", make_dds(std::move(image)));
     }
-    if (ext == ".obj" || ext == ".glb" || ext == ".gltf")
+    if (kind == ImportKind::sound)
+    {
+        // Готовый Vorbis не пережимаем, только дописываем метку движка.
+        if (!(ext == ".ogg" && tag_sound(data, o.sound.distance)) && !make_sound(source, o.sound, data, error, o.cancel))
+        {
+            error = file + ": " + error;
+            return false;
+        }
+        return put("sounds\\" + sub + name + ".ogg", data);
+    }
+    if (kind == ImportKind::video)
+    {
+        Movie v;
+        Image poster;
+        if (!make_movie(source, o.sound, v, error, o.cancel) || (!v.poster.empty() && !load_image(v.poster, poster, error)))
+        {
+            error = file + ": " + error;
+            return false;
+        }
+        const std::string to = "textures\\" + sub + name, mark = "; Ролик для предметов: движок отдаёт его цвета готовыми (RGB).\r\n";
+        return (v.sound.empty() || put("sounds\\" + sub + name + ".ogg", v.sound)) &&
+            (v.mp4.empty() || (put(to + ".mp4", v.mp4) && put(to + ".ogm", v.ogm) && put(to + ".video", utf8_to_cp1251(mark)) && put(to + ".dds", make_dds(std::move(poster)))));
+    }
+    if (kind == ImportKind::model)
     {
         Model m;
         std::vector<NamedImage> images;
-        if (!(ext == ".obj" ? load_obj(source, m, images, error) : load_gltf(source, m, images, error)))
+        const auto blender = [&]
+        {
+            Model again;
+            TempFolder temp;
+            images.clear();
+            const bool ok = make_obj(source, temp.folder, error, o.cancel) && load_obj(temp.folder / "model.obj", again, images, error);
+            m = std::move(again);
+            return ok;
+        };
+        const bool gltf = ext == ".glb" || ext == ".gltf";
+        bool ok = ext == ".obj" ? load_obj(source, m, images, error) : gltf ? load_gltf(source, m, images, error) : blender();
+        if (const std::string why = error; !ok && gltf) // например, сжатая геометрия: её разберёт Blender
+        {
+            error.clear();
+            ok = blender();
+            if (!ok)
+                error = why + "; " + error;
+        }
+        if (!ok)
         {
             error = file + ": " + error;
             return false;
@@ -827,7 +897,7 @@ bool import_file(const fs::path& source, const fs::path& gamedata, const ImportO
         {
             Image image;
             std::string why;
-            if (!load_image(i.file, image, why))
+            if (!any_image(i.file, image, why))
             {
                 error = file + ", картинка " + i.name + ": " + why;
                 return false;
@@ -846,12 +916,12 @@ bool import_file(const fs::path& source, const fs::path& gamedata, const ImportO
         made.push_back(where);
         return true;
     }
-    static const std::map<std::string, std::string> folders{ { ".dds", "textures" }, { ".ogf", "meshes" }, { ".ogg", "sounds" }, { ".ltx", "configs" }, { ".xml", "configs" },
+    static const std::map<std::string, std::string> folders{ { ".dds", "textures" }, { ".ogf", "meshes" }, { ".ltx", "configs" }, { ".xml", "configs" },
         { ".script", "scripts" } };
     const auto f = folders.find(ext);
     if (f == folders.end())
     {
-        error = file + ": такой файл не ввезти. Можно PNG, TGA, JPEG, DDS, OBJ, GLB, glTF, OGF, OGG, LTX, XML, SCRIPT";
+        error = file + ": такой файл не ввезти. Можно " + import_formats();
         return false;
     }
     return put(f->second + "\\" + sub + name + ext, data);

@@ -169,7 +169,7 @@ void Panels::menu()
         if (ImGui::MenuItem("Проекты..."))
             show_start = true;
         if (ImGui::MenuItem("Импорт своих файлов...", nullptr, false, !app.project.folder.empty()))
-            picker.ask("Картинки, модели, звуки", home_folder(), [](const std::string& n) { return can_import(n); }, [this](const std::vector<std::string>& f) { offer_import(f); });
+            picker.ask("Картинки, модели, звук, видео", home_folder(), [](const std::string& n) { return can_import(n); }, [this](const std::vector<std::string>& f) { offer_import(f); });
         ImGui::Separator();
         if (ImGui::MenuItem("Сохранить", "Ctrl+S", false, app.doc.dirty))
             app.save_document();
